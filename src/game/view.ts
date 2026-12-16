@@ -1,7 +1,8 @@
 // 3D 店面：鏡頭、燈光、人物和餐點。只讀 state，不改遊戲內容。
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { COUNTER_HEIGHT, COUNTER_Y, KINDS, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
+import { KINDS, type ItemKind } from './furniture.ts';
 import type { StationId } from './menu.ts';
 import { FoodSpot, dirtyDishes } from './scene/food.ts';
 import { Overlay, bubbleAt } from './scene/overlay.ts';
@@ -9,8 +10,9 @@ import { BAKER_LOOK, BARISTA_LOOK, CUSTOMER_LOOKS, HELPER_LOOK, Person, STAFF_LO
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildRoom, itemObject, type Room } from './scene/room.ts';
 import { solid } from './scene/shape.ts';
+import { photoOf } from './scene/thumbs.ts';
 import { layoutOf, type Shop } from './shop.ts';
-import { HELPER, cookSeconds, customerAt, type Action, type GameEvent, type GameState } from './sim.ts';
+import { HELPER, cookSeconds, customerAt, isUseful, type Action, type GameEvent, type GameState } from './sim.ts';
 
 export type Hit = { kind: 'menu'; station: StationId } | Action;
 
@@ -141,7 +143,7 @@ export class View {
     const furniture = layout.items.map((item) => {
       const index = counts.get(item.kind) ?? 0;
       counts.set(item.kind, index + 1);
-      const object = itemObject(item, index, place.theme);
+      const object = itemObject(item, index, place.theme, room.glow);
       putItem(object, item);
       root.add(object);
       return object;
@@ -282,9 +284,16 @@ export class View {
     return fits;
   }
 
+  /** 家具商店的商品圖 */
+  photo(kind: ItemKind): string {
+    return photoOf(kind, this.stage.place.theme);
+  }
+
   // ---------- 布置 ----------
 
-  startArranging(on: boolean): void {
+  startArranging(on: boolean, shop: Shop): void {
+    // 剛買的家具要先做出來，才能擺。
+    if (this.stage.shop !== shop) this.setShop(shop);
     this.arranging = on;
     this.raise = 0;
     this.stage.zones.visible = on;
@@ -447,7 +456,7 @@ export class View {
   // ---------- 點擊 ----------
 
   /** 點到什麼。用看不見的方塊判定，範圍比模型大，手指才好點。 */
-  hitTest(state: GameState, clientX: number, clientY: number): Hit | null {
+  hitTest(state: GameState, playerId: string, clientX: number, clientY: number): Hit | null {
     const { tables, stations, trash } = this.stage.layout;
     const box = this.canvas.getBoundingClientRect();
     const at = { x: clientX - box.left, y: clientY - box.top };
@@ -461,7 +470,6 @@ export class View {
           if (state.stations[id][slot] && dish < 18 && dish < gap(bubble.center)) return { kind: 'pickup', station: id, slot };
         }
       }
-      return { kind: 'table', seat: bubble.seat };
     }
     const { ray } = this.aim(clientX, clientY);
     const found: { hit: Hit; distance: number }[] = [];
@@ -471,12 +479,18 @@ export class View {
       const at = ray.intersectBox(bounds, new THREE.Vector3());
       if (at) found.push({ hit, distance: Math.hypot(at.x - ray.origin.x, at.y - ray.origin.y, at.z - ray.origin.z) });
     };
-    tables.forEach((t, seat) => {
+    const testTable = (t: Item, seat: number) => {
       const [x0, y0, x1, y1] = boxOf(t);
       test({ kind: 'table', seat }, x0, x1, y0, y1, 0.9);
       const sofa = chair(t);
       if (customerAt(state, seat)) test({ kind: 'table', seat }, sofa.x - 0.53, sofa.x + 0.53, t.y - 0.4, t.y + 0.45, 1.75);
-    });
+    };
+    tables.forEach(testTable);
+    if (bubble) {
+      // 前排客人的泡泡會蓋到後排的桌子：泡泡那桌現在沒事做、後面那桌有，就算點後面的。
+      const behind = found.find(({ hit }) => hit.kind === 'table' && isUseful(state, playerId, hit.seat));
+      return behind && !isUseful(state, playerId, bubble.seat) ? behind.hit : { kind: 'table', seat: bubble.seat };
+    }
     for (const id of STATION_IDS) {
       const { left, right, slots } = stations[id];
       test({ kind: 'menu', station: id }, left, right, COUNTER_Y - 0.5, COUNTER_Y + 0.5, 1.9);

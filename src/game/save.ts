@@ -1,5 +1,6 @@
 // 單人模式的存檔。多人的店之後會用另一個 key，兩邊分開計算。
-import { KINDS, ROOMS, problem, type Item } from './layout.ts';
+import { KINDS } from './furniture.ts';
+import { ROOMS, repairItems, type Item } from './layout.ts';
 import { LEVELS, PLACES, newShop, type PlaceId, type Shop } from './shop.ts';
 
 const KEY = 'coffee-save-solo';
@@ -19,18 +20,15 @@ export const newSave = (): Save => ({ version: 1, day: 1, coins: 0, served: 0, s
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
-/** 存檔裡的擺法要件數正確、擺得下才用，不然就用預設擺法。 */
+/** 看不懂的項目略過，其他的補齊、檢查後再用。沒有自己的擺法就回傳 undefined。 */
 function checkItems(level: number, items: unknown): Item[] | undefined {
-  const room = ROOMS[level]!;
-  if (!Array.isArray(items) || items.length !== room.items.length) return undefined;
+  if (!Array.isArray(items)) return undefined;
   const clean: Item[] = [];
-  for (const i of items as Partial<Item>[]) {
-    if (!i || !Object.hasOwn(KINDS, i.kind ?? '') || !Number.isFinite(i.x) || !Number.isFinite(i.y)) return undefined;
-    clean.push({ kind: i.kind!, x: i.x!, y: i.y!, flip: i.flip === true, ...(i.away === true && i.kind !== 'table' && { away: true }) });
+  for (const i of items as (Partial<Item> | null)[]) {
+    if (!i || typeof i.kind !== 'string' || !Object.hasOwn(KINDS, i.kind) || !Number.isFinite(i.x) || !Number.isFinite(i.y)) continue;
+    clean.push({ kind: i.kind, x: i.x!, y: i.y!, flip: i.flip === true, ...(i.away === true && { away: true }) });
   }
-  const count = (list: Item[], kind: string) => list.filter((i) => i.kind === kind).length;
-  const complete = Object.keys(KINDS).every((kind) => count(clean, kind) === count(room.items, kind));
-  return complete && problem(room, clean) === null ? clean : undefined;
+  return repairItems(ROOMS[level]!, clean);
 }
 
 export function loadSave(): Save | null {

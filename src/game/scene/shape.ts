@@ -55,6 +55,10 @@ export class Shape {
     return this;
   }
 
+  get empty(): boolean {
+    return this.parts.length === 0;
+  }
+
   geometry(): THREE.BufferGeometry {
     return mergeGeometries(this.parts);
   }

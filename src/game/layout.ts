@@ -1,5 +1,6 @@
 // 店內座標，單位約等於公尺；x 往右、y 往鏡頭方向。畫面和規則共用。
 // 房間大小和吧台看擴建等級（ROOMS），家具看玩家的擺法（Item[]）。
+import { KINDS, comfortOf, isBase, type ItemKind } from './furniture.ts';
 import type { StationId } from './menu.ts';
 import { buildNav, isReachable, findPath, type Box, type Nav } from './nav.ts';
 
@@ -16,8 +17,6 @@ export interface Station {
   /** 製作時站的位置 */
   center: number;
 }
-
-export type ItemKind = 'table' | 'planter' | 'plant' | 'piano' | 'easel' | 'mascot';
 
 /** 一件可以搬動的家具 */
 export interface Item extends Point {
@@ -41,6 +40,8 @@ export interface Room {
 export interface Layout extends Room {
   /** 目前擺出來的桌子；順序就是座位編號 */
   tables: Item[];
+  /** 擺出來的家具加起來的舒適度 */
+  comfort: number;
   nav: Nav;
 }
 
@@ -59,16 +60,6 @@ export const QUEUE: Point[] = [
   { x: 1.1, y: 3.4 },
 ];
 export const START: Point = { x: 7, y: COUNTER_AISLE_Y };
-
-/** box 是佔地範圍，solids 是走路時要繞開的部分，都以家具中心為準。[左, 後, 右, 前] */
-export const KINDS: Record<ItemKind, { name: string; icon: string; box: Box; solids: Box[]; height: number }> = {
-  table: { name: '座位', icon: '🛋️', box: [-1.6, -0.95, 0.97, 0.95], solids: [[-1.55, -0.92, -0.6, 0.92], [-0.42, -0.65, 0.42, 0.65], [0.49, -0.08, 0.95, 0.38]], height: 0.9 },
-  planter: { name: '花架', icon: '🌷', box: [-0.55, -0.17, 0.55, 0.17], solids: [[-0.55, -0.17, 0.55, 0.17]], height: 0.9 },
-  plant: { name: '盆栽', icon: '🪴', box: [-0.28, -0.28, 0.28, 0.28], solids: [[-0.22, -0.22, 0.22, 0.22]], height: 1 },
-  piano: { name: '鋼琴', icon: '🎹', box: [-1, -0.8, 0.45, 0.8], solids: [[-1, -0.25, -0.5, 0.25], [-0.5, -0.8, 0.45, 0.8]], height: 1.3 },
-  easel: { name: '立牌', icon: '🪧', box: [-0.4, -0.6, 0.4, 0.2], solids: [[-0.4, -0.5, 0.4, 0.15]], height: 1.3 },
-  mascot: { name: '大擺飾', icon: '🧸', box: [-0.65, -0.75, 0.65, 0.95], solids: [[-0.5, -0.6, 0.5, 0.8]], height: 1.4 },
-};
 
 // ---------- 各等級的房間和預設擺法 ----------
 
@@ -112,8 +103,12 @@ export const ROOMS: Room[] = [
   room(19.2, 10.2, [[3.7, 6.3, 8.9, 12.3, 14.9], [3.7, 6.3, 8.9, 12.3, 14.9]], 4),
 ];
 
+const seatsOf = (items: Item[]) => items.filter((i) => KINDS[i.kind].seat && !i.away);
+/** 這個房間最多擺幾組座位 */
+export const seatLimit = (base: Room): number => seatsOf(base.items).length;
+
 export function buildLayout(base: Room, items: Item[] = base.items): Layout {
-  return { ...base, items, tables: items.filter((i) => i.kind === 'table' && !i.away), nav: navFor(base, items) };
+  return { ...base, items, tables: seatsOf(items), comfort: comfortOf(items), nav: navFor(base, items) };
 }
 
 function navFor({ width, depth, stations, trash }: Room, items: Item[]): Nav {
@@ -149,6 +144,9 @@ export function keepClear({ width }: Room): Box[] {
   ];
 }
 
+/** 地毯最後面可以鋪到哪裡 */
+const RUG_FROM = 1.85;
+
 const overlaps = (a: Box, b: Box) => a[0] < b[2] - 0.01 && b[0] < a[2] - 0.01 && a[1] < b[3] - 0.01 && b[1] < a[3] - 0.01;
 
 /** 這樣擺有什麼問題；沒問題回傳 null。 */
@@ -158,12 +156,17 @@ export function problem(base: Room, items: Item[]): string | null {
   const clear = keepClear(base);
   for (const [i, box] of boxes.entries()) {
     if (box[0] < -0.01 || box[1] < -0.01 || box[2] > base.width + 0.01 || box[3] > base.depth + 0.01) return '超出店面了';
-    if (clear.some((c) => overlaps(box, c))) return '這裡是走道或門口，要留空';
-    if (boxes.some((other, j) => j > i && overlaps(box, other))) return '和其他家具重疊了';
+    const flat = KINDS[out[i]!.kind].flat;
+    // 地毯只要不壓到別的地毯和吧台就好，走道上、家具底下都可以鋪。
+    if (flat ? box[1] < RUG_FROM : clear.some((c) => overlaps(box, c))) return flat ? '地毯不能鋪到吧台底下' : '這裡是走道或門口，要留空';
+    if (boxes.some((other, j) => j > i && KINDS[out[j]!.kind].flat === flat && overlaps(box, other))) return flat ? '和其他地毯重疊了' : '和其他家具重疊了';
   }
+  const seats = seatsOf(out);
+  if (seats.length === 0) return '至少要留一組座位給客人';
+  if (seats.length > seatLimit(base)) return `這個店面最多擺 ${seatLimit(base)} 組座位，先收起一組`;
   const nav = navFor(base, items);
   const reach = isReachable(nav, START);
-  const stuck = out.some((t) => t.kind === 'table' && !(standsAt(t).some(reach) && seatEntries(t).some(reach)));
+  const stuck = seats.some((t) => !(standsAt(t).some(reach) && seatEntries(t).some(reach)));
   return stuck || !reach(INSIDE) ? '這樣有座位會走不到' : null;
 }
 
@@ -181,23 +184,55 @@ export function findSpot(base: Room, items: Item[], item: Item): Item | null {
   return null;
 }
 
-/** 擴建時保留玩家的擺法：靠右牆和前緣的東西跟著外移，再補上新增的桌子和擺飾。放不下就回傳 undefined（改用預設）。 */
-export function growItems(from: Room, to: Room, items: Item[]): Item[] | undefined {
+/** 一件一件擺進去：先試原本的位置，擺不下就找空位，再不行就收進倉庫。座位優先。 */
+function settle(base: Room, items: Item[]): Item[] {
+  const result: Item[] = [];
+  for (const item of [...items].sort((a, b) => Number(KINDS[b.kind].seat ?? 0) - Number(KINDS[a.kind].seat ?? 0))) {
+    result.push(item.away ? item : (findSpot(base, result, item) ?? { ...item, away: true }));
+  }
+  return result;
+}
+
+/** 擴建時保留玩家的擺法：靠右牆和前緣的東西跟著外移，再補上新增的座位和擺飾。擺不下的先收進倉庫。 */
+export function growItems(from: Room, to: Room, items: Item[]): Item[] {
   const moved = items.map((i) => ({
     ...i,
-    x: i.x > from.width - 1.7 && i.kind !== 'table' ? i.x + to.width - from.width : i.x,
-    y: i.y > from.depth - 0.9 && i.kind !== 'table' ? i.y + to.depth - from.depth : i.y,
+    x: i.x > from.width - 1.7 && !KINDS[i.kind].seat ? i.x + to.width - from.width : i.x,
+    y: i.y > from.depth - 0.9 && !KINDS[i.kind].seat ? i.y + to.depth - from.depth : i.y,
   }));
-  const result: Item[] = [...moved];
-  for (const kind of Object.keys(KINDS) as ItemKind[]) {
-    const wanted = to.items.filter((i) => i.kind === kind);
-    for (const extra of wanted.slice(items.filter((i) => i.kind === kind).length)) {
-      const spot = findSpot(to, result, extra);
-      if (!spot) return undefined;
-      result.push(spot);
-    }
-  }
-  return problem(to, result) === null ? result : undefined;
+  return settle(to, [...moved, ...missingBase(to, items)]);
+}
+
+/** 這個等級本來該有、但 items 裡少了的家具 */
+function missingBase(base: Room, items: Item[]): Item[] {
+  const have = items.map((i) => i.kind);
+  return base.items.filter(({ kind }) => {
+    const at = have.indexOf(kind);
+    if (at >= 0) have.splice(at, 1);
+    return at < 0;
+  });
+}
+
+/** 改回預設擺法：原本就有的家具歸位，買來的收進倉庫。順序不變，畫面才對得上。 */
+export function resetItems(base: Room, items: Item[]): Item[] {
+  const defaults = [...base.items];
+  return items.map((item) => {
+    const at = defaults.findIndex((d) => d.kind === item.kind);
+    return isBase(item.kind) && at >= 0 ? { ...defaults.splice(at, 1)[0]! } : { ...item, away: true };
+  });
+}
+
+/** 存檔裡的家具少了就補、多了就刪，擺不下就改回預設擺法；買來的家具一件都不會少。 */
+export function repairItems(base: Room, items: Item[]): Item[] {
+  const spare = base.items.map((i) => i.kind);
+  const kept = items.filter(({ kind }) => {
+    if (!isBase(kind)) return true;
+    const at = spare.indexOf(kind);
+    if (at >= 0) spare.splice(at, 1);
+    return at >= 0;
+  });
+  const all = [...kept, ...missingBase(base, kept).map((i) => ({ ...i }))];
+  return problem(base, all) === null ? all : resetItems(base, all);
 }
 
 // ---------- 走路 ----------
@@ -218,6 +253,12 @@ export const pathTo = ({ nav }: Layout, from: Point, to: Point): Point[] => find
 
 /** 還在門外的客人要先走進門，店裡的格子圖才找得到路。 */
 const enter = (from: Point): Point[] => (from.x < INSIDE.x ? [INSIDE] : []);
+
+/** 去排隊：先直走進門再轉彎，才不會擦到門邊的家具。 */
+export function pathToQueue(from: Point, spot: Point): Point[] {
+  if (from.x === spot.x && from.y === spot.y) return [];
+  return from.x < spot.x ? [{ x: spot.x, y: DOOR.y }, spot] : [spot];
+}
 
 export function pathToSeat({ nav }: Layout, from: Point, table: Item): Point[] {
   const inside = enter(from);

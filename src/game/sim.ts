@@ -4,8 +4,8 @@
 // state 是純資料，可以直接轉成 JSON。P2 由店長的手機執行這個檔案，店員只送 Action。
 
 import { ITEM_IDS, MENU, type ItemId, type StationId } from './menu.ts';
-import { DOOR, QUEUE, START, atCounter, pathOut, pathTo, pathToSeat, pathToTable, type Layout, type Point } from './layout.ts';
-import { LEVELS, PLACES, layoutOf, newShop, type Shop } from './shop.ts';
+import { DOOR, QUEUE, START, atCounter, pathOut, pathTo, pathToQueue, pathToSeat, pathToTable, type Layout, type Point } from './layout.ts';
+import { LEVELS, layoutOf, newShop, patienceOf, spendingOf, type Shop } from './shop.ts';
 
 export const DAY_SECONDS = 180;
 /** 打烊前這段時間不再有新客人 */
@@ -300,7 +300,17 @@ export function customerAt(state: GameState, seat: number): Customer | undefined
   return state.customers.find((c) => c.seat === seat && c.state !== 'leaving');
 }
 
-function deliverable(player: Player, customer: Customer): Customer['order'] {
+/** 這位玩家現在去這桌有沒有事做；排好要去拿的餐點也算在手上。 */
+export function isUseful(state: GameState, playerId: string, seat: number): boolean {
+  const player = state.players.find((p) => p.id === playerId);
+  const customer = customerAt(state, seat);
+  if (!player || !customer) return state.dirty[seat] === true;
+  if (customer.state !== 'waiting') return customer.state === 'ready';
+  const coming = player.tasks.flatMap((t) => (t.kind === 'pickup' ? (state.stations[t.station][t.slot]?.item ?? []) : []));
+  return deliverable({ hands: [...player.hands, ...coming] }, customer).length > 0;
+}
+
+function deliverable(player: Pick<Player, 'hands'>, customer: Customer): Customer['order'] {
   const hands = [...player.hands];
   return customer.order.filter((line) => {
     const index = line.served ? -1 : hands.indexOf(line.item);
@@ -347,7 +357,7 @@ function stepCustomer(state: GameState, customer: Customer, dt: number, events: 
   }
 
   if (customer.state === 'leaving') return;
-  customer.patience -= dt / (patienceSeconds(customer) * LEVELS[state.shop.level]!.patience);
+  customer.patience -= dt / (patienceSeconds(customer) * patienceOf(state.shop));
   if (customer.patience <= 0) {
     customer.patience = 0;
     customer.angry = true;
@@ -365,7 +375,7 @@ export function tipRate(scores: number[]): number {
 
 function pay(state: GameState, customer: Customer, events: GameEvent[]): void {
   const total = customer.order.reduce((sum, line) => sum + MENU[line.item].price, 0);
-  const price = Math.round(total * PLACES[state.shop.place].spending * LEVELS[state.shop.level]!.spending);
+  const price = Math.round(total * spendingOf(state.shop));
   const tip = Math.round(price * tipRate(customer.scores));
   state.stats.sales += price;
   state.stats.tips += tip;
@@ -391,8 +401,7 @@ function seatQueue(state: GameState): void {
     customer.path = pathToSeat(layout, customer, layout.tables[seat]!);
   }
   queue.forEach((customer, i) => {
-    const spot = QUEUE[i]!;
-    customer.path = customer.x === spot.x && customer.y === spot.y ? [] : [spot];
+    customer.path = pathToQueue(customer, QUEUE[i]!);
   });
 }
 

@@ -35,8 +35,9 @@ export function isFree({ width, depth, solids }: Nav, { x, y }: Point): boolean 
   return !solids.some(([x0, y0, x1, y1]) => x > x0 && x < x1 && y > y0 && y < y1);
 }
 
-/** 離這個點最近、可以走的格子；附近都不能走就回傳 -1。 */
-function cellNear(nav: Nav, { x, y }: Point): number {
+/** 離這個點最近、中間沒有東西擋住的格子；附近都不能走就回傳 -1。 */
+function cellNear(nav: Nav, point: Point): number {
+  const { x, y } = point;
   const { cols, rows, blocked } = nav;
   const cx = Math.floor(x / CELL);
   const cy = Math.floor(y / CELL);
@@ -47,8 +48,19 @@ function cellNear(nav: Nav, { x, y }: Point): number {
       const cell = j * cols + i;
       if (blocked[cell]) continue;
       const distance = Math.hypot((i + 0.5) * CELL - x, (j + 0.5) * CELL - y);
-      if (distance < bestDistance) [best, bestDistance] = [cell, distance];
+      if (distance < bestDistance && clearLine(nav, center(nav, cell), point)) [best, bestDistance] = [cell, distance];
     }
+  }
+  return best;
+}
+
+function anyCellNear(nav: Nav, { x, y }: Point): number {
+  let best = -1;
+  let bestDistance = 0.8;
+  for (let cell = 0; cell < nav.blocked.length; cell++) {
+    const at = center(nav, cell);
+    const distance = Math.hypot(at.x - x, at.y - y);
+    if (!nav.blocked[cell] && distance < bestDistance) [best, bestDistance] = [cell, distance];
   }
   return best;
 }
@@ -94,7 +106,9 @@ export function findPath(nav: Nav, from: Point, targets: Point[]): Point[] {
     const cell = isFree(nav, target) ? cellNear(nav, target) : -1;
     if (cell >= 0) goals.set(cell, target);
   }
-  const start = cellNear(nav, from);
+  // 剛好貼著家具時（例如剛從座位起身）可能沒有直通的格子，就從最近的空格開始。
+  let start = cellNear(nav, from);
+  if (start < 0) start = anyCellNear(nav, from);
   if (start < 0 || goals.size === 0) return [targets[0]!];
 
   const ends = [...goals.keys()].map((cell) => [cell % nav.cols, Math.floor(cell / nav.cols)] as const);

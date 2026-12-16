@@ -60,6 +60,7 @@
 
     <div id="evening" hidden>
       <span id="evening-text" class="pill"></span>
+      <button id="open-store" class="big second">家具商店</button>
       <button id="open-arrange" class="big second">布置店面</button>
       <button id="open-manage" class="big second">擴建和搬家</button>
       <button id="next-day" class="big"></button>
@@ -74,6 +75,20 @@
       <div id="manage-cards"></div>
     </div>
 
+    <div id="store" hidden>
+      <div class="top">
+        <span id="store-info" class="pill"></span>
+        <button id="store-place" class="big second" hidden>去擺放</button>
+      </div>
+      <div class="panel">
+        <header>
+          <div id="store-tabs"></div>
+          <button id="close-store" class="big">完成</button>
+        </header>
+        <div id="store-cards"></div>
+      </div>
+    </div>
+
     <div id="arrange" hidden>
       <div class="bar">
         <span id="arrange-info" class="pill"></span>
@@ -84,6 +99,7 @@
         <button id="arrange-done" class="big">完成</button>
       </div>
       <div id="arrange-away"></div>
+      <span id="arrange-comfort" class="pill"></span>
     </div>
 
     <div id="rotate">請轉成橫向</div>

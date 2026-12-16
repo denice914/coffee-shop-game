@@ -1,8 +1,10 @@
 // 店面場景：房間、吧台、家具。店外的景色在各個地點的檔案（例如 city.ts）。大小和桌數看 Layout，配色和擺設看 Theme。
 import * as THREE from 'three';
 import { COUNTER_HEIGHT, COUNTER_Y, DOOR, SOFA_OFFSET, WALL, type Item, type Layout, type Station } from '../layout.ts';
+import { isBase } from '../furniture.ts';
 import { foodShape } from './food.ts';
 import type { Theme } from './place.ts';
+import { SWEET_MODELS } from './sweets.ts';
 import { HAND, Shape, paint, picture, type Draw } from './shape.ts';
 
 const WOOD = '#a65a2e';
@@ -351,10 +353,16 @@ function seatSet(s: Shape, x: number, z: number, index: number, theme: Theme): v
 
 const POTS = ['#ffffff', '#ff5c74', '#ffd23f'];
 
-/** 一件家具的模型，中心在原點；index 是同類裡的第幾件，用來換顏色。 */
-export function itemObject({ kind }: Item, index: number, theme: Theme): THREE.Object3D {
+/** 一件家具的模型，中心在原點；index 是同類裡的第幾件，用來換顏色；glow 是晚上會亮的材質。 */
+export function itemObject({ kind }: Pick<Item, 'kind'>, index: number, theme: Theme, glow: THREE.Material): THREE.Object3D {
   const s = new Shape();
   const group = new THREE.Group();
+  if (!isBase(kind)) {
+    const light = new Shape();
+    SWEET_MODELS[kind](s, light);
+    if (!light.empty) group.add(new THREE.Mesh(light.geometry(), glow));
+    return group.add(s.mesh());
+  }
   if (kind === 'table') seatSet(s, 0, 0, index, theme);
   else if (kind === 'planter') planter(s, 0, 0);
   else if (kind === 'plant') pot(s, 0, 0, 0.9, POTS[index % POTS.length]!);

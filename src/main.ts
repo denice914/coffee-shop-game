@@ -1,8 +1,23 @@
 import './style.css';
 import { MENU, itemsFor, type StationId } from './game/menu.ts';
 import { loadSave, newSave, writeSave, type Save } from './game/save.ts';
-import { LEVELS, PLACES, PLACE_IDS, expanded, layoutOf } from './game/shop.ts';
-import { KINDS, ROOMS, findSpot, flipped, problem, type Item } from './game/layout.ts';
+import { LEVELS, PLACES, PLACE_IDS, comfortStars, expanded, layoutOf } from './game/shop.ts';
+import {
+  CATEGORIES,
+  COMFORT_REPEAT,
+  KINDS,
+  SALE_KINDS,
+  STARS,
+  STAR_PATIENCE,
+  STAR_SPENDING,
+  comfortOf,
+  mostOf,
+  starsOf,
+  type Category,
+  type Goal,
+  type SweetKind,
+} from './game/furniture.ts';
+import { ROOMS, findSpot, flipped, problem, resetItems, seatLimit, type Item } from './game/layout.ts';
 import {
   DAY_SECONDS,
   LAST_ENTRY_SECONDS,
@@ -22,7 +37,7 @@ const ME = 'solo';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 
-type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'arrange';
+type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'arrange';
 
 let save: Save = loadSave() ?? newSave();
 const view = createView();
@@ -54,8 +69,10 @@ function createView(): View {
 
 function go(next: Screen): void {
   screen = next;
-  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'arrange'] as const) $(name).hidden = name !== next;
+  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'store', 'arrange'] as const) $(name).hidden = name !== next;
   $('hud').hidden = next === 'title' || next === 'arrange';
+  // 商店的說明會用到左上角的位置。
+  $('day').hidden = $('clock').hidden = next === 'store';
   $('pause').hidden = next !== 'playing';
   $('dock').hidden = next !== 'playing';
   closePicker();
@@ -102,21 +119,28 @@ function finishDay(): void {
 
 function showEvening(): void {
   state = closedShop();
-  $('evening-text').textContent = `打烊了，慢慢休息｜累計服務 ${save.served} 位客人`;
+  $('evening-text').textContent = `累計服務 ${save.served} 位客人`;
   $('next-day').textContent = `開始第 ${save.day} 天`;
+  $('open-store').textContent = SALE_KINDS.some(canClaim) ? '家具商店 🎁' : '家具商店';
   go('evening');
 }
 
 // ---------- 擴建和搬家 ----------
 
 /** 付錢並存檔；存不進去就還原，免得扣了錢卻沒留下。 */
-function buy(price: number, change: Partial<Save>): void {
+function pay(price: number, change: Partial<Save>): boolean {
   const before = save;
   save = { ...save, ...change, coins: save.coins - price };
   if (!writeSave(save)) {
     save = before;
     alert('這支手機不能存檔（可能是無痕模式），所以沒有扣款');
+    return false;
   }
+  return true;
+}
+
+function buy(price: number, change: Partial<Save>): void {
+  pay(price, change);
   state = closedShop();
   showManage();
 }
@@ -132,7 +156,8 @@ function showManage(): void {
           if (!confirm(`要花 ${next.price} 金幣擴建成「${next.name}」嗎？`)) return;
           const bigger = expanded(shop);
           buy(next.price, { shop: bigger });
-          if (save.shop === bigger && shop.items && !bigger.items) alert('原本的擺法放不進新店面，已經改成預設擺法，可以到「布置店面」再調整');
+          const stored = (items?: Item[]) => items?.filter((i) => i.away).length ?? 0;
+          if (save.shop === bigger && stored(bigger.items) > stored(shop.items)) alert('有些家具在新店面擺不下，先收進倉庫了，可以到「布置店面」再擺出來');
         },
       })
     : card(`🏆 ${LEVELS[shop.level]!.name}`, ['已經是最大的店面了']);
@@ -157,23 +182,121 @@ function showManage(): void {
   go('manage');
 }
 
-function card(title: string, lines: string[], action?: { label: string; price: number; run: () => void }): HTMLElement {
+function card(title: string, lines: string[], action?: { label: string; price: number; blocked?: boolean; run: () => void }): HTMLElement {
   const box = document.createElement('section');
   const list = document.createElement('ul');
   list.append(...lines.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
   box.append(Object.assign(document.createElement('h3'), { textContent: title }), list);
   if (action) {
-    const { label, price, run } = action;
+    const { label, price, blocked = false, run } = action;
     const short = price - save.coins;
     const button = Object.assign(document.createElement('button'), {
       className: 'buy',
-      disabled: short > 0,
+      disabled: blocked || short > 0,
       textContent: short > 0 ? `🪙 ${price}（還差 ${short}）` : price > 0 ? `${label} 🪙 ${price}` : label,
     });
     button.addEventListener('click', run);
     box.append(button);
   }
   return box;
+}
+
+// ---------- 家具商店 ----------
+
+let category: Category = 'seat';
+/** 剛買到的家具，按「去擺放」就直接擺出來 */
+let bought: SweetKind | null = null;
+
+const ownedOf = (kind: SweetKind) => layoutOf(save.shop).items.filter((i) => i.kind === kind);
+
+function progressOf({ kind }: Goal): number {
+  switch (kind) {
+    case 'served':
+      return save.served;
+    case 'days':
+      return save.day - 1;
+    case 'level':
+      return save.shop.level;
+    case 'stars':
+      return comfortStars(save.shop);
+  }
+}
+
+const GOAL_TEXT: Record<Goal['kind'], (count: number) => string> = {
+  served: (n) => `累計服務 ${n} 位客人`,
+  days: (n) => `營業滿 ${n} 天`,
+  level: (n) => `擴建成「${LEVELS[n]!.name}」`,
+  stars: (n) => `舒適度達到 ${n} 顆星`,
+};
+
+function canClaim(kind: SweetKind): boolean {
+  const { goal } = KINDS[kind].sale!;
+  return goal !== undefined && ownedOf(kind).length === 0 && progressOf(goal) >= goal.count;
+}
+
+function comfortText(comfort: number): string {
+  const stars = starsOf(comfort);
+  return `舒適度 ${comfort} ${'★'.repeat(stars)}${'☆'.repeat(STARS.length - stars)}`;
+}
+
+function showStore(message?: string): void {
+  const { comfort } = layoutOf(save.shop);
+  const stars = starsOf(comfort);
+  const percent = (per: number) => Math.round(stars * per * 100);
+  const bonus = stars > 0 ? `客人耐心 +${percent(STAR_PATIENCE)}%、消費 +${percent(STAR_SPENDING)}%` : `滿 ${STARS[0]} 有第一顆星，客人會更有耐心`;
+  $('store-info').textContent = message ?? `${comfortText(comfort)}｜${bonus}`;
+  $('store-place').hidden = bought === null;
+  $('store-tabs').replaceChildren(
+    ...(Object.keys(CATEGORIES) as Category[]).map((id) => {
+      const gift = SALE_KINDS.some((kind) => KINDS[kind].sale!.category === id && canClaim(kind));
+      const button = Object.assign(document.createElement('button'), { textContent: CATEGORIES[id] + (gift ? ' 🎁' : ''), className: id === category ? 'on' : '' });
+      button.addEventListener('click', () => {
+        category = id;
+        showStore();
+        $('store-cards').scrollLeft = 0;
+      });
+      return button;
+    }),
+  );
+  $('store-cards').replaceChildren(...SALE_KINDS.filter((kind) => KINDS[kind].sale!.category === category).map(furnitureCard));
+  go('store');
+}
+
+function furnitureCard(kind: SweetKind): HTMLElement {
+  const { name, comfort, sale } = KINDS[kind];
+  const { price, goal } = sale!;
+  const owned = ownedOf(kind).length;
+  const notes = [`舒適度 +${comfort}${owned > 0 ? `｜已有 ${owned} 件` : ''}`];
+  let box: HTMLElement;
+  if (owned >= mostOf(kind)) {
+    box = card(name, [...notes, goal ? '已經領到了' : `同一款最多 ${mostOf(kind)} 件`]);
+  } else if (goal) {
+    notes.push(`${GOAL_TEXT[goal.kind](goal.count)}（${Math.min(progressOf(goal), goal.count)}/${goal.count}）`);
+    box = card(name, notes, { label: canClaim(kind) ? '🎁 免費領取' : '🔒 還沒達成', price: 0, blocked: !canClaim(kind), run: () => takeHome(kind, 0) });
+  } else {
+    if (owned >= COMFORT_REPEAT) notes.push('再買不會加更多舒適度');
+    box = card(name, notes, {
+      label: '購買',
+      price,
+      run: () => {
+        if (confirm(`要花 ${price} 金幣買「${name}」嗎？`)) takeHome(kind, price);
+      },
+    });
+  }
+  box.prepend(Object.assign(document.createElement('img'), { src: view.photo(kind), alt: '' }));
+  return box;
+}
+
+/** 買到或領到的家具先進倉庫，再到布置畫面擺出來。 */
+function takeHome(kind: SweetKind, price: number): void {
+  const { width, depth } = ROOMS[save.shop.level]!;
+  const item: Item = { kind, x: Math.round(width / 2), y: depth - 1.5, flip: false, away: true };
+  const items = [...layoutOf(save.shop).items, item];
+  const { scrollLeft } = $('store-cards');
+  if (!pay(price, { shop: { ...save.shop, items } })) return showStore();
+  bought = kind;
+  showStore(`「${KINDS[kind].name}」放進倉庫了，擺出來才會加舒適度`);
+  $('store-cards').scrollLeft = scrollLeft;
 }
 
 // ---------- 布置店面 ----------
@@ -185,11 +308,12 @@ let selected: number | null = null;
 let drag: { pointer: number; dx: number; dy: number; from: Item } | null = null;
 
 function startArrange(): void {
+  state = closedShop();
   draft = layoutOf(save.shop).items.map((item) => ({ ...item }));
   selected = null;
   drag = null;
   go('arrange');
-  view.startArranging(true);
+  view.startArranging(true, save.shop);
   showArrange('按住家具拖曳；紅色的地方是走道，要留空');
 }
 
@@ -201,14 +325,18 @@ function showArrange(message?: string): void {
   $('arrange-info').classList.toggle('bad', drag !== null && trouble !== null);
   if (drag) $('arrange-info').textContent = trouble ?? '放開就會擺在這裡';
   $('arrange-flip').hidden = !item;
-  $('arrange-store').hidden = !item || item.kind === 'table';
+  $('arrange-store').hidden = !item;
+  $('arrange-comfort').textContent = comfortText(comfortOf(draft));
+  if (drag) return;
+  // 倉庫裡同款的放在同一顆按鈕。
+  const stored = draft.filter((i) => i.away);
   $('arrange-away').replaceChildren(
-    ...draft.flatMap((stored, i) => {
-      if (!stored.away) return [];
-      const { icon, name } = KINDS[stored.kind];
-      const button = Object.assign(document.createElement('button'), { textContent: `${icon} 擺出${name}` });
-      button.addEventListener('click', () => bringOut(i));
-      return [button];
+    ...[...new Set(stored.map((i) => i.kind))].map((kind) => {
+      const { icon, name } = KINDS[kind];
+      const count = stored.filter((i) => i.kind === kind).length;
+      const button = Object.assign(document.createElement('button'), { textContent: `${icon} 擺出${name}${count > 1 ? ` ×${count}` : ''}` });
+      button.addEventListener('click', () => bringOut(draft.findIndex((i) => i.kind === kind && i.away)));
+      return button;
     }),
   );
 }
@@ -223,8 +351,13 @@ function tryItem(index: number, change: Partial<Item>, done: string): void {
 }
 
 function bringOut(index: number): void {
+  const base = ROOMS[save.shop.level]!;
+  const isSeat = KINDS[draft[index]!.kind].seat;
+  if (isSeat && draft.filter((i) => KINDS[i.kind].seat && !i.away).length >= seatLimit(base)) {
+    return showArrange(`這個店面最多擺 ${seatLimit(base)} 組座位，先點一組舊的「收起來」`);
+  }
   const others = draft.filter((_, i) => i !== index);
-  const spot = findSpot(ROOMS[save.shop.level]!, others, draft[index]!);
+  const spot = findSpot(base, others, draft[index]!);
   if (!spot) return showArrange('店裡沒有空位了，先挪開一些家具');
   draft[index] = spot;
   selected = index;
@@ -242,7 +375,7 @@ function endArrange(keep: boolean): void {
   }
   // 取消時把家具放回存檔裡的位置。
   view.showItems(layoutOf(save.shop).items, null, true);
-  view.startArranging(false);
+  view.startArranging(false, save.shop);
   showEvening();
 }
 
@@ -329,7 +462,7 @@ function closePicker(): void {
 $('shop').addEventListener('pointerdown', (event) => {
   if (screen === 'arrange') return dragStart(event);
   if (screen !== 'playing') return;
-  const hit = view.hitTest(state, event.clientX, event.clientY);
+  const hit = view.hitTest(state, ME, event.clientX, event.clientY);
   if (hit?.kind === 'menu') {
     openPicker(hit.station);
     return;
@@ -364,12 +497,21 @@ $('arrange-store').addEventListener('click', () => {
 });
 $('arrange-reset').addEventListener('click', () => {
   selected = null;
-  // 家具的順序可能和預設不同（擴建時補在後面），所以照種類一件一件對。
-  const defaults = [...ROOMS[save.shop.level]!.items];
-  draft = draft.map(({ kind }) => ({ ...defaults.splice(defaults.findIndex((d) => d.kind === kind), 1)[0]! }));
-  showArrange('已改回預設擺法，按「完成」才會存下來');
+  draft = resetItems(ROOMS[save.shop.level]!, draft);
+  showArrange('已改回預設擺法，買來的家具先收進倉庫；按「完成」才會存');
 });
 $('open-manage').addEventListener('click', showManage);
+$('open-store').addEventListener('click', () => {
+  bought = null;
+  showStore();
+});
+$('close-store').addEventListener('click', showEvening);
+$('store-place').addEventListener('click', () => {
+  const kind = bought;
+  startArrange();
+  const index = draft.findIndex((i) => i.kind === kind && i.away);
+  if (index >= 0) bringOut(index);
+});
 $('close-manage').addEventListener('click', showEvening);
 $('next-day').addEventListener('click', startDay);
 $('to-evening').addEventListener('click', showEvening);
@@ -490,4 +632,4 @@ void prepare();
 requestAnimationFrame(frame);
 
 // 只有 `vite build --mode test` 會留下，正式版會整段移除。
-if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, missing: missingItems, layout: () => layoutOf(state.shop), draft: () => draft } });
+if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, missing: missingItems, layout: () => layoutOf(state.shop), draft: () => draft, save: () => save } });

@@ -48,6 +48,12 @@ declare module 'three' {
   export class CapsuleGeometry extends BufferGeometry { constructor(r: number, length: number, capSeg?: number, seg?: number) }
   export class TorusGeometry extends BufferGeometry { constructor(r: number, tube: number, a?: number, b?: number, arc?: number) }
 
+  export class Shape {
+    moveTo(x: number, y: number): this;
+    bezierCurveTo(ax: number, ay: number, bx: number, by: number, x: number, y: number): this;
+  }
+  export class ExtrudeGeometry extends BufferGeometry { constructor(shape: Shape, options: Params) }
+
   export class Texture { colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean; flipY: boolean; dispose(): void }
   export class TextureLoader { loadAsync(url: string): Promise<Texture> }
   export class CanvasTexture extends Texture { constructor(c: HTMLCanvasElement) }
@@ -91,6 +97,7 @@ declare module 'three' {
   }
   export class WebGLRenderer {
     constructor(p: Params);
+    domElement: HTMLCanvasElement;
     shadowMap: { enabled: boolean; type: number };
     info: { render: { calls: number; triangles: number } };
     setPixelRatio(r: number): void;
