@@ -2,9 +2,10 @@
 // 新增裝潢：照 Decor 寫一個檔案，加進 room.ts 的 STYLE_DECORS，再到 decors.ts（目錄）填名稱和價格。
 import { COUNTER_HEIGHT, COUNTER_Y, DOOR, WALL, type Layout, type Station } from '../layout.ts';
 import { Shape, type Vec } from './shape.ts';
+import type { ExtraWindow } from './windows.ts';
 
 /** 窗戶的形狀；square 是整面的方窗 */
-export type WindowForm = 'square' | 'round' | 'arch' | 'heart';
+export type WindowForm = 'square' | 'round' | 'arch' | 'heart' | ExtraWindow;
 
 export interface Decor {
   window: WindowForm;

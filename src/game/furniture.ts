@@ -207,19 +207,50 @@ const FOREST = {
   treehouse: thing('toy', '夢幻樹屋', '🏡', [1.7, 1.8, 2.5], 0, 22, { kind: 'served', count: 1500 }),
 } satisfies Record<string, Furniture>;
 
+/** 第四套風格：和風茶屋，共 20 件。 */
+const TEA = {
+  shojiSeat: seat('紙門沙發座', '🏯', 950, 10),
+  fanSeat: seat('摺扇沙發座', '🪭', 1250, 13),
+  gateSeat: seat('鳥居雙人座', '⛩️', 0, 16, { kind: 'served', count: 300 }),
+
+  tatamiRug: rug('榻榻米', '🟩', 2.2, 1.6, 210, 4),
+  waveRug: rug('青海波圓毯', '🌊', 1.9, 1.9, 190, 4),
+  koiRug: rug('錦鯉池地毯', '🎏', 2.4, 1.6, 260, 5),
+
+  bonsai: thing('plant', '松樹盆景', '🌲', [0.8, 0.6, 0.9], 280, 5),
+  bamboo: thing('plant', '竹林盆栽', '🎋', [0.7, 0.7, 2], 230, 5),
+  maple: thing('plant', '紅葉楓樹', '🍁', [1.1, 1.1, 2.2], 0, 12, { kind: 'days', count: 20 }),
+
+  stoneLamp: thing('lamp', '石燈籠', '🏮', [0.6, 0.6, 1.4], 330, 6),
+  paperLamp: thing('lamp', '和紙圓燈', '🏮', [0.6, 0.6, 1.7], 380, 6),
+
+  stepShelf: shelf('違棚層架', '🗄️', [1.4, 0.5, 1.7], 480, 8, [[1.2, 0.3, 3], [0.75, 0.55, 4], [0.12, 0.55, 4]]),
+  tansu: shelf('和風抽屜櫃', '🧰', [1.4, 0.55, 1.6], 620, 9, [[1.32, 0.45, 3], [0.88, 0.5, 4]]),
+  teaCart: shelf('茶點推車', '🍡', [1.1, 0.6, 1.1], 420, 7, [[0.78, 0.35, 3], [0.3, 0.35, 3]]),
+
+  luckyCat: { ...thing('toy', '招手貓', '🐱', [0.7, 0.6, 1.1], 450, 7), play: 'hop' },
+  taiko: { ...thing('toy', '太鼓', '🥁', [1, 0.8, 1.2], 680, 9), play: 'jukebox' },
+  daruma: { ...thing('toy', '不倒翁', '🔴', [0.75, 0.75, 1], 300, 6), play: 'rock' },
+  fountain: { ...thing('toy', '竹筒添水', '🎍', [1.2, 0.8, 1], 520, 8), play: 'wish' },
+  zenGarden: thing('toy', '枯山水庭', '🪨', [1.6, 1.2, 0.7], 0, 14, { kind: 'stars', count: 3 }),
+  pagoda: thing('toy', '五重塔', '🏯', [1.2, 1.2, 2.5], 0, 20, { kind: 'served', count: 800 }),
+} satisfies Record<string, Furniture>;
+
 export type SweetKind = keyof typeof SWEETS;
 export type StarKind = keyof typeof STARS_SET;
 export type ForestKind = keyof typeof FOREST;
+export type TeaKind = keyof typeof TEA;
 /** 商店裡的家具 */
-export type SaleKind = SweetKind | StarKind | ForestKind;
+export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind;
 export type ItemKind = BaseKind | SaleKind;
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST };
+export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA };
 
 export const STYLES = {
   sweets: { name: '🍓 草莓甜點屋', kinds: Object.keys(SWEETS) as SaleKind[] },
   stars: { name: '🌙 星空月夜', kinds: Object.keys(STARS_SET) as SaleKind[] },
   forest: { name: '🍄 森林樹屋', kinds: Object.keys(FOREST) as SaleKind[] },
+  tea: { name: '🏯 和風茶屋', kinds: Object.keys(TEA) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);

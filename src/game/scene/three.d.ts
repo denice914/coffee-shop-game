@@ -44,7 +44,7 @@ declare module 'three' {
   export class SphereGeometry extends BufferGeometry {
     constructor(r?: number, w?: number, h?: number, phiStart?: number, phiLength?: number, thetaStart?: number, thetaLength?: number);
   }
-  export class CylinderGeometry extends BufferGeometry { constructor(top: number, bottom: number, h: number, seg?: number) }
+  export class CylinderGeometry extends BufferGeometry { constructor(top: number, bottom: number, h: number, seg?: number, heightSeg?: number, open?: boolean, thetaStart?: number, thetaLength?: number) }
   export class CapsuleGeometry extends BufferGeometry { constructor(r: number, length: number, capSeg?: number, seg?: number) }
   export class TorusGeometry extends BufferGeometry { constructor(r: number, tube: number, a?: number, b?: number, arc?: number) }
 
@@ -54,6 +54,14 @@ declare module 'three' {
     moveTo(x: number, y: number): this;
     lineTo(x: number, y: number): this;
     bezierCurveTo(ax: number, ay: number, bx: number, by: number, x: number, y: number): this;
+    quadraticCurveTo(ax: number, ay: number, x: number, y: number): this;
+    holes: Path[];
+  }
+  export class Path {
+    moveTo(x: number, y: number): this;
+    lineTo(x: number, y: number): this;
+    bezierCurveTo(ax: number, ay: number, bx: number, by: number, x: number, y: number): this;
+    quadraticCurveTo(ax: number, ay: number, x: number, y: number): this;
   }
   export class ExtrudeGeometry extends BufferGeometry { constructor(shape: Shape, options: Params) }
 
