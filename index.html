@@ -61,6 +61,7 @@
     </div>
 
     <div id="evening" hidden>
+      <button id="open-pantry" class="big second">食材進貨</button>
       <button id="open-goods" class="big second">貨架商品</button>
       <button id="open-store" class="big second">家具商店</button>
       <button id="open-arrange" class="big second">布置店面</button>
@@ -121,6 +122,20 @@
       </div>
     </div>
 
+    <div id="pantry" class="market" hidden>
+      <div class="top">
+        <span id="pantry-info" class="pill"></span>
+      </div>
+      <div class="panel">
+        <header>
+          <h2>食材進貨</h2>
+          <span id="pantry-coins" class="pill"></span>
+          <button id="pantry-refill" class="big second" hidden></button>
+          <button id="close-pantry" class="big">完成</button>
+        </header>
+        <div id="pantry-cards" class="cards"></div>
+      </div>
+    </div>
     <div id="arrange" hidden>
       <div class="bar">
         <span id="arrange-info" class="pill"></span>

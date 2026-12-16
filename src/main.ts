@@ -1,5 +1,24 @@
 import './style.css';
 import { MENU, daysToNewItem, itemsFor, newItems, type StationId } from './game/menu.ts';
+import {
+  MACHINES,
+  NEEDS,
+  PACK,
+  PREP_IDS,
+  RAWS,
+  WANT,
+  MOST_PANTRY,
+  have,
+  lacking,
+  rawsOn,
+  recipeOf,
+  recipesOn,
+  stuffInfo,
+  type MachineId,
+  type Pantry,
+  type RawId,
+  type StuffId,
+} from './game/kitchen.ts';
 import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, buyChance, highestPrice, shelfRoom, type GoodsId, type Stock } from './game/goods.ts';
 import { loadSave, newSave, writeSave, type Owned, type Save } from './game/save.ts';
 import { DECOR_IDS, DECOR_INFO, ownsDecor, type DecorId, type StyleDecorId } from './game/decors.ts';
@@ -28,7 +47,9 @@ import {
   HELPER,
   act,
   createDay,
+  isSmoking,
   missingItems,
+  settleKitchen,
   step,
   type Action,
   type GameEvent,
@@ -46,17 +67,17 @@ const ME = 'solo';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 
-type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'arrange' | 'wardrobe';
+type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'pantry' | 'arrange' | 'wardrobe';
 
 let save: Save = loadSave() ?? newSave();
 const view = createView();
 let state: GameState = newDay();
 let screen: Screen = 'title';
-let picking: StationId | null = null;
+let picking: StationId | MachineId | null = null;
 let ready = false;
 
 function newDay(): GameState {
-  return createDay(save.day, crypto.getRandomValues(new Uint32Array(1))[0]!, save.shop, [ME], shelfStock());
+  return createDay(save.day, crypto.getRandomValues(new Uint32Array(1))[0]!, save.shop, [ME], shelfStock(), save.pantry);
 }
 
 /** 上架中的商品，照目錄順序；貨架放不下的，開店時會略過。 */
@@ -67,9 +88,19 @@ function shelfStock(): Stock[] {
   });
 }
 
-/** 打烊後的店：沒有客人，照目前的店型和地點顯示。 */
+/** 打烊後的店：沒有客人，照目前的店型和地點顯示。機器和菜單看明天的。 */
 function closedShop(): GameState {
-  return { ...createDay(Math.max(1, save.day - 1), 0, save.shop, [ME], shelfStock()), phase: 'closed', timeLeft: 0 };
+  keepPantry();
+  return { ...createDay(Math.max(1, save.day - 1), 0, save.shop, [ME], shelfStock(), save.pantry), phase: 'closed', timeLeft: 0, menuDay: save.day };
+}
+
+/** 打烊後備的料：機器裡的先收好，再存進存檔。換掉打烊後的店之前一定要先做。 */
+function keepPantry(): void {
+  if (state?.phase !== 'closed') return;
+  settleKitchen(state);
+  if (JSON.stringify(state.pantry) === JSON.stringify(save.pantry)) return;
+  save = { ...save, pantry: { ...state.pantry } };
+  writeSave(save);
 }
 
 function createView(): View {
@@ -86,10 +117,10 @@ function createView(): View {
 
 function go(next: Screen): void {
   screen = next;
-  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'store', 'goods', 'arrange', 'wardrobe'] as const) $(name).hidden = name !== next;
+  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'store', 'goods', 'pantry', 'arrange', 'wardrobe'] as const) $(name).hidden = name !== next;
   $('hud').hidden = next === 'title' || next === 'arrange' || next === 'wardrobe';
   // 商店的說明會用到左上角的位置。
-  $('day').hidden = $('clock').hidden = next === 'store' || next === 'goods';
+  $('day').hidden = $('clock').hidden = next === 'store' || next === 'goods' || next === 'pantry';
   $('pause').hidden = next !== 'playing';
   $('sound').hidden = next !== 'playing' && next !== 'evening';
   $('dock').hidden = next !== 'playing';
@@ -108,6 +139,7 @@ function showTitle(): void {
 }
 
 function startDay(): void {
+  keepPantry();
   state = newDay();
   go('playing');
 }
@@ -116,7 +148,7 @@ function finishDay(): void {
   const { sales, tips, served, lost, goods: goodsSales, sold } = state.stats;
   const goods = { ...save.goods };
   for (const { id, count } of state.goods) goods[id] = { ...goods[id]!, count };
-  save = { ...save, day: save.day + 1, coins: save.coins + sales + tips + goodsSales, served: save.served + served, goods, sold: save.sold + sold };
+  save = { ...save, day: save.day + 1, coins: save.coins + sales + tips + goodsSales, served: save.served + served, goods, sold: save.sold + sold, pantry: { ...state.pantry } };
   const saved = writeSave(save);
 
   $('result-title').textContent = `第 ${state.day} 天打烊`;
@@ -148,6 +180,7 @@ function showEvening(): void {
   $('open-store').textContent = SALE_KINDS.some(canClaim) ? '家具商店 🎁' : '家具商店';
   // 上架的商品賣完了，提醒去補貨。
   $('open-goods').textContent = state.goods.some((s) => s.count === 0) ? '貨架商品 ❗' : '貨架商品';
+  $('open-pantry').textContent = rawsOn(save.day).some((id) => have(save.pantry, id) === 0) ? '食材進貨 ❗' : '食材進貨';
   go('evening');
 }
 
@@ -507,6 +540,68 @@ function goodsCard(id: GoodsId, at: number, shown: number, room: number): HTMLEl
   return box;
 }
 
+// ---------- 食材進貨 ----------
+
+const rawCost = (id: RawId, count: number) => RAWS[id].cost * count;
+
+/** 進貨；打烊後的店直接跟著改，不用重做。 */
+function buyRaws(counts: Partial<Record<RawId, number>>): void {
+  keepPantry();
+  const pantry: Pantry = { ...save.pantry };
+  let cost = 0;
+  for (const [id, n] of Object.entries(counts) as [RawId, number][]) {
+    pantry[id] = have(pantry, id) + n;
+    cost += rawCost(id, n);
+  }
+  if (cost > save.coins || !pay(cost, { pantry })) return showPantry();
+  state.pantry = { ...pantry };
+  showPantry();
+}
+
+/** 補到建議量要進多少 */
+function refillCounts(): Partial<Record<RawId, number>> {
+  return Object.fromEntries(rawsOn(save.day).flatMap((id) => (have(save.pantry, id) < WANT[id] ? [[id, WANT[id] - have(save.pantry, id)]] : [])));
+}
+
+function showPantry(): void {
+  const raws = rawsOn(save.day);
+  const prepped = PREP_IDS.filter((id) => have(save.pantry, id) > 0).map((id) => `${stuffInfo(id).icon}${stuffInfo(id).name} ${have(save.pantry, id)}`);
+  setText('pantry-coins', `🪙 ${save.coins}`);
+  $('pantry-info').textContent = `備好的料：${prepped.length > 0 ? prepped.join('、') : '還沒有'}｜原料用完就做不出那道餐點`;
+  const refill = refillCounts();
+  const cost = (Object.entries(refill) as [RawId, number][]).reduce((sum, [id, n]) => sum + rawCost(id, n), 0);
+  const all = $<HTMLButtonElement>('pantry-refill');
+  all.hidden = cost === 0;
+  all.disabled = cost > save.coins;
+  all.textContent = `全部補到建議量 🪙 ${cost}`;
+  all.onclick = () => buyRaws(refill);
+  const cards = $('pantry-cards');
+  const { scrollLeft } = cards;
+  cards.replaceChildren(
+    ...raws.map((id) => {
+      const { name, icon, cost: each } = RAWS[id];
+      const count = have(save.pantry, id);
+      const box = document.createElement('section');
+      const batch = Math.min(PACK, MOST_PANTRY - count);
+      const button = Object.assign(document.createElement('button'), {
+        className: 'buy',
+        disabled: batch === 0 || rawCost(id, batch) > save.coins,
+        textContent: batch === 0 ? '放滿了' : `進 ${batch} 份 🪙${rawCost(id, batch)}`,
+      });
+      button.addEventListener('click', () => buyRaws({ [id]: batch }));
+      box.append(
+        Object.assign(document.createElement('i'), { textContent: icon }),
+        Object.assign(document.createElement('h3'), { textContent: name }),
+        Object.assign(document.createElement('p'), { textContent: `庫存 ${count}｜每份 ${each}`, className: count === 0 ? 'bad' : count < WANT[id] / 2 ? 'low' : '' }),
+        button,
+      );
+      return box;
+    }),
+  );
+  go('pantry');
+  cards.scrollLeft = scrollLeft;
+}
+
 // ---------- 布置店面 ----------
 
 /** 還沒存的擺法 */
@@ -627,11 +722,65 @@ function doAction(action: Action): void {
   act(state, ME, action);
 }
 
+const me = () => state.players.find((p) => p.id === ME)!;
+const tell = (text: string) => view.addEvents([{ kind: 'blocked', text, x: me().x, y: me().y }]);
+const namesOf = (ids: StuffId[]) => ids.map((id) => stuffInfo(id).name).join('、');
+const amountText = (needs: Partial<Record<StuffId, number>>) =>
+  (Object.entries(needs) as [StuffId, number][]).map(([id, n]) => `${stuffInfo(id).icon}${n > 1 ? `×${n}` : ''}`).join('＋');
+
+/** 點機器：做好了就拿出來，正在做就等，閒著就選要做什麼。 */
+function useMachine(machine: MachineId): void {
+  const job = state.machines[machine];
+  if (job && job.left <= 0) return doAction({ kind: 'collect', machine });
+  if (job) return tell(`${MACHINES[machine].name}還在做`);
+  openMachine(machine);
+}
+
+function openMachine(machine: MachineId): void {
+  if (picking === machine) return closePicker();
+  picking = machine;
+  const picker = $('picker');
+  const recipes = recipesOn(machine, state.menuDay);
+  picker.style.gridTemplateColumns = `repeat(${recipes.length}, auto)`;
+  picker.classList.remove('many');
+  picker.classList.add('kitchen');
+  picker.replaceChildren(
+    ...recipes.map((index) => {
+      const { needs, makes, count, time } = recipeOf(machine, index)!;
+      const short = lacking(state.pantry, needs);
+      const button = document.createElement('button');
+      const info = stuffInfo(makes);
+      button.append(
+        Object.assign(document.createElement('span'), { className: 'icon', textContent: info.icon }),
+        `${info.name} ×${count}`,
+        Object.assign(document.createElement('small'), { textContent: short.length > 0 ? `缺${namesOf(short)}` : `${amountText(needs)}｜${time} 秒` }),
+        Object.assign(document.createElement('span'), { className: 'count stock', textContent: String(have(state.pantry, makes)) }),
+      );
+      if (short.length > 0) button.className = 'short';
+      button.addEventListener('click', () => {
+        closePicker();
+        if (short.length > 0) return tell(`缺${namesOf(short)}${short.some((id) => id in RAWS) ? '，晚上可以進貨' : ''}`);
+        doAction({ kind: 'start', machine, recipe: index });
+      });
+      return button;
+    }),
+  );
+  picker.hidden = false;
+  placePicker();
+}
+
+/** 放在下方按鈕的上面，不管從按鈕或店裡打開，位置都固定。 */
+function placePicker(): void {
+  const bar = screen === 'evening' ? $('evening') : $('dock');
+  $('picker').style.bottom = `${innerHeight - bar.getBoundingClientRect().top + 8}px`;
+}
+
 function openPicker(station: StationId): void {
   if (picking === station) return closePicker();
   picking = station;
   const missing = missingItems(state);
   const picker = $('picker');
+  picker.classList.remove('kitchen');
   const count = itemsFor(station, state.day).length;
   // 種類多的時候排成兩排，每排一樣多。
   picker.style.gridTemplateColumns = `repeat(${count > 5 ? Math.ceil(count / 2) : count}, auto)`;
@@ -642,26 +791,34 @@ function openPicker(station: StationId): void {
       const icon = Object.assign(document.createElement('span'), { className: 'icon', textContent: MENU[id].icon });
       button.append(icon, MENU[id].name);
       const count = missing.get(id) ?? 0;
+      const short = lacking(state.pantry, NEEDS[id]);
       if (count > 0) {
         button.className = 'wanted';
         button.append(Object.assign(document.createElement('span'), { className: 'count', textContent: `×${count}` }));
       }
+      if (short.length > 0) {
+        button.classList.add('short');
+        button.append(Object.assign(document.createElement('small'), { textContent: `缺${namesOf(short)}` }));
+      }
       button.addEventListener('click', () => {
-        doAction({ kind: 'make', item: id });
         closePicker();
+        if (short.length > 0) return tell(`缺${namesOf(short)}，先到後面廚房備料`);
+        doAction({ kind: 'make', item: id });
       });
       return button;
     }),
   );
   picker.hidden = false;
-  // 放在下方按鈕的上面，不管從按鈕或吧台打開，位置都固定。
-  picker.style.bottom = `${innerHeight - $('dock').getBoundingClientRect().top + 8}px`;
+  placePicker();
 }
 
 /** 店裡發生的事：畫面上的反應，加上互動家具的聲音。 */
 function showEvents(events: GameEvent[]): void {
   view.addEvents(events);
+  // 打烊後備好的料馬上存起來。
+  if (state.phase === 'closed' && events.some((e) => e.kind === 'prepped')) keepPantry();
   for (const e of events) {
+    if (e.kind === 'prepped') playEffect('sparkle');
     if (e.kind !== 'play') continue;
     const play = KINDS[layoutOf(state.shop).items[e.item]!.kind].play;
     if (play === 'piano' || play === 'jukebox' || play === 'musicBox') playSong(play);
@@ -690,6 +847,10 @@ $('shop').addEventListener('pointerdown', (event) => {
   const hit = view.hitTest(state, ME, event.clientX, event.clientY);
   if (hit?.kind === 'menu') {
     openPicker(hit.station);
+    return;
+  }
+  if (hit?.kind === 'machine') {
+    useMachine(hit.machine);
     return;
   }
   closePicker();
@@ -773,6 +934,8 @@ $('store-style').addEventListener('change', () => {
   $('store-cards').scrollLeft = 0;
 });
 $('open-goods').addEventListener('click', showGoods);
+$('open-pantry').addEventListener('click', showPantry);
+$('close-pantry').addEventListener('click', showEvening);
 $('close-goods').addEventListener('click', showEvening);
 $('store-place').addEventListener('click', () => {
   const kind = bought;
@@ -819,9 +982,16 @@ function updateHud(): void {
   $('clock').classList.toggle('last', last);
   $('clock-fill').style.transform = `scaleX(${state.timeLeft / DAY_SECONDS})`;
 
-  const hint = screen !== 'playing' ? '' : state.day === 1 ? hintText() : state.timeLeft > DAY_SECONDS - NEWS_SECONDS ? newsText() : '';
+  const hint = screen === 'evening' ? eveningText() : screen !== 'playing' ? '' : state.day === 1 ? hintText() : state.timeLeft > DAY_SECONDS - NEWS_SECONDS ? newsText() : '';
   $('hint').hidden = !hint;
   setText('hint', hint);
+}
+
+/** 打烊後的提示：前幾天教怎麼備料 */
+function eveningText(): string {
+  if (state.players[0]!.tasks.length > 0 || save.day > 4) return '';
+  if (rawsOn(save.day).some((id) => have(state.pantry, id) === 0)) return '有原料用完了，到「食材進貨」補貨';
+  return '打烊後可以點後面廚房的機器慢慢備料，明天就不用急';
 }
 
 /** 開店後，新菜單的消息顯示幾秒 */
@@ -844,8 +1014,16 @@ function hintText(): string {
   const slots = Object.values(state.stations).flat();
   if (slots.some((slot) => slot && slot.left <= 0)) return `點做好的餐點，拿到手上（最多 ${most} 份）`;
   if (state.customers.some((c) => c.state === 'ready')) return '點舉手的客人，幫他點單';
+  const smoking = (Object.keys(state.machines) as MachineId[]).find((id) => state.machines[id] && isSmoking(id, state.machines[id]!));
+  if (smoking) return `${MACHINES[smoking].name}冒煙了！快點它把東西拿出來`;
+  const done = (Object.keys(state.machines) as MachineId[]).find((id) => state.machines[id] && state.machines[id]!.left <= 0);
+  if (done) return `點後面廚房的${MACHINES[done].name}，把做好的東西拿出來`;
   const missing = [...missingItems(state)].find(([, count]) => count > 0);
-  if (missing) return `點「${MENU[missing[0]].station === 'drink' ? '飲品製作' : '甜點製作'}」，做 ${MENU[missing[0]].icon} ${MENU[missing[0]].name}`;
+  if (missing) {
+    const short = lacking(state.pantry, NEEDS[missing[0]]);
+    if (short.length > 0) return `${MENU[missing[0]].name}缺${namesOf(short)}：點後面廚房的機器備料`;
+    return `點「${MENU[missing[0]].station === 'drink' ? '飲品製作' : '甜點製作'}」，做 ${MENU[missing[0]].icon} ${MENU[missing[0]].name}`;
+  }
   if (state.dirty.includes(true)) return '點有髒盤子的桌子，收乾淨才能坐下一位';
   return '';
 }
@@ -913,4 +1091,4 @@ void prepare();
 requestAnimationFrame(frame);
 
 // 只有 `vite build --mode test` 會留下，正式版會整段移除。
-if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, missing: missingItems, layout: () => layoutOf(state.shop), draft: () => draft, save: () => save } });
+if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, act: (a: Action) => act(state, ME, a), kitchen: { NEEDS, lacking, recipesOn, recipeOf, machines: MACHINES }, missing: missingItems, layout: () => layoutOf(state.shop), draft: () => draft, save: () => save } });

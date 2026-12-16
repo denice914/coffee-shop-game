@@ -131,7 +131,7 @@ export const CITY_DECOR: Decor = {
   },
 
   extras(s, _glow, { width, stations, trash }) {
-    s.put(leafPot(1.5, '#ff8a3d'), { at: [width - 0.5, 0, 0.55] }).put(leafPot(1.1, '#ffd23f'), { at: [stations.drink.right + 0.3, 0, 0.55] });
+    s.put(leafPot(1.5, '#ff8a3d'), { at: [width - 0.5, 0, 0.55] }).put(leafPot(1.1, '#ffd23f'), { at: [stations.drink.right + 0.3, 0, COUNTER_Y] });
     s.tube(0.27, 0.22, 0.62, '#5b7cff', { at: [trash.x, 0, trash.y] }).tube(0.29, 0.29, 0.07, '#3f59d6', { at: [trash.x, 0.6, trash.y] }).ball(0.26, 0.12, 0.26, '#7d97ff', { at: [trash.x, 0.66, trash.y] }).ball(0.05, 0.05, 0.05, GOLD, { at: [trash.x, 0.8, trash.y] }, 10);
     // 掛旗
     const flags = ['#ff5c74', '#ffd23f', '#22b8a7', '#6b7cff', '#ff8a3d'];

@@ -1,5 +1,5 @@
 // 裝潢：草莓甜點屋。餅乾牆、奶油霜屋頂、愛心窗、蛋糕吧台和薑餅屋烤爐。
-import { COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
+import { COUNTER_Y, COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
 import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, coin, counterBody, cups, shell, sideRuns, type Decor } from './decor.ts';
 import { WHITE, heart, ring } from './parts.ts';
 import { Shape, type Vec } from './shape.ts';
@@ -187,10 +187,10 @@ export const SWEETS_DECOR: Decor = {
 
   extras(s, glow, { width, depth, stations, trash }) {
     // 棒棒糖樹
-    for (const [x, k, c] of [[width - 0.5, 1, RED], [stations.drink.right + 0.3, 0.72, '#5ccfc0']] as const) {
-      s.tube(0.26 * k, 0.2 * k, 0.34, CHOCO, { at: [x, 0, 0.5] }, 16).ball(0.25 * k, 0.08, 0.25 * k, WHITE, { at: [x, 0.34, 0.5] }, 14);
-      lollipop(s, x, 0.5, 1 * k + 0.15, 0.36 * k, c);
-      lollipop(s, x + 0.2 * k, 0.6, 0.62 * k + 0.1, 0.2 * k, '#ffd23f');
+    for (const [x, k, c, z] of [[width - 0.5, 1, RED, 0.5], [stations.drink.right + 0.3, 0.72, '#5ccfc0', COUNTER_Y]] as const) {
+      s.tube(0.26 * k, 0.2 * k, 0.34, CHOCO, { at: [x, 0, z] }, 16).ball(0.25 * k, 0.08, 0.25 * k, WHITE, { at: [x, 0.34, z] }, 14);
+      lollipop(s, x, z, 1 * k + 0.15, 0.36 * k, c);
+      lollipop(s, x + 0.2 * k, z + 0.1, 0.62 * k + 0.1, 0.2 * k, '#ffd23f');
     }
     // 杯子蛋糕垃圾桶
     s.tube(0.28, 0.2, 0.5, '#5ccfc0', { at: [trash.x, 0, trash.y] }, 20);

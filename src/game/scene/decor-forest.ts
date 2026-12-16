@@ -1,5 +1,5 @@
 // 裝潢：森林樹屋。圓木牆、樹葉屋頂、拱窗、樹皮吧台和大樹洞。
-import { COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
+import { COUNTER_Y, COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
 import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, coin, counterBody, cups, dot, noise, shell, sideRuns, type Decor } from './decor.ts';
 import { WHITE, ring } from './parts.ts';
 import { Shape } from './shape.ts';
@@ -209,10 +209,10 @@ export const FOREST_DECOR: Decor = {
 
   extras(s, glow, { width, depth, stations, trash }) {
     // 小松樹
-    for (const [x, k] of [[width - 0.5, 1], [stations.drink.right + 0.3, 0.7]] as const) {
-      s.tube(0.24 * k, 0.2 * k, 0.28, BARK, { at: [x, 0, 0.5] }, 12).tube(0.22 * k, 0.22 * k, 0.02, '#5b3a22', { at: [x, 0.27, 0.5] }, 12).tube(0.05, 0.06, 0.3, BARK_DARK, { at: [x, 0.26, 0.5] }, 8);
-      for (let i = 0; i < 4; i++) s.tube(0.06 * k, (0.46 - i * 0.085) * k, 0.46 * k, GREENS[i % 2 ? 1 : 2]!, { at: [x, 0.45 + i * 0.28 * k, 0.5] }, 12);
-      for (let i = 0; i < 6; i++) (i % 2 ? glow : s).ball(0.045 * k, 0.045 * k, 0.045 * k, i % 4 ? WHITE : RED, { at: [x + Math.cos(i * 2.2) * (0.36 - i * 0.04) * k, 0.55 + i * 0.16 * k, 0.5 + Math.sin(i * 2.2) * (0.36 - i * 0.04) * k] }, 8);
+    for (const [x, k, z] of [[width - 0.5, 1, 0.5], [stations.drink.right + 0.3, 0.7, COUNTER_Y]] as const) {
+      s.tube(0.24 * k, 0.2 * k, 0.28, BARK, { at: [x, 0, z] }, 12).tube(0.22 * k, 0.22 * k, 0.02, '#5b3a22', { at: [x, 0.27, z] }, 12).tube(0.05, 0.06, 0.3, BARK_DARK, { at: [x, 0.26, z] }, 8);
+      for (let i = 0; i < 4; i++) s.tube(0.06 * k, (0.46 - i * 0.085) * k, 0.46 * k, GREENS[i % 2 ? 1 : 2]!, { at: [x, 0.45 + i * 0.28 * k, z] }, 12);
+      for (let i = 0; i < 6; i++) (i % 2 ? glow : s).ball(0.045 * k, 0.045 * k, 0.045 * k, i % 4 ? WHITE : RED, { at: [x + Math.cos(i * 2.2) * (0.36 - i * 0.04) * k, 0.55 + i * 0.16 * k, z + Math.sin(i * 2.2) * (0.36 - i * 0.04) * k] }, 8);
     }
     // 樹樁垃圾桶
     s.tube(0.26, 0.3, 0.56, BARK, { at: [trash.x, 0, trash.y] }, 12).tube(0.23, 0.23, 0.02, '#4a2c1a', { at: [trash.x, 0.55, trash.y] }, 16);

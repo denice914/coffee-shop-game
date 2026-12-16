@@ -169,15 +169,15 @@ export const STARS_DECOR: Decor = {
 
   extras(s, glow, { width, depth, stations, trash }) {
     // 發光的星星樹
-    for (const [x, k] of [[width - 0.5, 1], [stations.drink.right + 0.3, 0.72]] as const) {
-      s.tube(0.27 * k, 0.17 * k, 0.3, VIOLET, { at: [x, 0, 0.5] }, 6).tube(0.035, 0.05, 1.25 * k, WHITE, { at: [x, 0.25, 0.5] }, 8);
+    for (const [x, k, z] of [[width - 0.5, 1, 0.5], [stations.drink.right + 0.3, 0.72, COUNTER_Y]] as const) {
+      s.tube(0.27 * k, 0.17 * k, 0.3, VIOLET, { at: [x, 0, z] }, 6).tube(0.035, 0.05, 1.25 * k, WHITE, { at: [x, 0.25, z] }, 8);
       for (let i = 0; i < 6; i++) {
         const a = i * 2.4;
         const [l, y] = [(0.42 - i * 0.04) * k, (0.75 + i * 0.13) * k];
-        s.tube(0.012, 0.02, l, WHITE, { at: [x, y, 0.5], rot: [Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9] }, 6);
-        (i % 2 ? glow : s).put(star(0.1 * k, 0.04, i % 2 ? WHITE : [ROSE, SKY, YELLOW][i / 2]!), { at: [x + Math.cos(a) * l * 0.8, y + l * 0.65, 0.5 + Math.sin(a) * l * 0.8], rot: [0, 0.3, 0] });
+        s.tube(0.012, 0.02, l, WHITE, { at: [x, y, z], rot: [Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9] }, 6);
+        (i % 2 ? glow : s).put(star(0.1 * k, 0.04, i % 2 ? WHITE : [ROSE, SKY, YELLOW][i / 2]!), { at: [x + Math.cos(a) * l * 0.8, y + l * 0.65, z + Math.sin(a) * l * 0.8], rot: [0, 0.3, 0] });
       }
-      glow.put(star(0.17 * k, 0.06, WHITE), { at: [x, 1.6 * k, 0.5], rot: [0, 0.3, 0] });
+      glow.put(star(0.17 * k, 0.06, WHITE), { at: [x, 1.6 * k, z], rot: [0, 0.3, 0] });
     }
     // 小火箭垃圾桶
     s.tube(0.24, 0.2, 0.52, PALE, { at: [trash.x, 0.1, trash.y] }, 20).tube(0.245, 0.24, 0.08, ROSE, { at: [trash.x, 0.45, trash.y] }, 20).tube(0.03, 0.25, 0.3, ROSE, { at: [trash.x, 0.62, trash.y] }, 20);

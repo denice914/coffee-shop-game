@@ -1,6 +1,6 @@
 // 裝潢：海邊小屋（海邊原本的樣子）。橫條木板牆、條紋遮陽窗、浪花造型牆、衝浪板吧台。
 import * as THREE from 'three';
-import { COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
+import { COUNTER_Y, COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
 import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, coin, counterBody, cups, noise, shell, sideRuns, type Decor } from './decor.ts';
 import { GOLD, WHITE, ring, star } from './parts.ts';
 import { Shape } from './shape.ts';
@@ -171,11 +171,11 @@ export const SEASIDE_DECOR: Decor = {
 
   extras(s, _glow, { width, depth, stations, trash }) {
     // 盆栽椰子樹
-    for (const [x, k] of [[width - 0.5, 1], [stations.drink.right + 0.3, 0.7]] as const) {
-      s.tube(0.27 * k, 0.2 * k, 0.32, SAND, { at: [x, 0, 0.5] }, 14).ring(0.26 * k, 0.03, ROPE, { at: [x, 0.28, 0.5], rot: [Math.PI / 2, 0, 0] });
-      for (let i = 0; i < 6; i++) s.tube(0.05 * k, 0.07 * k, 0.21 * k, i % 2 ? '#b07a48' : '#c08a55', { at: [x + i * i * 0.006 * k, 0.28 + i * 0.19 * k, 0.5] }, 9);
-      ring(7, (a, i) => s.ball(0.34 * k, 0.03, 0.09 * k, i % 2 ? '#3fb56a' : '#63cf7c', { at: [x + 0.18 * k + Math.cos(a) * 0.3 * k, 1.38 * k + 0.08, 0.5 + Math.sin(a) * 0.3 * k], rot: [0, -a, -0.35] }, 10));
-      for (const a of [0.5, 2.4]) s.ball(0.07 * k, 0.08 * k, 0.07 * k, '#8a5a38', { at: [x + 0.18 * k + Math.cos(a) * 0.09, 1.3 * k + 0.06, 0.5 + Math.sin(a) * 0.09] }, 9);
+    for (const [x, k, z] of [[width - 0.5, 1, 0.5], [stations.drink.right + 0.3, 0.7, COUNTER_Y]] as const) {
+      s.tube(0.27 * k, 0.2 * k, 0.32, SAND, { at: [x, 0, z] }, 14).ring(0.26 * k, 0.03, ROPE, { at: [x, 0.28, z], rot: [Math.PI / 2, 0, 0] });
+      for (let i = 0; i < 6; i++) s.tube(0.05 * k, 0.07 * k, 0.21 * k, i % 2 ? '#b07a48' : '#c08a55', { at: [x + i * i * 0.006 * k, 0.28 + i * 0.19 * k, z] }, 9);
+      ring(7, (a, i) => s.ball(0.34 * k, 0.03, 0.09 * k, i % 2 ? '#3fb56a' : '#63cf7c', { at: [x + 0.18 * k + Math.cos(a) * 0.3 * k, 1.38 * k + 0.08, z + Math.sin(a) * 0.3 * k], rot: [0, -a, -0.35] }, 10));
+      for (const a of [0.5, 2.4]) s.ball(0.07 * k, 0.08 * k, 0.07 * k, '#8a5a38', { at: [x + 0.18 * k + Math.cos(a) * 0.09, 1.3 * k + 0.06, z + Math.sin(a) * 0.09] }, 9);
     }
     // 浮筒垃圾桶
     for (const [i, c] of [CORAL, WHITE, CORAL].entries()) s.tube(0.25 - i * 0.02, 0.27 - i * 0.02, 0.2, c, { at: [trash.x, i * 0.2, trash.y] }, 18);

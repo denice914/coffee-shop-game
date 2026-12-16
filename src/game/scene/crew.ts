@@ -2,7 +2,7 @@
 // 只影響畫面，不影響規則，所以用一般的亂數就好。
 import type * as THREE from 'three';
 import { KINDS } from '../furniture.ts';
-import { START, boxOf, chair, type Layout, type Point } from '../layout.ts';
+import { COUNTER_Y, KITCHEN, START, boxOf, chair, type Layout, type Point } from '../layout.ts';
 import type { StationId } from '../menu.ts';
 import { findPath, reachableCells } from '../nav.ts';
 import type { PetId } from '../pets.ts';
@@ -64,8 +64,8 @@ export interface CrewEvents {
   isMusicOn(): boolean;
 }
 
-const LANE = 0.52;
-const FRONT = 2.3;
+const LANE = COUNTER_Y - 0.78;
+const FRONT = COUNTER_Y + 1;
 /** 背對吧台、面向鏡頭 */
 const CAMERA_ANGLE = 0.42;
 const STROLL = 2.2;
@@ -242,7 +242,7 @@ export class Crew {
     if (this.visits.get(s) === undefined && s.path.length > 0) return; // 已經在回去的路上
     this.visits.delete(s);
     const back = [{ x: s.gap, y: LANE }, s.home];
-    s.path = s.y < 0.6 ? [s.home] : s.y < FRONT - 0.2 ? back : [...findPath(this.layout.nav, s, [{ x: s.gap, y: FRONT }]), ...back];
+    s.path = s.y < LANE + 0.1 ? [s.home] : s.y < FRONT - 0.2 ? back : [...findPath(this.layout.nav, s, [{ x: s.gap, y: FRONT }]), ...back];
     s.act = undefined;
   }
 
@@ -304,7 +304,7 @@ export class Crew {
   private draw(s: Staff, dt: number, time: number, state: GameState): void {
     const { person } = s;
     if (!person) return;
-    const inside = s.y < 1;
+    const inside = s.y < COUNTER_Y - 0.3;
     person.position.set(s.x, person.position.y + ((inside ? 0.12 : 0.03) - person.position.y) * Math.min(1, dt * 10), s.y);
     person.turn(s.angle, dt);
     const hello = s.hello > 0;
@@ -379,7 +379,7 @@ export class Crew {
 
   /** 隨便一個走得到的地方；不擋在門口和排隊的地方。 */
   private spot(): Point {
-    const open = this.cells.filter((c) => c.x > 2 && c.y > 2.6);
+    const open = this.cells.filter((c) => c.x > 2 && c.y > KITCHEN + 2.6);
     return pick(open.length > 0 ? open : [START]);
   }
 

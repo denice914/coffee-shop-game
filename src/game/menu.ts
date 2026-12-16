@@ -6,32 +6,32 @@ export interface MenuItem {
   icon: string;
   station: StationId;
   price: number;
-  /** 製作秒數 */
+  /** 在吧台組合的秒數；從玻璃櫃拿的甜點很快 */
   time: number;
 }
 
 /** 同一個吧台裡，越後面越晚解鎖。 */
 export const MENU = {
-  americano: { name: '美式咖啡', icon: '☕', station: 'drink', price: 30, time: 3 },
-  matcha: { name: '抹茶拿鐵', icon: '🍵', station: 'drink', price: 45, time: 5 },
-  fruitTea: { name: '水果茶', icon: '🥤', station: 'drink', price: 40, time: 4 },
-  milk: { name: '蜂蜜鮮奶', icon: '🥛', station: 'drink', price: 40, time: 3 },
-  juice: { name: '鮮榨果汁', icon: '🧃', station: 'drink', price: 45, time: 3.5 },
-  bubbleTea: { name: '珍珠奶茶', icon: '🧋', station: 'drink', price: 55, time: 5 },
-  lemonade: { name: '檸檬氣泡水', icon: '🍋', station: 'drink', price: 50, time: 4 },
-  coconut: { name: '椰子冰沙', icon: '🥥', station: 'drink', price: 60, time: 5 },
-  berryShake: { name: '草莓奶昔', icon: '🍓', station: 'drink', price: 65, time: 5.5 },
-  tropical: { name: '熱帶特調', icon: '🍹', station: 'drink', price: 70, time: 6 },
-  cookie: { name: '手工餅乾', icon: '🍪', station: 'dessert', price: 25, time: 2.5 },
-  pudding: { name: '焦糖布丁', icon: '🍮', station: 'dessert', price: 35, time: 3.5 },
-  cake: { name: '草莓蛋糕', icon: '🍰', station: 'dessert', price: 50, time: 5 },
-  donut: { name: '甜甜圈', icon: '🍩', station: 'dessert', price: 40, time: 3 },
-  croissant: { name: '可頌', icon: '🥐', station: 'dessert', price: 45, time: 3.5 },
-  cupcake: { name: '杯子蛋糕', icon: '🧁', station: 'dessert', price: 50, time: 4 },
-  iceCream: { name: '冰淇淋聖代', icon: '🍨', station: 'dessert', price: 55, time: 4 },
-  pie: { name: '蘋果派', icon: '🥧', station: 'dessert', price: 60, time: 5 },
-  waffle: { name: '格子鬆餅', icon: '🧇', station: 'dessert', price: 65, time: 5.5 },
-  pancake: { name: '舒芙蕾鬆餅', icon: '🥞', station: 'dessert', price: 70, time: 6 },
+  americano: { name: '美式咖啡', icon: '☕', station: 'drink', price: 40, time: 3 },
+  matcha: { name: '抹茶拿鐵', icon: '🍵', station: 'drink', price: 55, time: 4 },
+  fruitTea: { name: '水果茶', icon: '🥤', station: 'drink', price: 50, time: 3.5 },
+  latte: { name: '拿鐵', icon: '🥛', station: 'drink', price: 55, time: 4 },
+  bubbleTea: { name: '珍珠奶茶', icon: '🧋', station: 'drink', price: 70, time: 4 },
+  lemonade: { name: '檸檬氣泡水', icon: '🍋', station: 'drink', price: 55, time: 3 },
+  cappuccino: { name: '卡布奇諾', icon: '☁️', station: 'drink', price: 60, time: 4.5 },
+  berryShake: { name: '草莓奶昔', icon: '🍓', station: 'drink', price: 75, time: 4.5 },
+  mocha: { name: '摩卡', icon: '🍫', station: 'drink', price: 75, time: 4.5 },
+  macchiato: { name: '焦糖瑪奇朵', icon: '🍯', station: 'drink', price: 85, time: 5 },
+  cookie: { name: '手工餅乾', icon: '🍪', station: 'dessert', price: 35, time: 1.2 },
+  pudding: { name: '焦糖布丁', icon: '🍮', station: 'dessert', price: 45, time: 1.2 },
+  cake: { name: '草莓蛋糕', icon: '🍰', station: 'dessert', price: 65, time: 3.5 },
+  donut: { name: '甜甜圈', icon: '🍩', station: 'dessert', price: 50, time: 1.2 },
+  croissant: { name: '可頌', icon: '🥐', station: 'dessert', price: 55, time: 1.2 },
+  cupcake: { name: '杯子蛋糕', icon: '🧁', station: 'dessert', price: 60, time: 3 },
+  iceCream: { name: '冰淇淋聖代', icon: '🍨', station: 'dessert', price: 70, time: 3 },
+  pie: { name: '蘋果派', icon: '🥧', station: 'dessert', price: 75, time: 1.5 },
+  waffle: { name: '格子鬆餅', icon: '🧇', station: 'dessert', price: 80, time: 5 },
+  pancake: { name: '舒芙蕾鬆餅', icon: '🥞', station: 'dessert', price: 90, time: 6 },
 } satisfies Record<string, MenuItem>;
 
 export type ItemId = keyof typeof MENU;

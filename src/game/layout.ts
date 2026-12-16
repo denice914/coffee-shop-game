@@ -59,25 +59,27 @@ export interface Layout extends Room {
 }
 
 export const WALL = 3;
-export const COUNTER_Y = 1.3;
+/** 吧台後面的廚房有多深；機器靠後牆排一排 */
+export const KITCHEN = 3.2;
+export const COUNTER_Y = KITCHEN + 1.3;
 export const COUNTER_HEIGHT = 0.95;
 /** 沙發在桌子左邊（翻轉後在右邊） */
 export const SOFA_OFFSET = -1.05;
-const COUNTER_AISLE_Y = 2.3;
+const COUNTER_AISLE_Y = COUNTER_Y + 1;
 
-export const DOOR: Point = { x: -0.7, y: 6.6 };
-const INSIDE: Point = { x: 0.5, y: 6.6 };
+export const DOOR: Point = { x: -0.7, y: KITCHEN + 6.6 };
+const INSIDE: Point = { x: 0.5, y: KITCHEN + 6.6 };
 export const QUEUE: Point[] = [
-  { x: 1.1, y: 5.4 },
-  { x: 1.1, y: 4.4 },
-  { x: 1.1, y: 3.4 },
+  { x: 1.1, y: KITCHEN + 5.4 },
+  { x: 1.1, y: KITCHEN + 4.4 },
+  { x: 1.1, y: KITCHEN + 3.4 },
 ];
 export const START: Point = { x: 7, y: COUNTER_AISLE_Y };
 
 // ---------- 各等級的房間和預設擺法 ----------
 
-const FIRST_ROW = 4.75;
-const SECOND_ROW = 8.45;
+const FIRST_ROW = KITCHEN + 4.75;
+const SECOND_ROW = KITCHEN + 8.45;
 
 function station(left: number, count: number): Station {
   return { left, right: left + 2.3 + count, center: left + 1.1, slots: Array.from({ length: count }, (_, i) => left + 2.7 + i) };
@@ -98,23 +100,40 @@ function room(width: number, depth: number, rows: number[][], slots: number): Ro
       item('planter', 5.1, front),
       item('planter', 9.2, front),
       ...(width > 15 ? [item('planter', 13.4, front)] : []),
-      item('plant', 0.4, 2.95),
-      item('plant', 0.4, 5.4),
-      ...(rows.length > 1 ? [item('plant', 0.5, 9)] : []),
-      item('piano', width - 0.5, 3.5),
+      item('plant', 0.4, KITCHEN + 2.95),
+      item('plant', 0.4, KITCHEN + 5.4),
+      ...(rows.length > 1 ? [item('plant', 0.5, KITCHEN + 9)] : []),
+      item('piano', width - 0.5, KITCHEN + 3.5),
       item('easel', rows.length > 1 ? 1.65 : 2, front - 0.02),
-      item('mascot', width - 0.7, 5.2),
+      item('mascot', width - 0.7, KITCHEN + 5.2),
     ],
   };
 }
 
-/** 依擴建等級排列：開店的小店，加上三次擴建。 */
+/** 依擴建等級排列：開店的小店，加上三次擴建。深度包含後面的廚房。 */
 export const ROOMS: Room[] = [
-  room(14, 7.5, [[3.7, 6.3, 8.9, 11.5]], 2),
-  room(17.6, 7.5, [[3.7, 6.3, 8.9, 11.5, 14.1]], 3),
-  room(17.6, 10.2, [[3.7, 6.3, 9.7, 12.3], [3.7, 6.3, 9.7, 12.3]], 3),
-  room(19.2, 10.2, [[3.7, 6.3, 8.9, 12.3, 14.9], [3.7, 6.3, 8.9, 12.3, 14.9]], 4),
+  room(14, KITCHEN + 7.5, [[3.7, 6.3, 8.9, 11.5]], 2),
+  room(17.6, KITCHEN + 7.5, [[3.7, 6.3, 8.9, 11.5, 14.1]], 3),
+  room(17.6, KITCHEN + 10.2, [[3.7, 6.3, 9.7, 12.3], [3.7, 6.3, 9.7, 12.3]], 3),
+  room(19.2, KITCHEN + 10.2, [[3.7, 6.3, 8.9, 12.3, 14.9], [3.7, 6.3, 8.9, 12.3, 14.9]], 4),
 ];
+
+// ---------- 廚房 ----------
+
+/** 機器佔的深度（從後牆算起） */
+export const MACHINE_DEPTH = 1.1;
+/** 廚房裡第一台和最後一台機器的範圍：左後角留給大擺設，右邊留一點走道 */
+const KITCHEN_FROM = 2.05;
+const KITCHEN_RIGHT = 1.1;
+
+/** 第 i 台機器（共 count 台）的中心 x */
+export function machineX({ width }: Pick<Room, 'width'>, i: number, count: number): number {
+  const step = (width - KITCHEN_RIGHT - KITCHEN_FROM) / count;
+  return KITCHEN_FROM + step * (i + 0.5);
+}
+
+/** 用機器時站的位置 */
+export const atMachine = (x: number): Point => ({ x, y: MACHINE_DEPTH + 0.55 });
 
 const seatsOf = (items: Item[]) => items.filter((i) => KINDS[i.kind].seat && !i.away);
 /** 這個房間最多擺幾組座位 */
@@ -148,7 +167,8 @@ function shelvesOf(items: Item[], nav: Nav): Shelf[] {
 function navFor({ width, depth, stations, trash }: Room, items: Item[]): Nav {
   return buildNav(width, depth, [
     [0, 0, 1.7, 2],
-    ...Object.values(stations).map(({ left, right }): Box => [left, 0, right, COUNTER_Y + 0.5]),
+    [KITCHEN_FROM, 0, width - KITCHEN_RIGHT, MACHINE_DEPTH],
+    ...Object.values(stations).map(({ left, right }): Box => [left, COUNTER_Y - 0.5, right, COUNTER_Y + 0.5]),
     [trash.x - 0.3, trash.y - 0.3, trash.x + 0.3, trash.y + 0.3],
     ...items.filter((i) => !i.away).flatMap((i) => KINDS[i.kind].solids.map((box) => placed(box, i))),
   ]);
@@ -172,14 +192,14 @@ export function flipped(item: Item): Item {
 /** 一定要留空的地方：吧台前的走道、門口和排隊區。 */
 export function keepClear({ width }: Room): Box[] {
   return [
-    [0, 0, width, 2.65],
-    [0, 5.75, 1.55, 7.45],
-    [0.75, 2.65, 1.55, 5.75],
+    [0, 0, width, KITCHEN + 2.65],
+    [0, KITCHEN + 5.75, 1.55, KITCHEN + 7.45],
+    [0.75, KITCHEN + 2.65, 1.55, KITCHEN + 5.75],
   ];
 }
 
 /** 地毯最後面可以鋪到哪裡 */
-const RUG_FROM = 1.85;
+const RUG_FROM = KITCHEN + 1.85;
 
 const overlaps = (a: Box, b: Box) => a[0] < b[2] - 0.01 && b[0] < a[2] - 0.01 && a[1] < b[3] - 0.01 && b[1] < a[3] - 0.01;
 
@@ -224,7 +244,7 @@ export function findSpot(base: Room, items: Item[], item: Item): Item | null {
     spare = start;
   }
   let tries = 0;
-  for (let y = base.depth - 0.2; y > 2.6; y -= 0.3) {
+  for (let y = base.depth - 0.2; y > KITCHEN + 2.6; y -= 0.3) {
     for (let x = 0.3; x < base.width; x += 0.3) {
       const spot = { ...start, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
       if (!fits(spot)) continue;

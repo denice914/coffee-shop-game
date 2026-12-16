@@ -1,10 +1,12 @@
 // 2D 資訊層：訂單泡泡、耐心條、待辦順序、金額。畫在 3D 畫面上面，文字永遠清楚。
 import { KINDS } from '../furniture.ts';
 import { GOODS } from '../goods.ts';
-import { COUNTER_Y, boxOf, type Layout, type Point } from '../layout.ts';
+import { COUNTER_Y, MACHINE_DEPTH, boxOf, type Layout, type Point } from '../layout.ts';
+import { MACHINE_HEIGHT, MACHINE_SCALE } from './machines.ts';
+import { MACHINES, MACHINE_IDS, have, machineAt, machinesOn, recipeOf, recipesOn, stuffInfo, type MachineId } from '../kitchen.ts';
 import { MENU, type StationId } from '../menu.ts';
 import { layoutOf } from '../shop.ts';
-import { HELPER, cookSeconds, type Action, type Customer, type GameEvent, type GameState, type Player } from '../sim.ts';
+import { HELPER, cookSeconds, isBurnt, isSmoking, type Action, type Customer, type GameEvent, type GameState, type Player } from '../sim.ts';
 
 interface Floater extends Point {
   text: string;
@@ -52,6 +54,8 @@ export class Overlay {
       else if (e.kind === 'angry') add(e, '💢', '#e02d3c');
       else if (e.kind === 'play' && e.cheered) add(e, '客人心情變好了 💗', '#d6336c');
       else if (e.kind === 'blocked') add(e, e.text, '#4a2a3a');
+      else if (e.kind === 'prepped' && e.x > 0) add(e, `${stuffInfo(e.stuff).icon} +${e.count}`, '#1d8f5a');
+      else if (e.kind === 'burnt') add(e, '焦掉了… 🔥', '#7a2a1a');
     }
   }
 
@@ -73,6 +77,7 @@ export class Overlay {
     this.time += dt;
     this.ctx.clearRect(0, 0, this.width, this.height);
     const layout = layoutOf(state.shop);
+    for (const id of machinesOn(state.menuDay)) this.machine(state, id, layout);
     if (state.phase === 'open') {
       for (const id of Object.keys(layout.stations) as StationId[]) this.station(state, id, layout);
       state.dirty.forEach((dirty, seat) => {
@@ -97,6 +102,38 @@ export class Overlay {
       if (slot.left > 0) this.bar(p.x - 22, p.y - 4, 44, 1 - slot.left / cookSeconds(state.shop, slot.item), '#ffd23f');
       else this.tag('完成', p, '#ff4d6d');
     });
+  }
+
+  /** 機器上方：做好的東西還剩幾份，和正在做的進度 */
+  private machine(state: GameState, id: MachineId, layout: Layout): void {
+    const x = machineAt(layout, id);
+    const job = state.machines[id];
+    // 相鄰的機器標籤一高一低，才不會疊在一起。
+    const top = this.project({ x, y: MACHINE_DEPTH * 0.5 }, MACHINE_HEIGHT[id] * MACHINE_SCALE + 0.12 + (MACHINE_IDS.indexOf(id) % 2) * 0.3);
+    const stock = recipesOn(id, state.menuDay).map((i) => {
+      const { makes } = recipeOf(id, i)!;
+      return `${stuffInfo(makes).icon}${have(state.pantry, makes)}`;
+    });
+    if (!job) {
+      this.tag(stock.join(' '), top, 'rgba(58, 30, 48, .55)', 11);
+      return;
+    }
+    const { makes } = recipeOf(id, job.recipe)!;
+    const icon = stuffInfo(makes).icon;
+    if (job.left > 0) {
+      const p = { x: top.x, y: top.y - 4 };
+      this.text(icon, p.x, p.y - 12, 18);
+      this.bar(p.x - 22, p.y + 2, 44, 1 - job.left / job.total, MACHINES[id].heat ? '#ff8a3d' : '#5ccfc0');
+      return;
+    }
+    const burnt = isBurnt(id, job);
+    const smoke = isSmoking(id, job);
+    const bob = burnt ? 0 : Math.abs(Math.sin(this.time * (smoke ? 9 : 4))) * 5;
+    const p = { x: top.x, y: top.y + 6 - bob };
+    this.bubble(p, smoke || burnt ? 58 : 40, burnt ? '#5a3a30' : smoke ? '#ff3b4e' : '#35c25c');
+    if (burnt) this.text('🔥焦了', p.x, p.y - 20, 15, '#5a3a30', true);
+    else if (smoke) this.text(`💨${icon}`, p.x, p.y - 20, 19);
+    else this.text(icon, p.x, p.y - 20, 20);
   }
 
   private customer(c: Customer): void {
@@ -183,15 +220,16 @@ export class Overlay {
     ctx.fill();
   }
 
-  private tag(text: string, { x, y }: Point, fill = 'rgba(58, 30, 48, .78)'): void {
+  private tag(text: string, { x, y }: Point, fill = 'rgba(58, 30, 48, .78)', size = 12): void {
     const { ctx } = this;
-    ctx.font = `bold 12px ${FONT}`;
-    const w = ctx.measureText(text).width + 16;
+    ctx.font = `bold ${size}px ${FONT}`;
+    const w = ctx.measureText(text).width + size + 4;
+    const h = size + 8;
     ctx.fillStyle = fill;
     ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - 10, w, 20, 10);
+    ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
     ctx.fill();
-    this.text(text, x, y + 0.5, 12, '#fff', true);
+    this.text(text, x, y + 0.5, size, '#fff', true);
   }
 
   private bar(x: number, y: number, width: number, value: number, color: string): void {
@@ -235,7 +273,8 @@ export function bubbleAt(project: Project, state: GameState, at: Point): { seat:
   return null;
 }
 
-function markerPoint({ tables, stations, trash, items }: Layout, task: Action): [Point, number] {
+function markerPoint(layout: Layout, task: Action): [Point, number] {
+  const { tables, stations, trash, items } = layout;
   switch (task.kind) {
     case 'table':
       return [{ x: tables[task.seat]!.x + 0.4, y: tables[task.seat]!.y + 0.6 }, 0.75];
@@ -252,5 +291,8 @@ function markerPoint({ tables, stations, trash, items }: Layout, task: Action): 
       const [x0, y0, x1, y1] = boxOf(item);
       return [{ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, KINDS[item.kind].height + 0.15];
     }
+    case 'start':
+    case 'collect':
+      return [{ x: machineAt(layout, task.machine) - 0.4, y: MACHINE_DEPTH }, 0.9];
   }
 }

@@ -1,6 +1,6 @@
 // 店面場景：把裝潢、吧台上的設備和家具組成一間店。店外的景色在各個地點的檔案（例如 city.ts），裝潢在 decor-*.ts。
 import * as THREE from 'three';
-import { COUNTER_HEIGHT, COUNTER_Y, type Item, type Layout, type Station } from '../layout.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, KITCHEN, type Item, type Layout, type Station } from '../layout.ts';
 import type { DecorId } from '../decors.ts';
 import { isBase, type SaleKind } from '../furniture.ts';
 import { CITY_DECOR } from './decor-city.ts';
@@ -59,7 +59,7 @@ export function buildRoom(layout: Layout, decorId: DecorId, view: (night: boolea
   decor.extras(fixed, bulbs, layout);
   const [lamp, bulb] = [new Shape(), new Shape()];
   decor.lamp(lamp, bulb);
-  for (const place of [...lampsOf(layout).map((x) => ({ at: [x, 0, 0.04] as Vec })), { at: [0.04, 0, 4.6] as Vec, rot: [0, Math.PI / 2, 0] as Vec }]) {
+  for (const place of [...lampsOf(layout).map((x) => ({ at: [x, 0, 0.04] as Vec })), { at: [0.04, 0, KITCHEN + 4.6] as Vec, rot: [0, Math.PI / 2, 0] as Vec }]) {
     fixed.put(lamp, place);
     bulbs.put(bulb, place);
   }
@@ -122,6 +122,23 @@ function windowView(x: number, form: WindowForm, draw: Draw): THREE.Mesh {
 
 // ---------- 地板 ----------
 
+/** 廚房的地板：白色和淡藍色的小方磚，和用餐區分開 */
+function kitchenFloor(ctx: CanvasRenderingContext2D, width: number): void {
+  const tile = 0.4;
+  const depth = COUNTER_Y - 0.4;
+  for (let j = 0; j * tile < depth; j++) {
+    for (let i = 0; i * tile < width; i++) {
+      ctx.fillStyle = (i + j) % 2 ? '#eef6fb' : '#d6e8f3';
+      ctx.fillRect(i * tile, j * tile, tile, Math.min(tile, depth - j * tile));
+    }
+  }
+  ctx.fillStyle = 'rgba(80, 110, 140, .25)';
+  for (let i = 1; i * tile < width; i++) ctx.fillRect(i * tile - 0.006, 0, 0.012, depth);
+  for (let j = 1; j * tile < depth; j++) ctx.fillRect(0, j * tile - 0.006, width, 0.012);
+  ctx.fillStyle = '#b8c9d6';
+  ctx.fillRect(0, depth - 0.05, width, 0.1);
+}
+
 function floor({ width, depth, stations }: Layout, decor: Decor): THREE.Mesh {
   // 大店面用稍低的解析度，貼圖才不會超過手機的上限。
   const px = width > 16 ? 104 : 128;
@@ -129,6 +146,7 @@ function floor({ width, depth, stations }: Layout, decor: Decor): THREE.Mesh {
     ctx.save();
     ctx.scale(px, px);
     decor.floor(ctx, width, depth);
+    kitchenFloor(ctx, width);
     ctx.restore();
     // 吧台底下和牆邊的柔和陰影，先畫在地板上，比即時計算省很多。
     const shade = (x: number, z: number, w: number, d: number, blur = 0.3, alpha = 0.55) => {

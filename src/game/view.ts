@@ -1,7 +1,9 @@
 // 3D 店面：鏡頭、燈光、人物和餐點。只讀 state，不改遊戲內容。
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { COUNTER_HEIGHT, COUNTER_Y, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, MACHINE_DEPTH, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
+import { MACHINE_IDS, machineAt, machinesOn, type MachineId } from './kitchen.ts';
+import { MACHINE_HEIGHT, MACHINE_SCALE, machineShape, ovenGlow } from './scene/machines.ts';
 import { KINDS, type ItemKind, type PlayKind } from './furniture.ts';
 import { shelved, type GoodsId } from './goods.ts';
 import type { StationId } from './menu.ts';
@@ -20,9 +22,9 @@ import { solid } from './scene/shape.ts';
 import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLook } from './scene/thumbs.ts';
 import type { DecorId } from './decors.ts';
 import { decorOf, layoutOf, type Shop } from './shop.ts';
-import { HELPER, cookSeconds, customerAt, isUseful, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
+import { HELPER, cookSeconds, customerAt, isSmoking, isUseful, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
 
-export type Hit = { kind: 'menu'; station: StationId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | Action;
+export type Hit = { kind: 'menu'; station: StationId } | { kind: 'machine'; machine: MachineId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | Action;
 
 interface Actor {
   person: Person;
@@ -83,6 +85,10 @@ interface Stage {
   goods: ShelfGoods[];
   /** 布置時才顯示：不能放東西的區域 */
   zones: THREE.Group;
+  /** 廚房的機器；跟著菜單出現 */
+  machines: Record<MachineId, THREE.Group>;
+  /** 烤箱裡的火光，烤東西時才亮 */
+  ovenLight: THREE.Mesh;
 }
 
 const isBoy = (name: AvatarName): boolean => name === 'boy' || name === 'fumiriya';
@@ -270,6 +276,17 @@ export class View {
     }
     zones.visible = this.arranging;
     root.add(zones);
+    const machines = Object.fromEntries(
+      MACHINE_IDS.map((id) => {
+        const group = new THREE.Group().add(machineShape(id).mesh());
+        group.position.set(machineAt(layout, id), 0, MACHINE_DEPTH / 2 - 0.02);
+        group.scale.setScalar(MACHINE_SCALE);
+        root.add(group);
+        return [id, group];
+      }),
+    ) as Record<MachineId, THREE.Group>;
+    const ovenLight = new THREE.Mesh(ovenGlow().geometry(), room.ember);
+    machines.oven.add(ovenLight);
     this.scene.add(root);
 
     // 太陽、吊燈和吧台人員跟著店面大小移動。
@@ -278,7 +295,7 @@ export class View {
     const { camera } = this.sun.shadow;
     Object.assign(camera, { left: -width / 2 - 4, right: width / 2 + 4, top: depth / 2 + 4.25, bottom: -depth / 2 - 4.25, near: 2, far: 38 });
     camera.updateProjectionMatrix();
-    const spots = [[0.25 * width, 2.4], [0.64 * width, 2.4], [0.45 * width, 0.67 * depth], [0.82 * width, 0.67 * depth]];
+    const spots = [[0.25 * width, COUNTER_Y + 1.1], [0.64 * width, COUNTER_Y + 1.1], [0.45 * width, 0.67 * depth], [0.82 * width, 0.67 * depth]];
     spots.forEach(([x, z], i) => this.lamps[i]!.position.set(x!, 2.6, z!));
     return {
       shop,
@@ -292,6 +309,8 @@ export class View {
       furniture,
       goods,
       zones,
+      machines,
+      ovenLight,
     };
   }
 
@@ -715,7 +734,26 @@ export class View {
     return walking;
   }
 
+  /** 機器跟著菜單出現；做東西時會動，冒煙時會抖。 */
+  private updateMachines(state: GameState): void {
+    const { machines, ovenLight } = this.stage;
+    const shown = machinesOn(state.menuDay);
+    for (const id of MACHINE_IDS) {
+      const group = machines[id];
+      group.visible = shown.includes(id);
+      const job = state.machines[id];
+      const running = job !== null && job.left > 0;
+      const smoke = job !== null && isSmoking(id, job);
+      const t = this.time * (id === 'mixer' || id === 'grinder' ? 18 : 5);
+      group.scale.set(MACHINE_SCALE, MACHINE_SCALE * (running ? 1 + Math.abs(Math.sin(t)) * 0.025 : 1), MACHINE_SCALE);
+      group.rotation.z = smoke ? Math.sin(this.time * 30) * 0.012 : running && (id === 'mixer' || id === 'grinder') ? Math.sin(t) * 0.006 : 0;
+      if (smoke && Math.random() < 0.06) this.overlay.emote({ x: group.position.x + (Math.random() - 0.5) * 0.5, y: MACHINE_DEPTH / 2 }, MACHINE_HEIGHT[id] * MACHINE_SCALE - 0.2, '💨');
+    }
+    ovenLight.visible = state.machines.oven !== null;
+  }
+
   private updateThings(state: GameState): void {
+    this.updateMachines(state);
     const { slots, served: plates, dishes, layout, furniture, goods } = this.stage;
     for (const id of STATION_IDS) {
       slots[id].forEach((spot, i) => {
@@ -744,9 +782,23 @@ export class View {
   // ---------- 點擊 ----------
 
   /** 點到什麼。用看不見的方塊判定，範圍比模型大，手指才好點。 */
+  /** 點到哪台機器 */
+  private machineTest(state: GameState, clientX: number, clientY: number): { hit: Hit; distance: number } | null {
+    const { ray } = this.aim(clientX, clientY);
+    let best: { hit: Hit; distance: number } | null = null;
+    for (const id of machinesOn(state.menuDay)) {
+      const x = machineAt(this.stage.layout, id);
+      const at = ray.intersectBox(new THREE.Box3(new THREE.Vector3(x - 0.62, 0, 0), new THREE.Vector3(x + 0.62, MACHINE_HEIGHT[id] * MACHINE_SCALE, MACHINE_DEPTH + 0.15)), new THREE.Vector3());
+      if (!at) continue;
+      const distance = Math.hypot(at.x - ray.origin.x, at.y - ray.origin.y, at.z - ray.origin.z);
+      if (!best || distance < best.distance) best = { hit: { kind: 'machine', machine: id }, distance };
+    }
+    return best;
+  }
+
   hitTest(state: GameState, playerId: string, clientX: number, clientY: number): Hit | null {
     const { tables, stations, trash } = this.stage.layout;
-    if (state.phase === 'closed') return this.funTest(state, clientX, clientY);
+    if (state.phase === 'closed') return this.machineTest(state, clientX, clientY)?.hit ?? this.funTest(state, clientX, clientY);
     const box = this.canvas.getBoundingClientRect();
     const at = { x: clientX - box.left, y: clientY - box.top };
     const bubble = bubbleAt((p, h) => this.toScreen(p, h), state, at);
@@ -788,6 +840,8 @@ export class View {
       });
     }
     test({ kind: 'trash' }, trash.x - 0.45, trash.x + 0.5, trash.y - 0.45, trash.y + 0.5, 1.1);
+    const machine = this.machineTest(state, clientX, clientY);
+    if (machine) found.push(machine);
     found.sort((a, b) => a.distance - b.distance);
     const first = found[0]?.hit;
     // 正事優先；點到沒事做的桌子或空地時，才看是不是想找寵物、家具或走過去。

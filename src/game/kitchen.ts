@@ -1,0 +1,252 @@
+// 廚房：原料、備料、機器和配方。純資料和計算，不碰畫面。
+// 原料晚上進貨；機器把原料做成備料（一批好幾份），客人點餐時在吧台用備料組合成餐點。
+import { machineX, type Room } from './layout.ts';
+import { MENU, menuOf, type ItemId } from './menu.ts';
+
+export const RAWS = {
+  beans: { name: '咖啡生豆', icon: '🫘', cost: 30 },
+  milk: { name: '牛奶', icon: '🍼', cost: 6 },
+  tea: { name: '茶葉', icon: '🍃', cost: 12 },
+  matcha: { name: '抹茶粉', icon: '🍵', cost: 12 },
+  fruit: { name: '水果', icon: '🍊', cost: 8 },
+  lemon: { name: '檸檬', icon: '🍋', cost: 6 },
+  tapioca: { name: '生粉圓', icon: '⚫', cost: 12 },
+  berry: { name: '草莓', icon: '🍓', cost: 8 },
+  choco: { name: '巧克力', icon: '🍫', cost: 8 },
+  caramel: { name: '焦糖醬', icon: '🟠', cost: 8 },
+  flour: { name: '麵粉', icon: '🌾', cost: 8 },
+  egg: { name: '雞蛋', icon: '🥚', cost: 4 },
+  butter: { name: '奶油', icon: '🧈', cost: 8 },
+  sugar: { name: '砂糖', icon: '🧂', cost: 3 },
+  cream: { name: '鮮奶油', icon: '🍦', cost: 8 },
+  apple: { name: '蘋果', icon: '🍎', cost: 8 },
+  iceCream: { name: '冰淇淋', icon: '🍨', cost: 12 },
+} as const;
+
+export type RawId = keyof typeof RAWS;
+export const RAW_IDS = Object.keys(RAWS) as RawId[];
+
+/** 機器做出來的東西；烤好的甜點放進玻璃櫃，點餐時直接裝盤 */
+export const PREPS = {
+  roasted: { name: '熟豆', icon: '🟤' },
+  ground: { name: '咖啡粉', icon: '☕' },
+  blackTea: { name: '紅茶', icon: '🫖' },
+  pearls: { name: '珍珠', icon: '🧋' },
+  dough: { name: '麵團', icon: '🥟' },
+  batter: { name: '麵糊', icon: '🥣' },
+  sponge: { name: '蛋糕體', icon: '🍞' },
+  cookies: { name: '餅乾', icon: '🍪' },
+  puddings: { name: '布丁', icon: '🍮' },
+  donuts: { name: '甜甜圈', icon: '🍩' },
+  croissants: { name: '可頌', icon: '🥐' },
+  pies: { name: '蘋果派', icon: '🥧' },
+} as const;
+
+export type PrepId = keyof typeof PREPS;
+export const PREP_IDS = Object.keys(PREPS) as PrepId[];
+
+export type StuffId = RawId | PrepId;
+export type Amounts = Partial<Record<StuffId, number>>;
+/** 原料和備料的庫存 */
+export type Pantry = Partial<Record<StuffId, number>>;
+
+export const stuffInfo = (id: StuffId): { name: string; icon: string } => (id in RAWS ? RAWS[id as RawId] : PREPS[id as PrepId]);
+
+/** 同一種最多存幾份 */
+export const MOST_PANTRY = 99;
+
+export interface Recipe {
+  needs: Amounts;
+  makes: PrepId;
+  count: number;
+  /** 秒數 */
+  time: number;
+}
+
+export interface Machine {
+  name: string;
+  icon: string;
+  /** 會加熱的機器做好後要拿走，放太久會焦 */
+  heat: boolean;
+  recipes: Recipe[];
+}
+
+/** 機器在後牆的順序：左邊是飲品用的，右邊是甜點用的 */
+export const MACHINES = {
+  roaster: { name: '烘豆機', icon: '🔥', heat: true, recipes: [{ needs: { beans: 1 }, makes: 'roasted', count: 1, time: 8 }] },
+  grinder: { name: '磨豆機', icon: '⚙️', heat: false, recipes: [{ needs: { roasted: 1 }, makes: 'ground', count: 6, time: 4 }] },
+  kettle: { name: '煮茶壺', icon: '🫖', heat: true, recipes: [{ needs: { tea: 1 }, makes: 'blackTea', count: 4, time: 6 }] },
+  pot: { name: '珍珠鍋', icon: '🍲', heat: true, recipes: [{ needs: { tapioca: 1 }, makes: 'pearls', count: 4, time: 8 }] },
+  mixer: {
+    name: '攪拌機',
+    icon: '🥣',
+    heat: false,
+    recipes: [
+      { needs: { flour: 1, egg: 1, butter: 1 }, makes: 'dough', count: 3, time: 5 },
+      { needs: { flour: 1, egg: 1, sugar: 1 }, makes: 'batter', count: 3, time: 5 },
+    ],
+  },
+  oven: {
+    name: '烤箱',
+    icon: '♨️',
+    heat: true,
+    recipes: [
+      { needs: { dough: 1 }, makes: 'cookies', count: 4, time: 8 },
+      { needs: { batter: 1 }, makes: 'sponge', count: 4, time: 10 },
+      { needs: { dough: 1, butter: 1 }, makes: 'croissants', count: 3, time: 10 },
+      { needs: { dough: 1, apple: 1 }, makes: 'pies', count: 3, time: 12 },
+    ],
+  },
+  steamer: { name: '蒸爐', icon: '💨', heat: true, recipes: [{ needs: { milk: 1, egg: 1, sugar: 1 }, makes: 'puddings', count: 4, time: 8 }] },
+  fryer: { name: '油炸鍋', icon: '🍳', heat: true, recipes: [{ needs: { dough: 1 }, makes: 'donuts', count: 4, time: 6 }] },
+} satisfies Record<string, Machine>;
+
+export type MachineId = keyof typeof MACHINES;
+export const MACHINE_IDS = Object.keys(MACHINES) as MachineId[];
+
+export const recipeOf = (machine: MachineId, index: number): Recipe | undefined => (MACHINES[machine].recipes as Recipe[])[index];
+
+/** 每道餐點在吧台組合時要用的東西 */
+export const NEEDS: Record<ItemId, Amounts> = {
+  americano: { ground: 1 },
+  matcha: { matcha: 1, milk: 1 },
+  fruitTea: { blackTea: 1, fruit: 1 },
+  latte: { ground: 1, milk: 1 },
+  bubbleTea: { blackTea: 1, milk: 1, pearls: 1 },
+  lemonade: { lemon: 1, sugar: 1 },
+  cappuccino: { ground: 1, milk: 1 },
+  berryShake: { berry: 1, milk: 1 },
+  mocha: { ground: 1, milk: 1, choco: 1 },
+  macchiato: { ground: 1, milk: 1, caramel: 1 },
+  cookie: { cookies: 1 },
+  pudding: { puddings: 1 },
+  cake: { sponge: 1, cream: 1, berry: 1 },
+  donut: { donuts: 1 },
+  croissant: { croissants: 1 },
+  cupcake: { sponge: 1, cream: 1 },
+  iceCream: { iceCream: 1, berry: 1 },
+  pie: { pies: 1 },
+  waffle: { batter: 1, butter: 1 },
+  pancake: { batter: 1, egg: 1 },
+};
+
+const amountsOf = (needs: Amounts) => Object.entries(needs) as [StuffId, number][];
+
+/** 做這樣東西的配方 */
+function recipeFor(stuff: StuffId): { machine: MachineId; recipe: Recipe } | null {
+  for (const machine of MACHINE_IDS) for (const recipe of MACHINES[machine].recipes as Recipe[]) if (recipe.makes === stuff) return { machine, recipe };
+  return null;
+}
+
+/** 這些東西一路往回追，會用到哪些原料、備料和機器 */
+function chainOf(needs: Amounts, stuff = new Set<StuffId>(), machines = new Set<MachineId>()): { stuff: Set<StuffId>; machines: Set<MachineId> } {
+  for (const [id] of amountsOf(needs)) {
+    if (stuff.has(id)) continue;
+    stuff.add(id);
+    const source = recipeFor(id);
+    if (!source) continue;
+    machines.add(source.machine);
+    chainOf(source.recipe.needs, stuff, machines);
+  }
+  return { stuff, machines };
+}
+
+/** 這一天的菜單會用到的東西 */
+function usedOn(day: number): { stuff: Set<StuffId>; machines: Set<MachineId> } {
+  const all = { stuff: new Set<StuffId>(), machines: new Set<MachineId>() };
+  for (const item of menuOf(day)) chainOf(NEEDS[item], all.stuff, all.machines);
+  return all;
+}
+
+/** 跟著菜單出現的機器 */
+export const machinesOn = (day: number): MachineId[] => MACHINE_IDS.filter((id) => usedOn(day).machines.has(id));
+
+/** 這台機器現在用得到的配方編號 */
+export function recipesOn(machine: MachineId, day: number): number[] {
+  const { stuff } = usedOn(day);
+  return (MACHINES[machine].recipes as Recipe[]).flatMap((r, i) => (stuff.has(r.makes) ? [i] : []));
+}
+
+/** 這一天要進貨的原料 */
+export const rawsOn = (day: number): RawId[] => RAW_IDS.filter((id) => usedOn(day).stuff.has(id));
+
+export const have = (pantry: Pantry, id: StuffId): number => pantry[id] ?? 0;
+
+/** 缺哪些東西；都有就是空陣列 */
+export const lacking = (pantry: Pantry, needs: Amounts): StuffId[] => amountsOf(needs).filter(([id, n]) => have(pantry, id) < n).map(([id]) => id);
+
+export function take(pantry: Pantry, needs: Amounts): void {
+  for (const [id, n] of amountsOf(needs)) pantry[id] = have(pantry, id) - n;
+}
+
+export function give(pantry: Pantry, id: StuffId, count: number): void {
+  pantry[id] = Math.min(MOST_PANTRY, have(pantry, id) + count);
+}
+
+/**
+ * 店員整份自動做：缺的備料就從原料一路做上來（直接扣原料、補備料），再扣掉這份要用的。
+ * 做不出來就什麼都不動，回傳 false。
+ */
+export function makeWhole(pantry: Pantry, needs: Amounts): boolean {
+  const trial = { ...pantry };
+  if (!supply(trial, needs, 0)) return false;
+  take(trial, needs);
+  Object.assign(pantry, trial);
+  return true;
+}
+
+function supply(pantry: Pantry, needs: Amounts, depth: number): boolean {
+  if (depth > 6) return false;
+  for (const [id, n] of amountsOf(needs)) {
+    while (have(pantry, id) < n) {
+      const source = recipeFor(id);
+      if (!source || !supply(pantry, source.recipe.needs, depth + 1)) return false;
+      take(pantry, source.recipe.needs);
+      pantry[id] = have(pantry, id) + source.recipe.count;
+    }
+  }
+  return true;
+}
+
+/** 照現在的庫存，扣掉已經答應客人的份量後，還做不做得出這道（可以從原料做起） */
+export function canSupply(pantry: Pantry, owed: ItemId[], item: ItemId): boolean {
+  const trial = { ...pantry };
+  for (const id of owed) makeWhole(trial, NEEDS[id]);
+  return makeWhole(trial, NEEDS[item]);
+}
+
+/** 開店第一天送的原料和備料 */
+export const STARTER: Pantry = {
+  ground: 6, blackTea: 4, cookies: 4, puddings: 4, sponge: 4,
+  beans: 3, milk: 12, matcha: 4, tea: 2, fruit: 6, cream: 5, berry: 6, flour: 3, egg: 6, butter: 3, sugar: 4,
+};
+
+/** 進貨畫面建議補到幾份 */
+export const WANT: Record<RawId, number> = {
+  beans: 4, milk: 16, tea: 3, matcha: 6, fruit: 6, lemon: 6, tapioca: 3, berry: 8, choco: 5, caramel: 5,
+  flour: 5, egg: 8, butter: 5, sugar: 6, cream: 6, apple: 3, iceCream: 5,
+};
+
+/** 一次進幾份 */
+export const PACK = 5;
+
+/** 這道餐點用到的原料成本大約多少（給畫面參考） */
+export function costOf(item: ItemId): number {
+  let total = 0;
+  const add = (needs: Amounts, share: number) => {
+    for (const [id, n] of amountsOf(needs)) {
+      if (id in RAWS) total += RAWS[id as RawId].cost * n * share;
+      else {
+        const source = recipeFor(id);
+        if (source) add(source.recipe.needs, (n * share) / source.recipe.count);
+      }
+    }
+  };
+  add(NEEDS[item], 1);
+  return Math.round(total);
+}
+
+export const menuName = (item: ItemId): string => `${MENU[item].icon} ${MENU[item].name}`;
+
+/** 機器在後牆的位置（中心 x） */
+export const machineAt = (room: Pick<Room, 'width'>, id: MachineId): number => machineX(room, MACHINE_IDS.indexOf(id), MACHINE_IDS.length);

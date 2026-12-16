@@ -2,7 +2,8 @@
 import { STYLE_DECOR_IDS, ownsDecor, type DecorId, type StyleDecorId } from './decors.ts';
 import { KINDS } from './furniture.ts';
 import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, highestPrice, type GoodsId } from './goods.ts';
-import { ROOMS, repairItems, type Item } from './layout.ts';
+import { KITCHEN, ROOMS, repairItems, type Item } from './layout.ts';
+import { MOST_PANTRY, PREP_IDS, RAW_IDS, STARTER, type Pantry } from './kitchen.ts';
 import { DEFAULT_LOOKS, checkLooks, checkOwned, GIFTS, type Looks, type OwnedId } from './outfits.ts';
 import { PET_IDS, petLimit, type PetId } from './pets.ts';
 import { LEVELS, PLACES, newShop, type PlaceId, type Shop } from './shop.ts';
@@ -17,7 +18,8 @@ export interface Owned {
 }
 
 export interface Save {
-  version: 1;
+  /** 2：加了廚房，店面往前加深；原料和備料存在 pantry */
+  version: 2;
   /** 下一個要營業的日子 */
   day: number;
   coins: number;
@@ -34,24 +36,35 @@ export interface Save {
   owned: OwnedId[];
   /** 店裡每個人現在的造型 */
   looks: Looks;
+  /** 原料和備料的庫存 */
+  pantry: Pantry;
 }
 
-export const newSave = (): Save => ({ version: 1, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS });
+export const newSave = (): Save => ({ version: 2, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER } });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
 /** 看不懂的項目略過，其他的補齊、檢查後再用。沒有自己的擺法就回傳 undefined。 */
-function checkItems(level: number, items: unknown): Item[] | undefined {
+function checkItems(level: number, items: unknown, shift: number): Item[] | undefined {
   if (!Array.isArray(items)) return undefined;
   const clean: Item[] = [];
   for (const i of items as (Partial<Item> | null)[]) {
     if (!i || typeof i.kind !== 'string' || !Object.hasOwn(KINDS, i.kind) || !Number.isFinite(i.x) || !Number.isFinite(i.y)) continue;
-    clean.push({ kind: i.kind, x: i.x!, y: i.y!, flip: i.flip === true, ...(i.away === true && { away: true }) });
+    clean.push({ kind: i.kind, x: i.x!, y: Math.round((i.y! + shift) * 100) / 100, flip: i.flip === true, ...(i.away === true && { away: true }) });
   }
   return repairItems(ROOMS[level]!, clean);
 }
 
 const isCount = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+
+function checkPantry(pantry: unknown): Pantry {
+  const clean: Pantry = {};
+  for (const id of [...RAW_IDS, ...PREP_IDS]) {
+    const n = (pantry as Record<string, unknown> | null | undefined)?.[id];
+    if (isCount(n) && n > 0) clean[id] = Math.min(MOST_PANTRY, n);
+  }
+  return clean;
+}
 
 function checkGoods(goods: unknown): Save['goods'] {
   const clean: Save['goods'] = {};
@@ -66,14 +79,16 @@ function checkGoods(goods: unknown): Save['goods'] {
 
 export function loadSave(): Save | null {
   try {
-    const data = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Save> | null;
-    const ok = data?.version === 1 && [data.day, data.coins, data.served].every(isCount);
+    const data = JSON.parse(localStorage.getItem(KEY) ?? 'null') as (Omit<Partial<Save>, 'version'> & { version?: number }) | null;
+    const ok = (data?.version === 1 || data?.version === 2) && [data.day, data.coins, data.served].every(isCount);
     if (!ok || data.day! < 1) return null;
     // 加入擴建之前的存檔沒有 shop 和 places，用開店時的樣子補上。
     const places = [...new Set<PlaceId>(['city', ...(Array.isArray(data.places) ? data.places.filter(isPlace) : [])])];
     const saved = data.shop ?? newShop();
     const level = Number.isInteger(saved.level) && saved.level >= 0 && saved.level < LEVELS.length ? saved.level : 0;
-    const items = checkItems(level, saved.items);
+    // 第 1 版還沒有廚房：家具跟著店面往前移，再送一份開店食材。
+    const old = data.version === 1;
+    const items = checkItems(level, saved.items, old ? KITCHEN : 0);
     const owned: unknown[] | undefined = saved.pets;
     const pets: PetId[] = Array.isArray(owned) ? [...new Set(owned.filter((id): id is PetId => PET_IDS.includes(id as PetId)))].slice(0, petLimit(level)) : [];
     const bought: unknown = data.decors;
@@ -82,7 +97,8 @@ export function loadSave(): Save | null {
     const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(decor && { decor }), ...(items && { items }), ...(pets.length > 0 && { pets }) };
     const sold = isCount(data.sold) ? data.sold : 0;
     const wardrobe = checkOwned(data.owned);
-    return { version: 1, day: data.day!, coins: data.coins!, served: data.served!, shop, places, decors, goods: checkGoods(data.goods), sold, owned: wardrobe, looks: checkLooks(data.looks, wardrobe) };
+    const pantry = old ? { ...STARTER } : checkPantry(data.pantry);
+    return { version: 2, day: data.day!, coins: data.coins!, served: data.served!, shop, places, decors, goods: checkGoods(data.goods), sold, owned: wardrobe, looks: checkLooks(data.looks, wardrobe), pantry };
   } catch {
     return null;
   }

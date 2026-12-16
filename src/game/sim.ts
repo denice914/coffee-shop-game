@@ -4,9 +4,10 @@
 // state 是純資料，可以直接轉成 JSON。P2 由店長的手機執行這個檔案，店員只送 Action。
 
 import { MENU, menuOf, type ItemId, type StationId } from './menu.ts';
+import { MACHINES, MACHINE_IDS, NEEDS, canSupply, give, lacking, machineAt, machinesOn, makeWhole, recipeOf, recipesOn, stuffInfo, take, type MachineId, type Pantry, type PrepId, type StuffId } from './kitchen.ts';
 import { GOODS, buyChance, shelfRoom, shelved, visitChance, type GoodsId, type Stock } from './goods.ts';
 import { KINDS } from './furniture.ts';
-import { DOOR, QUEUE, START, atCounter, boxOf, pathOut, pathTo, pathToNear, pathToQueue, pathToSeat, pathToShelf, pathToTable, type Layout, type Point } from './layout.ts';
+import { DOOR, QUEUE, START, atCounter, atMachine, boxOf, pathOut, pathTo, pathToNear, pathToQueue, pathToSeat, pathToShelf, pathToTable, type Layout, type Point } from './layout.ts';
 import { LEVELS, comfortStars, layoutOf, newShop, patienceOf, spendingOf, type Shop } from './shop.ts';
 
 export const DAY_SECONDS = 180;
@@ -28,6 +29,13 @@ const PLAY_SECONDS = 1.6;
 const CHEER = 0.12;
 const CHEER_SECONDS = 25;
 const TWO_ITEMS_CHANCE = 0.35;
+/** 加熱的機器做好後，過了 SAFE 秒開始冒煙，到 BURN 秒就焦了 */
+export const SAFE_SECONDS = 12;
+export const BURN_SECONDS = 22;
+/** 打烊後備料比較快，做好會自己收進庫存，也不會焦 */
+const EVENING_SPEED = 3;
+/** 店員整份從頭做，比只做最後組合慢一點 */
+const WHOLE_SLOWER = 1.3;
 
 export type Action =
   | { kind: 'table'; seat: number }
@@ -37,7 +45,11 @@ export type Action =
   /** 走到店裡的某個地方 */
   | { kind: 'walk'; x: number; y: number }
   /** 走過去玩第幾件家具 */
-  | { kind: 'play'; item: number };
+  | { kind: 'play'; item: number }
+  /** 用廚房的機器照第幾個配方備料 */
+  | { kind: 'start'; machine: MachineId; recipe: number }
+  /** 把機器做好的東西收進庫存（焦掉的就丟掉） */
+  | { kind: 'collect'; machine: MachineId };
 
 export interface Player extends Point {
   id: string;
@@ -73,6 +85,16 @@ export interface Slot {
   left: number;
 }
 
+/** 機器正在做的一批 */
+export interface Job {
+  recipe: number;
+  /** 還要幾秒、全部要幾秒 */
+  left: number;
+  total: number;
+  /** 做好之後放了幾秒 */
+  over: number;
+}
+
 export interface DayStats {
   sales: number;
   tips: number;
@@ -100,6 +122,11 @@ export interface GameState {
   /** 還要幾秒，玩家具才能再讓客人開心一次 */
   cheer: number;
   stats: DayStats;
+  /** 菜單和機器看哪一天：營業時是今天，打烊後是明天 */
+  menuDay: number;
+  /** 原料和備料 */
+  pantry: Pantry;
+  machines: Record<MachineId, Job | null>;
 }
 
 export type GameEvent =
@@ -110,9 +137,12 @@ export type GameEvent =
   /** 開始玩家具；cheered 代表客人的耐心有恢復 */
   | { kind: 'play'; item: number; cheered: boolean; x: number; y: number }
   | { kind: 'blocked'; text: string; x: number; y: number }
+  /** 備料收進庫存 */
+  | { kind: 'prepped'; stuff: PrepId; count: number; x: number; y: number }
+  | { kind: 'burnt'; machine: MachineId; x: number; y: number }
   | { kind: 'closed' };
 
-export function createDay(day: number, seed: number, shop: Shop = newShop(), playerIds: string[] = ['solo'], goods: Stock[] = []): GameState {
+export function createDay(day: number, seed: number, shop: Shop = newShop(), playerIds: string[] = ['solo'], goods: Stock[] = [], pantry: Pantry = {}): GameState {
   const layout = layoutOf(shop);
   const { tables, stations } = layout;
   const staff = LEVELS[shop.level]!.helper.length > 0 ? [...playerIds, HELPER] : playerIds;
@@ -134,6 +164,9 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     goods: goods.slice(0, shelfRoom(layout)).map((stock) => ({ ...stock })),
     cheer: 0,
     stats: { sales: 0, tips: 0, served: 0, lost: 0, goods: 0, sold: 0 },
+    menuDay: day,
+    pantry: { ...pantry },
+    machines: Object.fromEntries(MACHINE_IDS.map((id) => [id, null])) as Record<MachineId, Job | null>,
   };
 }
 
@@ -153,6 +186,10 @@ export function isValidAction({ tables, stations, items }: Layout, action: Actio
       return Number.isFinite(action.x) && Number.isFinite(action.y);
     case 'play':
       return isPlayable(items[action.item]);
+    case 'start':
+      return Object.hasOwn(MACHINES, action.machine) && Number.isInteger(action.recipe) && recipeOf(action.machine, action.recipe) !== undefined;
+    case 'collect':
+      return Object.hasOwn(MACHINES, action.machine);
     default:
       return false;
   }
@@ -162,13 +199,17 @@ const isPlayable = (item: Layout['items'][number] | undefined): boolean => item 
 
 /** 走動和玩家具是閒事：打烊後也能做，有正事時就讓開。 */
 const isIdle = (action: Action | undefined): boolean => action?.kind === 'walk' || action?.kind === 'play';
+/** 廚房的事打烊後也能做 */
+const isKitchen = (action: Action | undefined): boolean => action?.kind === 'start' || action?.kind === 'collect';
 
 /** 排進待辦。回傳 false 代表沒有收下。 */
 export function act(state: GameState, playerId: string, action: Action): boolean {
   const player = state.players.find((p) => p.id === playerId);
   if (!player || playerId === HELPER || !isValidAction(layoutOf(state.shop), action)) return false;
-  if (state.phase !== 'open' && !isIdle(action)) return false;
+  if (state.phase !== 'open' && !isIdle(action) && !isKitchen(action)) return false;
   if (action.kind === 'make' && !menuOf(state.day).includes(action.item)) return false;
+  if (isKitchen(action) && !machinesOn(state.menuDay).includes((action as { machine: MachineId }).machine)) return false;
+  if (action.kind === 'start' && !recipesOn(action.machine, state.menuDay).includes(action.recipe)) return false;
   if (isIdle(player.tasks[0])) {
     player.tasks = [];
     player.path = null;
@@ -203,6 +244,9 @@ function pathToTask(layout: Layout, from: Point, action: Action): Point[] {
       return pathToNear(layout, from, action);
     case 'play':
       return pathToNear(layout, from, playSpot(layout.items[action.item]!));
+    case 'start':
+    case 'collect':
+      return pathTo(layout, from, atMachine(machineAt(layout, action.machine)));
   }
 }
 
@@ -211,8 +255,9 @@ function pathToTask(layout: Layout, from: Point, action: Action): Point[] {
 export function step(state: GameState, dt: number): GameEvent[] {
   const events: GameEvent[] = [];
   if (state.phase !== 'open') {
-    // 打烊後玩家還是可以在店裡走動、玩家具。
-    for (const player of state.players) if (isIdle(player.tasks[0])) stepPlayer(state, player, dt, events);
+    // 打烊後玩家還是可以在店裡走動、玩家具，也可以慢慢備料。
+    for (const player of state.players) if (isIdle(player.tasks[0]) || isKitchen(player.tasks[0])) stepPlayer(state, player, dt, events);
+    stepMachines(state, dt, events);
     return events;
   }
   state.cheer = Math.max(0, state.cheer - dt);
@@ -221,6 +266,7 @@ export function step(state: GameState, dt: number): GameEvent[] {
   for (const slots of Object.values(state.stations)) {
     for (const slot of slots) if (slot) slot.left = Math.max(0, slot.left - dt);
   }
+  stepMachines(state, dt, events);
   autoCook(state);
   for (const player of state.players) {
     if (player.id === HELPER) planHelper(state, player);
@@ -241,14 +287,49 @@ function autoCook(state: GameState): void {
     const slots = state.stations[id];
     const missing = missingItems(state);
     const waiting = state.customers.filter((c) => c.state === 'waiting').sort((a, b) => a.patience - b.patience);
-    const line = waiting.flatMap((c) => c.order).find((l) => !l.served && MENU[l.item].station === id && (missing.get(l.item) ?? 0) > 0);
-    if (!line) continue;
+    const lines = waiting.flatMap((c) => c.order).filter((l) => !l.served && MENU[l.item].station === id && (missing.get(l.item) ?? 0) > 0);
     // 檯面滿了就換掉一份沒人要的（點餐的客人已經走了）。
     const spare = slots.findIndex((slot) => slot && (missing.get(slot.item) ?? 0) < 0);
     const free = slots.includes(null) ? slots.indexOf(null) : spare;
-    if (free >= 0) slots[free] = { item: line.item, left: cookSeconds(state.shop, line.item) };
+    if (free < 0) continue;
+    // 店員從原料整份做起；材料不夠的就跳過，換下一份。
+    const line = lines.find((l) => makeWhole(state.pantry, NEEDS[l.item]));
+    if (line) slots[free] = { item: line.item, left: cookSeconds(state.shop, line.item) * WHOLE_SLOWER };
   }
 }
+
+/** 機器的時間前進。營業中加熱的機器放太久會焦；打烊後做好就直接收進庫存。 */
+function stepMachines(state: GameState, dt: number, events: GameEvent[]): void {
+  const open = state.phase === 'open';
+  const layout = layoutOf(state.shop);
+  for (const id of MACHINE_IDS) {
+    const job = state.machines[id];
+    if (!job) continue;
+    if (job.left > 0) {
+      job.left = Math.max(0, job.left - dt * (open ? 1 : EVENING_SPEED));
+      continue;
+    }
+    if (!open) collectJob(state, id, { x: machineAt(layout, id), y: 1.3 }, events);
+    else if (MACHINES[id].heat) job.over += dt;
+  }
+}
+
+export const isBurnt = (machine: MachineId, job: Job): boolean => MACHINES[machine].heat && job.over >= BURN_SECONDS;
+export const isSmoking = (machine: MachineId, job: Job): boolean => MACHINES[machine].heat && job.left <= 0 && job.over >= SAFE_SECONDS && job.over < BURN_SECONDS;
+
+function collectJob(state: GameState, id: MachineId, at: Point, events: GameEvent[]): void {
+  const job = state.machines[id]!;
+  state.machines[id] = null;
+  if (isBurnt(id, job)) {
+    events.push({ kind: 'burnt', machine: id, ...at });
+    return;
+  }
+  const { makes, count } = recipeOf(id, job.recipe)!;
+  give(state.pantry, makes, count);
+  events.push({ kind: 'prepped', stuff: makes, count, ...at });
+}
+
+const namesOf = (ids: StuffId[]) => ids.map((id) => stuffInfo(id).name).join('、');
 
 /** 店員閒著時自己找事做：先幫等最久的客人點單，再收桌。玩家已經要處理的桌子不搶。 */
 function planHelper(state: GameState, helper: Player): void {
@@ -268,7 +349,7 @@ function stepPlayer(state: GameState, player: Player, dt: number, events: GameEv
     player.busy -= dt;
     if (player.busy > 0) return;
     player.busy = 0;
-    finishTask(state, player, task);
+    finishTask(state, player, task, events);
     player.tasks.shift();
     player.path = null;
     return;
@@ -310,8 +391,11 @@ function checkTask(state: GameState, player: Player, task: Action): number | str
       }
       return state.dirty[task.seat] ? 0.9 : '這桌現在不用處理';
     }
-    case 'make':
-      return state.stations[MENU[task.item].station].includes(null) ? 0.3 : '檯面滿了，先拿走做好的';
+    case 'make': {
+      if (!state.stations[MENU[task.item].station].includes(null)) return '檯面滿了，先拿走做好的';
+      const short = lacking(state.pantry, NEEDS[task.item]);
+      return short.length === 0 ? 0.3 : `缺${namesOf(short)}，先到後面廚房備料`;
+    }
     case 'pickup': {
       const slot = state.stations[task.station][task.slot];
       if (!slot) return '這裡沒有餐點';
@@ -324,10 +408,21 @@ function checkTask(state: GameState, player: Player, task: Action): number | str
       return 0.05;
     case 'play':
       return PLAY_SECONDS;
+    case 'start': {
+      const job = state.machines[task.machine];
+      if (job) return job.left > 0 ? '機器還在做' : '先把做好的拿出來';
+      const short = lacking(state.pantry, recipeOf(task.machine, task.recipe)!.needs);
+      return short.length === 0 ? 0.4 : `缺${namesOf(short)}`;
+    }
+    case 'collect': {
+      const job = state.machines[task.machine];
+      if (!job) return '這台沒有東西';
+      return job.left > 0 ? '還沒做好' : 0.3;
+    }
   }
 }
 
-function finishTask(state: GameState, player: Player, task: Action): void {
+function finishTask(state: GameState, player: Player, task: Action, events: GameEvent[]): void {
   // 做事的途中情況可能改變（客人走了、另一位玩家先做了），所以重新檢查。
   if (typeof checkTask(state, player, task) !== 'number') return;
   switch (task.kind) {
@@ -351,9 +446,20 @@ function finishTask(state: GameState, player: Player, task: Action): void {
     }
     case 'make': {
       const slots = state.stations[MENU[task.item].station];
+      take(state.pantry, NEEDS[task.item]);
       slots[slots.indexOf(null)] = { item: task.item, left: cookSeconds(state.shop, task.item) };
       break;
     }
+    case 'start': {
+      const { needs, time } = recipeOf(task.machine, task.recipe)!;
+      const total = time * LEVELS[state.shop.level]!.cooking;
+      take(state.pantry, needs);
+      state.machines[task.machine] = { recipe: task.recipe, left: total, total, over: 0 };
+      break;
+    }
+    case 'collect':
+      collectJob(state, task.machine, player, events);
+      break;
     case 'pickup': {
       const slots = state.stations[task.station];
       player.hands.push(slots[task.slot]!.item);
@@ -532,12 +638,13 @@ function arrivals(state: GameState, dt: number): void {
   // 門口排滿了，這位客人就不進來，也不算流失。
   if (state.customers.filter((c) => c.state === 'queue').length >= QUEUE.length) return;
 
-  const menu = menuOf(state.day);
+  // 只點還做得出來的；材料全用完就沒有客人上門。
+  const owed = owedItems(state);
+  const menu = menuOf(state.day).filter((id) => canSupply(state.pantry, owed, id));
+  if (menu.length === 0) return;
   const order = [{ item: pick(state, menu), served: false }];
-  if (random(state) < TWO_ITEMS_CHANCE) {
-    const other = menu.filter((id) => MENU[id].station !== MENU[order[0]!.item].station);
-    order.push({ item: pick(state, other), served: false });
-  }
+  const other = menu.filter((id) => MENU[id].station !== MENU[order[0]!.item].station && canSupply(state.pantry, [...owed, order[0]!.item], id));
+  if (random(state) < TWO_ITEMS_CHANCE && other.length > 0) order.push({ item: pick(state, other), served: false });
   // 同時在店裡的客人盡量長得不一樣。
   const used = new Set(state.customers.map((c) => c.look));
   // 最後一種長相是店員在用的。
@@ -559,9 +666,41 @@ function arrivals(state: GameState, dt: number): void {
   });
 }
 
+/** 已經答應客人、但還沒做出來的餐點（做好放在檯面或拿在手上的不算，材料已經扣了） */
+function owedItems(state: GameState): ItemId[] {
+  const done = [...Object.values(state.stations).flat().flatMap((slot) => (slot ? [slot.item] : [])), ...state.players.flatMap((p) => p.hands)];
+  const owed: ItemId[] = [];
+  for (const c of state.customers) {
+    if (c.state === 'leaving' || c.state === 'eating' || c.state === 'shopping') continue;
+    for (const line of c.order) {
+      if (line.served) continue;
+      const at = done.indexOf(line.item);
+      if (at >= 0) done.splice(at, 1);
+      else owed.push(line.item);
+    }
+  }
+  return owed;
+}
+
+/** 打烊時機器裡的東西：沒焦的直接收進庫存，還在做的當作做完。 */
+function settleMachines(state: GameState, events: GameEvent[]): void {
+  for (const id of MACHINE_IDS) {
+    const job = state.machines[id];
+    if (!job) continue;
+    job.left = 0;
+    collectJob(state, id, { x: 0, y: 0 }, events);
+  }
+}
+
+/** 打烊後的店要換掉之前（例如買了家具），先把機器裡的東西收好。 */
+export function settleKitchen(state: GameState): void {
+  settleMachines(state, []);
+}
+
 /** 時間到就打烊：正在吃的客人會付錢，還沒拿到餐的客人直接離開，不算流失。 */
 function closeShop(state: GameState, events: GameEvent[]): void {
   for (const customer of state.customers) if (customer.state === 'eating') pay(state, customer, events);
+  settleMachines(state, events);
   state.customers = [];
   state.dirty.fill(false);
   for (const slots of Object.values(state.stations)) slots.fill(null);
