@@ -1,7 +1,8 @@
 // 2D 資訊層：訂單泡泡、耐心條、待辦順序、金額。畫在 3D 畫面上面，文字永遠清楚。
-import { COUNTER_Y, STATIONS, TABLES, TRASH, type Point } from '../layout.ts';
+import { COUNTER_Y, type Layout, type Point } from '../layout.ts';
 import { MENU, type StationId } from '../menu.ts';
-import type { Action, Customer, GameEvent, GameState, Player } from '../sim.ts';
+import { layoutOf } from '../shop.ts';
+import { HELPER, cookSeconds, type Action, type Customer, type GameEvent, type GameState, type Player } from '../sim.ts';
 
 interface Floater extends Point {
   text: string;
@@ -51,24 +52,28 @@ export class Overlay {
     this.time += dt;
     this.ctx.clearRect(0, 0, this.width, this.height);
     if (state.phase === 'open') {
-      for (const id of Object.keys(STATIONS) as StationId[]) this.station(state, id);
+      const layout = layoutOf(state.shop);
+      for (const id of Object.keys(layout.stations) as StationId[]) this.station(state, id, layout);
       state.dirty.forEach((dirty, seat) => {
         if (!dirty) return;
-        const p = this.project(TABLES[seat]!, 1.2 + Math.sin(this.time * 4) * 0.05);
+        const p = this.project(layout.tables[seat]!, 1.2 + Math.sin(this.time * 4) * 0.05);
         this.bubble(p, 34, '#4fb6ff');
         this.text('🧹', p.x, p.y - 20, 19);
       });
       state.customers.forEach((c) => this.customer(c));
-      state.players.forEach((p) => this.tasks(p));
+      for (const p of state.players) {
+        if (p.id === HELPER) this.tag('店員', this.project(p, 2.05), 'rgba(34, 140, 110, .85)');
+        else this.tasks(p, layout);
+      }
     }
     this.drawFloaters(dt);
   }
 
-  private station(state: GameState, id: StationId): void {
+  private station(state: GameState, id: StationId, layout: Layout): void {
     state.stations[id].forEach((slot, i) => {
       if (!slot) return;
-      const p = this.project({ x: STATIONS[id].slots[i]!, y: COUNTER_Y + 0.5 }, 0.62);
-      if (slot.left > 0) this.bar(p.x - 22, p.y - 4, 44, 1 - slot.left / MENU[slot.item].time, '#ffd23f');
+      const p = this.project({ x: layout.stations[id].slots[i]!, y: COUNTER_Y + 0.5 }, 0.62);
+      if (slot.left > 0) this.bar(p.x - 22, p.y - 4, 44, 1 - slot.left / cookSeconds(state.shop, slot.item), '#ffd23f');
       else this.tag('完成', p, '#ff4d6d');
     });
   }
@@ -89,10 +94,10 @@ export class Overlay {
     this.bar(p.x - width / 2 + 7, p.y - 10, width - 14, c.patience, color);
   }
 
-  private tasks(p: Player): void {
+  private tasks(p: Player, layout: Layout): void {
     const { ctx } = this;
     p.tasks.forEach((task, i) => {
-      const at = this.project(...markerPoint(task));
+      const at = this.project(...markerPoint(layout, task));
       ctx.fillStyle = '#4d7cff';
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 2;
@@ -200,15 +205,15 @@ export function bubbleAt(project: Project, state: GameState, at: Point): { seat:
   return null;
 }
 
-function markerPoint(task: Action): [Point, number] {
+function markerPoint({ tables, stations, trash }: Layout, task: Action): [Point, number] {
   switch (task.kind) {
     case 'table':
-      return [{ x: TABLES[task.seat]!.x + 0.4, y: TABLES[task.seat]!.y + 0.6 }, 0.75];
+      return [{ x: tables[task.seat]!.x + 0.4, y: tables[task.seat]!.y + 0.6 }, 0.75];
     case 'make':
-      return [{ x: STATIONS[MENU[task.item].station].center - 0.7, y: COUNTER_Y + 0.5 }, 0.75];
+      return [{ x: stations[MENU[task.item].station].center - 0.7, y: COUNTER_Y + 0.5 }, 0.75];
     case 'pickup':
-      return [{ x: STATIONS[task.station].slots[task.slot]! - 0.35, y: COUNTER_Y + 0.4 }, 1.1];
+      return [{ x: stations[task.station].slots[task.slot]! - 0.35, y: COUNTER_Y + 0.4 }, 1.1];
     case 'trash':
-      return [TRASH, 1];
+      return [trash, 1];
   }
 }

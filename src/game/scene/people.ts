@@ -5,7 +5,9 @@ import { Shape, paint } from './shape.ts';
 
 type Mood = 'calm' | 'happy' | 'angry';
 
-export const CUSTOMER_LOOKS = ['darkness', 'shino', 'boy', 'neko', 'vita', 'shibu'] as const;
+/** 請了店員以後，最後一位改當店員，不再當客人 */
+export const CUSTOMER_LOOKS = ['darkness', 'shino', 'neko', 'vita', 'shibu', 'boy'] as const;
+export const HELPER_LOOK = 'boy';
 export const STAFF_LOOK = 'vivi';
 export const BARISTA_LOOK = 'fumiriya';
 export const BAKER_LOOK = 'victoria';
@@ -124,7 +126,7 @@ export interface Pose {
 }
 
 export class Person extends THREE.Group {
-  readonly hands = [new FoodSpot(), new FoodSpot()];
+  readonly hands = Array.from({ length: 4 }, () => new FoodSpot());
   heading = 0;
   movedAt = -1;
   private readonly body = new THREE.Group();
@@ -138,7 +140,7 @@ export class Person extends THREE.Group {
     const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
     shadow.castShadow = true;
     this.hands.forEach((spot, i) => {
-      spot.position.set(i ? 0.19 : -0.19, 0.62, 0.42);
+      spot.position.set(i % 2 ? 0.19 : -0.19, 0.62, i < 2 ? 0.42 : 0.72);
       spot.scale.setScalar(1.3);
     });
     this.body.scale.setScalar(SIZE);

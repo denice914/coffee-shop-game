@@ -1,17 +1,19 @@
-// 店面場景：房間、吧台、家具。店外的景色在各個地點的檔案（例如 city.ts）。目前是固定擺設，P3 改成玩家自己擺。
+// 店面場景：房間、吧台、家具。店外的景色在各個地點的檔案（例如 city.ts）。大小和桌數看 Layout，配色和擺設看 Theme。
 import * as THREE from 'three';
-import { COUNTER_HEIGHT, COUNTER_Y, DOOR, ROOM, SOFA_OFFSET, STATIONS, TABLES, TRASH } from '../layout.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, DOOR, SOFA_OFFSET, WALL, type Layout, type Station } from '../layout.ts';
 import { foodShape } from './food.ts';
+import type { Theme } from './place.ts';
 import { HAND, Shape, paint, picture, type Draw } from './shape.ts';
 
 const WOOD = '#a65a2e';
 const WOOD_DARK = '#6b3420';
 const WOOD_LIGHT = '#e0984f';
 const GOLD = '#ffc53d';
-const PINK = '#ff7fa5';
-const PINK_LIGHT = '#ffb8cd';
-const LAMPS = [1.95, 7.1, 12.4];
-const WINDOWS = [8.75, 10.95];
+
+const lampsOf = ({ stations: { drink, dessert } }: Layout) => [drink.left - 0.45, drink.right + 0.4, dessert.right + 0.8];
+/** 窗戶開在甜點吧台後面，吧台越長窗戶越多。 */
+const windowsOf = ({ stations: { dessert } }: Layout) =>
+  Array.from({ length: Math.floor((dessert.right - dessert.left) / 2) }, (_, i) => dessert.left + 1.45 + i * 2.2);
 
 export interface Room {
   root: THREE.Group;
@@ -23,53 +25,56 @@ export interface Room {
 }
 
 /** view 是從店內窗戶看出去的景色，跟著地點換。 */
-export function buildRoom(view: (night: boolean) => Draw): Room {
+export function buildRoom(layout: Layout, theme: Theme, view: (night: boolean) => Draw): Room {
   const root = new THREE.Group();
   const glow = new THREE.MeshStandardMaterial({ color: '#fff0b8', emissive: '#ffc45c', emissiveIntensity: 0.5 });
   const ember = new THREE.MeshStandardMaterial({ color: '#ff7a1a', emissive: '#ff5a0a', emissiveIntensity: 1.4 });
 
   const fixed = new Shape();
-  walls(fixed);
-  pinkBackdrop(fixed);
-  drinkBar(fixed);
-  dessertBar(fixed);
-  oven(fixed);
-  TABLES.forEach((t, i) => seatSet(fixed, t.x, t.y, i));
-  extras(fixed);
+  walls(fixed, layout, theme);
+  backdrop(fixed, layout.stations.drink, theme.backdrop);
+  drinkBar(fixed, layout.stations.drink, theme.drinkBar);
+  dessertBar(fixed, layout.stations.dessert, theme.dessertBar);
+  if (theme.oven) oven(fixed);
+  layout.tables.forEach((t, i) => seatSet(fixed, t.x, t.y, i, theme));
+  extras(fixed, layout);
+  theme.decorate(fixed, layout);
 
   const bulbs = new Shape().ball(0.11, 0.13, 0.11, '#ffffff', { at: [0.3, 2.0, 4.6] });
-  for (const x of LAMPS) bulbs.ball(0.13, 0.15, 0.13, '#ffffff', { at: [x, 2.02, 0.32] });
+  for (const x of lampsOf(layout)) bulbs.ball(0.13, 0.15, 0.13, '#ffffff', { at: [x, 2.02, 0.32] });
   const fire = new Shape()
     .ball(0.3, 0.1, 0.1, '#ffffff', { at: [0.8, 0.56, 2.24] })
     .ball(0.13, 0.22, 0.06, '#ffffff', { at: [0.72, 0.66, 2.24] })
     .ball(0.09, 0.16, 0.06, '#ffffff', { at: [0.95, 0.63, 2.25] });
 
-  const windows = (night: boolean) => new THREE.Group().add(...WINDOWS.map((x) => picture(1.85, 1.35, [x, 1.2, 0.06], 350, 270, view(night))));
+  const windows = (night: boolean) => new THREE.Group().add(...windowsOf(layout).map((x) => picture(1.85, 1.35, [x, 1.2, 0.06], 350, 270, view(night))));
   const views = { day: windows(false), night: windows(true) };
   root.add(
     views.day,
     views.night,
-    floor(),
+    floor(layout, theme),
     fixed.mesh(),
     picture(2.1, 1.05, [3.75, 1.28, 0.2], 420, 210, chalkboard),
-    picture(0.62, 0.8, [2.0, 0.42, 7.18], 186, 240, easelMenu, [-0.2, 0.25, 0]),
-    glassCase(),
+    picture(0.62, 0.8, [2.0, 0.42, layout.depth - 0.32], 186, 240, easelMenu, [-0.2, 0.25, 0]),
+    glassCase(layout.stations.dessert.center),
     new THREE.Mesh(bulbs.geometry(), glow),
-    new THREE.Mesh(fire.geometry(), ember),
   );
+  if (theme.oven) root.add(new THREE.Mesh(fire.geometry(), ember));
   return { root, glow, ember, views };
 }
 
 // ---------- 地板 ----------
 
-function floor(): THREE.Mesh {
-  const px = 128;
-  const texture = paint(ROOM.width * px, Math.round(ROOM.depth * px), (ctx) => {
+function floor({ width, depth, tables, stations }: Layout, theme: Theme): THREE.Mesh {
+  // 大店面用稍低的解析度，貼圖才不會超過手機的上限。
+  const px = width > 16 ? 104 : 128;
+  const [light, dark] = theme.floor;
+  const texture = paint(width * px, Math.round(depth * px), (ctx) => {
     const tile = 0.72 * px;
-    for (let j = 0; j * tile < ROOM.depth * px; j++) {
-      for (let i = 0; i * tile < ROOM.width * px; i++) {
+    for (let j = 0; j * tile < depth * px; j++) {
+      for (let i = 0; i * tile < width * px; i++) {
         const shift = ((i * 7 + j * 13) % 5) - 2;
-        ctx.fillStyle = (i + j) % 2 === 0 ? `hsl(36, 92%, ${86 + shift * 0.7}%)` : `hsl(12, 30%, ${54 + shift}%)`;
+        ctx.fillStyle = (i + j) % 2 === 0 ? `hsl(${light[0]}, ${light[1]}%, ${light[2] + shift * 0.7}%)` : `hsl(${dark[0]}, ${dark[1]}%, ${dark[2] + shift}%)`;
         ctx.fillRect(i * tile, j * tile, tile, tile);
         ctx.fillStyle = 'rgba(255, 255, 255, .28)';
         ctx.fillRect(i * tile, j * tile, tile, 2);
@@ -87,52 +92,54 @@ function floor(): THREE.Mesh {
       ctx.fillRect((x - w / 2) * px - 10000, (z - d / 2) * px, w * px, d * px);
       ctx.restore();
     };
-    shade(ROOM.width / 2, 0, ROOM.width, 0.25, 0.5);
-    shade(0, ROOM.depth / 2, 0.25, ROOM.depth, 0.5);
-    for (const { left, right } of Object.values(STATIONS)) shade((left + right) / 2, COUNTER_Y, right - left, 0.9);
-    shade(0.8, 1.6, 1.5, 1.8);
-    for (const t of TABLES) {
+    shade(width / 2, 0, width, 0.25, 0.5);
+    shade(0, depth / 2, 0.25, depth, 0.5);
+    for (const { left, right } of Object.values(stations)) shade((left + right) / 2, COUNTER_Y, right - left, 0.9);
+    if (theme.oven) shade(0.8, 1.6, 1.5, 1.8);
+    for (const t of tables) {
       shade(t.x + SOFA_OFFSET, t.y, 0.85, 1.6);
       shade(t.x, t.y, 0.7, 1, 0.3, 0.35);
     }
   });
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(ROOM.width, ROOM.depth),
+    new THREE.PlaneGeometry(width, depth),
     new THREE.MeshStandardMaterial({ map: texture, roughness: 0.45 }),
   );
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(ROOM.width / 2, 0, ROOM.depth / 2);
+  mesh.position.set(width / 2, 0, depth / 2);
   mesh.receiveShadow = true;
   return mesh;
 }
 
 // ---------- 牆 ----------
 
-function walls(s: Shape): void {
-  const { width, depth, wall } = ROOM;
+function walls(s: Shape, layout: Layout, theme: Theme): void {
+  const { width, depth } = layout;
+  const wall = WALL;
+  const TRIM = theme.trim;
   // 後牆
-  s.box(width + 0.5, wall, 0.25, '#ffe2b0', { at: [width / 2, 0, -0.125] }, 0.02);
+  s.box(width + 0.5, wall, 0.25, theme.wall, { at: [width / 2, 0, -0.125] }, 0.02);
   s.box(width, 0.95, 0.08, '#ffffff', { at: [width / 2, 0, 0.03] }, 0.02);
-  for (let x = 0.35; x < width; x += 0.7) s.box(0.5, 0.62, 0.04, '#ffeef2', { at: [x, 0.16, 0.07] }, 0.02);
+  for (let x = 0.35; x < width; x += 0.7) s.box(0.5, 0.62, 0.04, theme.panel, { at: [x, 0.16, 0.07] }, 0.02);
   s.box(width, 0.09, 0.14, WOOD, { at: [width / 2, 0.95, 0.05] }, 0.02);
-  s.box(width + 0.5, 0.16, 0.4, WOOD_DARK, { at: [width / 2, wall, -0.1] }, 0.04);
+  s.box(width + 0.5, 0.16, 0.4, TRIM, { at: [width / 2, wall, -0.1] }, 0.04);
 
   // 左牆，門口留空
   const doorFrom = DOOR.y - 0.75;
   const doorTo = DOOR.y + 0.75;
-  s.box(0.25, wall, doorFrom, '#ffd394', { at: [-0.125, 0, doorFrom / 2] }, 0.02);
-  s.box(0.25, wall, depth - doorTo, '#ffd394', { at: [-0.125, 0, (doorTo + depth) / 2] }, 0.02);
-  s.box(0.25, 0.7, 1.5, '#ffd394', { at: [-0.125, wall - 0.7, DOOR.y] }, 0.02);
+  s.box(0.25, wall, doorFrom, theme.side, { at: [-0.125, 0, doorFrom / 2] }, 0.02);
+  s.box(0.25, wall, depth - doorTo, theme.side, { at: [-0.125, 0, (doorTo + depth) / 2] }, 0.02);
+  s.box(0.25, 0.7, 1.5, theme.side, { at: [-0.125, wall - 0.7, DOOR.y] }, 0.02);
   s.box(0.08, 0.95, doorFrom, '#ffffff', { at: [0.03, 0, doorFrom / 2] }, 0.02);
   s.box(0.14, 0.09, doorFrom, WOOD, { at: [0.05, 0.95, doorFrom / 2] }, 0.02);
-  s.box(0.4, 0.16, depth + 0.3, WOOD_DARK, { at: [-0.1, wall, depth / 2] }, 0.04);
-  for (const z of [doorFrom, doorTo]) s.box(0.36, 2.3, 0.14, WOOD_DARK, { at: [-0.1, 0, z] }, 0.03);
-  s.box(0.36, 0.16, 1.64, WOOD_DARK, { at: [-0.1, 2.26, DOOR.y] }, 0.03);
+  s.box(0.4, 0.16, depth + 0.3, TRIM, { at: [-0.1, wall, depth / 2] }, 0.04);
+  for (const z of [doorFrom, doorTo]) s.box(0.36, 2.3, 0.14, TRIM, { at: [-0.1, 0, z] }, 0.03);
+  s.box(0.36, 0.16, 1.64, TRIM, { at: [-0.1, 2.26, DOOR.y] }, 0.03);
   s.box(1.1, 0.03, 1.2, '#ff5c74', { at: [0.5, 0, DOOR.y] }, 0.02);
   s.box(0.9, 0.035, 1, '#ff8fa0', { at: [0.5, 0, DOOR.y] }, 0.02);
 
   // 窗框（窗景是貼圖）和窗台小花
-  for (const x of WINDOWS) {
+  for (const x of windowsOf(layout)) {
     for (const y of [1.1, 2.53]) s.box(2.0, 0.12, 0.2, '#ffffff', { at: [x, y, 0.08] }, 0.03);
     for (const dx of [-0.94, 0, 0.94]) s.box(dx ? 0.12 : 0.06, 1.45, 0.17, '#ffffff', { at: [x + dx, 1.14, 0.08] }, 0.02);
     s.box(1.9, 0.05, 0.14, '#ffffff', { at: [x, 1.85, 0.08] }, 0.02);
@@ -143,7 +150,7 @@ function walls(s: Shape): void {
     }
   }
   // 壁燈
-  for (const x of LAMPS) {
+  for (const x of lampsOf(layout)) {
     s.box(0.12, 0.3, 0.08, GOLD, { at: [x, 1.62, 0.08] }, 0.02);
     s.tube(0.03, 0.03, 0.22, GOLD, { at: [x, 1.8, 0.1], rot: [1.2, 0, 0] }, 8);
     s.tube(0.07, 0.1, 0.08, GOLD, { at: [x, 1.84, 0.32] }, 12);
@@ -161,15 +168,15 @@ function walls(s: Shape): void {
   });
 }
 
-/** 飲品吧台後面的粉紅色造型牆。 */
-function pinkBackdrop(s: Shape): void {
-  const { left, right } = STATIONS.drink;
-  s.box(right - left + 0.1, 2.75, 0.1, PINK, { at: [(left + right) / 2, 0, 0.07] }, 0.04);
-  for (let x = left + 0.2; x < right; x += 0.4) s.box(0.2, 2.6, 0.03, '#ff93b3', { at: [x, 0.05, 0.125] }, 0.01);
-  for (let i = 0; i < 7; i++) {
+/** 飲品吧台後面的造型牆。 */
+function backdrop(s: Shape, { left, right }: Station, [color, stripe]: Theme['backdrop']): void {
+  s.box(right - left + 0.1, 2.75, 0.1, color, { at: [(left + right) / 2, 0, 0.07] }, 0.04);
+  for (let x = left + 0.2; x < right; x += 0.4) s.box(0.2, 2.6, 0.03, stripe, { at: [x, 0.05, 0.125] }, 0.01);
+  const scallops = Math.round((right - left) / 0.62);
+  for (let i = 0; i < scallops; i++) {
     const x = left + 0.3 + i * 0.62;
     s.ball(0.36, 0.22, 0.07, '#ffffff', { at: [x, 2.72, 0.2] }, 14);
-    s.ball(0.36, 0.22, 0.07, PINK_LIGHT, { at: [x, 2.56, 0.17] }, 14);
+    s.ball(0.36, 0.22, 0.07, stripe, { at: [x, 2.56, 0.17] }, 14);
   }
   s.box(2.28, 1.22, 0.07, WOOD_DARK, { at: [3.75, 1.2, 0.14] }, 0.04);
   // 右邊掛架與杯子
@@ -202,10 +209,9 @@ function counter(s: Shape, left: number, right: number, front: string, panel: st
   s.box(w + 0.16, 0.1, 1.04, '#fff6ea', { at: [x, h - 0.1, COUNTER_Y] }, 0.04);
 }
 
-function drinkBar(s: Shape): void {
-  const { left, right, slots } = STATIONS.drink;
+function drinkBar(s: Shape, { left, right, slots }: Station, [front, panel]: Theme['drinkBar']): void {
   const y = COUNTER_HEIGHT;
-  counter(s, left, right, PINK, PINK_LIGHT);
+  counter(s, left, right, front, panel);
   const machine = new Shape()
     .box(0.95, 0.12, 0.6, '#394056', {}, 0.04)
     .box(0.95, 0.5, 0.3, '#ff3f5e', { at: [0, 0.1, -0.15] }, 0.08)
@@ -235,16 +241,15 @@ function drinkBar(s: Shape): void {
   for (const x of slots) slotTray(s, x, '#ffd23f');
 }
 
-function dessertBar(s: Shape): void {
-  const { left, right, slots } = STATIONS.dessert;
+function dessertBar(s: Shape, { left, right, slots, center }: Station, [front, panel]: Theme['dessertBar']): void {
   const y = COUNTER_HEIGHT;
-  counter(s, left, right, '#25c0b0', '#8eeadd');
-  s.box(1.75, 0.06, 0.7, WOOD_LIGHT, { at: [8.4, y, COUNTER_Y] }, 0.02);
-  s.box(1.6, 0.03, 0.4, '#ffffff', { at: [8.4, y + 0.36, COUNTER_Y - 0.1] }, 0.01);
+  counter(s, left, right, front, panel);
+  s.box(1.75, 0.06, 0.7, WOOD_LIGHT, { at: [center, y, COUNTER_Y] }, 0.02);
+  s.box(1.6, 0.03, 0.4, '#ffffff', { at: [center, y + 0.36, COUNTER_Y - 0.1] }, 0.01);
   const lower = ['cake', 'pudding', 'cookie', 'cake'] as const;
   const upper = ['cookie', 'cake', 'pudding', 'cookie'] as const;
   for (let i = 0; i < 4; i++) {
-    const x = 7.8 + i * 0.4;
+    const x = center - 0.6 + i * 0.4;
     s.put(foodShape(lower[i]!), { at: [x, y + 0.06, COUNTER_Y + 0.12], scale: [0.9, 0.9, 0.9] });
     s.put(foodShape(upper[i]!), { at: [x, y + 0.39, COUNTER_Y - 0.1], scale: [0.75, 0.75, 0.75] });
   }
@@ -256,12 +261,12 @@ function slotTray(s: Shape, x: number, color: string): void {
   s.box(0.56, 0.04, 0.46, '#ffffff', { at: [x, COUNTER_HEIGHT, COUNTER_Y + 0.1] }, 0.015);
 }
 
-function glassCase(): THREE.Mesh {
+function glassCase(x: number): THREE.Mesh {
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(1.72, 0.72, 0.66),
     new THREE.MeshStandardMaterial({ color: '#dff8ff', transparent: true, opacity: 0.22, roughness: 0.05 }),
   );
-  mesh.position.set(8.4, COUNTER_HEIGHT + 0.42, COUNTER_Y);
+  mesh.position.set(x, COUNTER_HEIGHT + 0.42, COUNTER_Y);
   return mesh;
 }
 
@@ -304,18 +309,11 @@ function oven(s: Shape): void {
 
 // ---------- 座位 ----------
 
-const SOFAS = [
-  { cushion: '#ff5c74', pillow: '#ffd23f' },
-  { cushion: '#22b8a7', pillow: '#ff8a5c' },
-  { cushion: '#ffb52e', pillow: '#ff5c8a' },
-  { cushion: '#6b7cff', pillow: '#ffe27a' },
-];
-
-function seatSet(s: Shape, x: number, z: number, index: number): void {
-  const { cushion, pillow } = SOFAS[index % SOFAS.length]!;
+function seatSet(s: Shape, x: number, z: number, index: number, theme: Theme): void {
+  const { cushion, pillow } = theme.sofas[index % theme.sofas.length]!;
   // 地毯
   s.box(2.15, 0.025, 1.95, '#ffffff', { at: [x - 0.4, 0, z] }, 0.01);
-  s.box(2.0, 0.03, 1.8, index % 2 ? '#ffe3a8' : '#ffd0dc', { at: [x - 0.4, 0, z] }, 0.01);
+  s.box(2.0, 0.03, 1.8, theme.rugs[index % 2]!, { at: [x - 0.4, 0, z] }, 0.01);
 
   // 沙發：木框、坐墊、靠背、扶手、抱枕
   const sx = x + SOFA_OFFSET;
@@ -357,7 +355,7 @@ function seatSet(s: Shape, x: number, z: number, index: number): void {
 
 // ---------- 其他擺設 ----------
 
-function pot(s: Shape, x: number, z: number, k: number, color: string): void {
+export function pot(s: Shape, x: number, z: number, k: number, color: string): void {
   s.tube(0.24 * k, 0.17 * k, 0.36 * k, color, { at: [x, 0, z] }).tube(0.26 * k, 0.26 * k, 0.06 * k, color, { at: [x, 0.33 * k, z] });
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4;
@@ -382,22 +380,26 @@ function planter(s: Shape, x: number, z: number): void {
   }
 }
 
-function extras(s: Shape): void {
+/** 每個地點都有的擺設。靠右牆和靠前面的東西跟著店面大小移動。 */
+function extras(s: Shape, { width, depth, stations, trash, crossing }: Layout): void {
+  const front = depth - 0.3;
   pot(s, 0.45, 2.75, 0.95, '#ffffff');
-  pot(s, 13.5, 0.55, 1.5, '#ff8a3d');
-  pot(s, 7.0, 0.55, 1.1, '#ffd23f');
+  pot(s, width - 0.5, 0.55, 1.5, '#ff8a3d');
+  pot(s, stations.drink.right + 0.3, 0.55, 1.1, '#ffd23f');
   pot(s, 0.42, 5.45, 0.8, '#ff5c74');
-  planter(s, 5.1, 7.2);
-  planter(s, 9.2, 7.2);
+  planter(s, 5.1, front);
+  planter(s, 9.2, front);
+  if (width > 15) planter(s, 13.4, front);
+  if (crossing) pot(s, 0.5, 9, 1.2, '#ffd23f');
 
   // 立牌菜單（畫面是貼圖）
-  s.box(0.06, 1.2, 0.06, WOOD, { at: [1.9, 0, 6.75], rot: [0.12, 0.25, 0] }, 0.015);
-  s.box(0.72, 1.28, 0.05, WOOD, { at: [1.99, 0, 7.14], rot: [-0.2, 0.25, 0] }, 0.03);
+  s.box(0.06, 1.2, 0.06, WOOD, { at: [1.9, 0, front - 0.45], rot: [0.12, 0.25, 0] }, 0.015);
+  s.box(0.72, 1.28, 0.05, WOOD, { at: [1.99, 0, front - 0.06], rot: [-0.2, 0.25, 0] }, 0.03);
 
   // 垃圾桶
-  s.tube(0.27, 0.22, 0.62, '#5b7cff', { at: [TRASH.x, 0, TRASH.y] });
-  s.tube(0.29, 0.29, 0.07, '#3f59d6', { at: [TRASH.x, 0.6, TRASH.y] }).ball(0.26, 0.12, 0.26, '#7d97ff', { at: [TRASH.x, 0.66, TRASH.y] });
-  s.ball(0.05, 0.05, 0.05, GOLD, { at: [TRASH.x, 0.8, TRASH.y] }, 10);
+  s.tube(0.27, 0.22, 0.62, '#5b7cff', { at: [trash.x, 0, trash.y] });
+  s.tube(0.29, 0.29, 0.07, '#3f59d6', { at: [trash.x, 0.6, trash.y] }).ball(0.26, 0.12, 0.26, '#7d97ff', { at: [trash.x, 0.66, trash.y] });
+  s.ball(0.05, 0.05, 0.05, GOLD, { at: [trash.x, 0.8, trash.y] }, 10);
 
   // 鋼琴
   const piano = new Shape()
@@ -414,31 +416,13 @@ function extras(s: Shape): void {
     if (i % 7 !== 2 && i % 7 !== 6) piano.box(0.05, 0.03, 0.15, '#2b2233', { at: [-0.58 + i * 0.106, 0.69, 0.2] }, 0.008);
   }
   for (const dx of [-0.66, 0.66]) piano.box(0.1, 0.55, 0.1, GOLD, { at: [dx, 0, 0.34] }, 0.03);
-  s.put(piano, { at: [13.5, 0, 2.9], rot: [0, -Math.PI / 2, 0] });
-
-  // 大熊玩偶
-  const fur = '#e8a35c';
-  const bear = new Shape()
-    .ball(0.4, 0.42, 0.36, fur, { at: [0, 0.4, 0] })
-    .ball(0.26, 0.28, 0.1, '#ffe0b8', { at: [0, 0.4, 0.3] })
-    .ball(0.36, 0.33, 0.33, fur, { at: [0, 1.02, 0.02] })
-    .ball(0.15, 0.11, 0.1, '#ffe0b8', { at: [0, 0.95, 0.31] })
-    .ball(0.045, 0.035, 0.03, '#4a2418', { at: [0, 0.99, 0.4] }, 8);
-  for (const side of [-1, 1]) {
-    bear
-      .ball(0.035, 0.045, 0.02, '#4a2418', { at: [side * 0.14, 1.08, 0.31] }, 8)
-      .ball(0.12, 0.12, 0.07, fur, { at: [side * 0.27, 1.3, 0] })
-      .ball(0.13, 0.13, 0.25, fur, { at: [side * 0.28, 0.14, 0.36] })
-      .ball(0.11, 0.24, 0.12, fur, { at: [side * 0.42, 0.52, 0.12], rot: [0, 0, side * 0.5] })
-      .ball(0.13, 0.08, 0.05, '#ff3f5e', { at: [side * 0.1, 0.74, 0.33], rot: [0, 0, -side * 0.3] }, 10);
-  }
-  s.put(bear, { at: [13.35, 0, 4.75], rot: [0, -0.1, 0] });
+  s.put(piano, { at: [width - 0.5, 0, 2.9], rot: [0, -Math.PI / 2, 0] });
 
   // 掛旗
   const flags = ['#ff5c74', '#ffd23f', '#22b8a7', '#6b7cff', '#ff8a3d'];
   for (let i = 0; i < 13; i++) {
     const t = i / 12;
-    s.tube(0.11, 0, 0.24, flags[i % 5]!, { at: [7.6 + t * 4.9, 2.6 - Math.sin(t * Math.PI) * 0.2, 0.34], scale: [1, 1, 0.15] }, 3);
+    s.tube(0.11, 0, 0.24, flags[i % 5]!, { at: [stations.dessert.left + 0.3 + t * (stations.dessert.right - stations.dessert.left + 0.6), 2.6 - Math.sin(t * Math.PI) * 0.2, 0.34], scale: [1, 1, 0.15] }, 3);
   }
 }
 

@@ -58,6 +58,22 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   display: flex; gap: 16px; justify-content: center; align-items: center; flex-wrap: wrap;
 }
 
+.big.second { background: #2fa893; box-shadow: 0 4px 0 #1f7c6c; }
+
+#manage {
+  position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom));
+  background: rgba(255, 250, 243, .95); border-radius: 20px; padding: 8px 14px 12px; box-shadow: 0 4px 18px rgba(60, 30, 40, .4);
+}
+#manage header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+#manage h2 { margin: 0; font-size: 18px; }
+#manage header .big { margin-left: auto; font-size: 15px; padding: 6px 20px; }
+#manage-cards { display: flex; gap: 10px; overflow-x: auto; }
+#manage section { flex: 1 0 180px; display: flex; flex-direction: column; background: #fbe9d2; border-radius: 14px; padding: 8px 12px; }
+#manage h3 { margin: 0 0 2px; font-size: 15px; }
+#manage ul { margin: 0 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.4; }
+.buy { margin-top: auto; min-height: 38px; background: #e07a5f; color: #fff; font-weight: 700; border-radius: 99px; padding: 4px 12px; }
+.buy:disabled { background: #cdb9a5; }
+
 #rotate { display: none; position: fixed; inset: 0; z-index: 10; place-items: center; background: #8a5a3b; color: #fff; font-size: 28px; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
 

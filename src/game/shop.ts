@@ -1,0 +1,61 @@
+// 店的擴建等級和地點：名稱、價格和對規則的影響。外觀在 scene/ 底下。
+import { LAYOUTS, type Layout } from './layout.ts';
+import type { StationId } from './menu.ts';
+
+export type PlaceId = 'city' | 'seaside';
+
+export interface Shop {
+  place: PlaceId;
+  /** 已經擴建幾次，0 到 3 */
+  level: number;
+}
+
+export interface Level {
+  name: string;
+  price: number;
+  /** 製作時間乘上這個數字 */
+  cooking: number;
+  /** 來客間隔乘上這個數字 */
+  arrival: number;
+  /** 請來的店員會自動做哪些事；空的就是沒有店員 */
+  helper: Job[];
+  /** 哪些吧台會照訂單自動製作 */
+  auto: StationId[];
+  /** 客人的耐心乘上這個數字 */
+  patience: number;
+  /** 一次最多拿幾份餐點 */
+  hands: number;
+  /** 餐點售價乘上這個數字 */
+  spending: number;
+  /** 商店裡的說明 */
+  perks: string[];
+}
+
+export type Job = 'clean' | 'order';
+
+export const LEVELS: Level[] = [
+  { name: '街角小店', price: 0, cooking: 1, arrival: 1, helper: [], auto: [], patience: 1, hands: 2, spending: 1, perks: [] },
+  { name: '寬敞店面', price: 2000, cooking: 0.85, arrival: 0.92, helper: ['clean', 'order'], auto: [], patience: 1.1, hands: 2, spending: 1, perks: ['5 張桌子，每個吧台多 1 個取餐位', '請一位店員，自動點單和收桌'] },
+  { name: '雙排大店', price: 5000, cooking: 0.6, arrival: 0.88, helper: ['clean', 'order'], auto: ['drink', 'dessert'], patience: 1.2, hands: 3, spending: 1, perks: ['8 張桌子，前後兩排', '咖啡師和甜點師照訂單自動製作', '托盤升級，一次拿 3 份'] },
+  { name: '旗艦咖啡廳', price: 10000, cooking: 0.5, arrival: 0.85, helper: ['clean', 'order'], auto: ['drink', 'dessert'], patience: 1.3, hands: 4, spending: 1.25, perks: ['10 張桌子，每個吧台 4 個取餐位', '一次拿 4 份', '客人消費多 25%'] },
+];
+
+export interface PlaceInfo {
+  name: string;
+  icon: string;
+  about: string;
+  /** 第一次搬來的費用，之後來回不用再付 */
+  price: number;
+  /** 餐點售價乘上這個數字 */
+  spending: number;
+}
+
+export const PLACES: Record<PlaceId, PlaceInfo> = {
+  city: { name: '城市街角', icon: '🏙️', about: '熱鬧的街區，車來人往', price: 0, spending: 1 },
+  seaside: { name: '海邊', icon: '🏖️', about: '沙灘、椰子樹和帆船，客人消費多 10%', price: 4000, spending: 1.1 },
+};
+
+export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
+
+export const layoutOf = (shop: Shop): Layout => LAYOUTS[shop.level]!;
+export const newShop = (): Shop => ({ place: 'city', level: 0 });

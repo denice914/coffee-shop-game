@@ -1,14 +1,16 @@
 // 3D 店面：鏡頭、燈光、人物和餐點。只讀 state，不改遊戲內容。
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { COUNTER_HEIGHT, COUNTER_Y, ROOM, STATIONS, TABLES, TRASH, type Point } from './layout.ts';
-import { MENU, type StationId } from './menu.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, type Layout, type Point } from './layout.ts';
+import type { StationId } from './menu.ts';
 import { FoodSpot, dirtyDishes } from './scene/food.ts';
 import { Overlay, bubbleAt } from './scene/overlay.ts';
-import { BAKER_LOOK, BARISTA_LOOK, CUSTOMER_LOOKS, Person, STAFF_LOOK } from './scene/people.ts';
-import { buildCity, type Place } from './scene/city.ts';
+import { BAKER_LOOK, BARISTA_LOOK, CUSTOMER_LOOKS, HELPER_LOOK, Person, STAFF_LOOK } from './scene/people.ts';
+import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildRoom, type Room } from './scene/room.ts';
-import { customerAt, type Action, type GameEvent, type GameState } from './sim.ts';
+import { solid } from './scene/shape.ts';
+import { layoutOf, type Shop } from './shop.ts';
+import { HELPER, cookSeconds, customerAt, type Action, type GameEvent, type GameState } from './sim.ts';
 
 export type Hit = { kind: 'menu'; station: StationId } | Action;
 
@@ -24,7 +26,19 @@ const PITCH = 0.52;
 const FOV = 24;
 /** 坐下時面向桌子，身體略轉向鏡頭才看得到臉 */
 const SIT_ANGLE = 1.25;
-const STATION_IDS = Object.keys(STATIONS) as StationId[];
+const STATION_IDS: StationId[] = ['drink', 'dessert'];
+
+/** 跟著店型和地點走的東西；擴建或搬家時整組重做。 */
+interface Stage {
+  shop: Shop;
+  layout: Layout;
+  root: THREE.Group;
+  place: Place;
+  room: Room;
+  slots: Record<StationId, FoodSpot[]>;
+  served: FoodSpot[][];
+  dishes: THREE.Object3D[];
+}
 
 export class View {
   private readonly renderer: THREE.WebGLRenderer;
@@ -34,14 +48,10 @@ export class View {
   private readonly sun = new THREE.DirectionalLight('#ffe9c4', 2.35);
   private readonly sky = new THREE.HemisphereLight('#f4ecff', '#ff9f7a', 0.8);
   private readonly lamps: THREE.PointLight[];
-  private readonly place: Place;
-  private readonly room: Room;
+  private stage: Stage;
   private readonly overlay: Overlay;
   private readonly people = new Map<string, Actor>();
   private readonly helpers: Record<StationId, Person>;
-  private readonly slots: Record<StationId, FoodSpot[]>;
-  private readonly served: FoodSpot[][];
-  private readonly dishes: THREE.Mesh[];
   private readonly ray = new THREE.Raycaster();
   private readonly canvas: HTMLCanvasElement;
   private time = 0;
@@ -50,7 +60,7 @@ export class View {
   private ratio = Math.min(window.devicePixelRatio || 1, 2);
   private slow = 0;
 
-  constructor(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement, shop: Shop) {
     this.canvas = canvas;
     this.overlay = new Overlay(overlay, (point, height) => this.toScreen(point, height));
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -62,46 +72,82 @@ export class View {
     pmrem.dispose();
     this.scene.background = this.background;
 
-    this.sun.position.set(13, 13, 11);
-    this.sun.target.position.set(7, 0, 3);
     this.sun.castShadow = true;
     const { shadow } = this.sun;
     shadow.mapSize.set(2048, 2048);
     shadow.bias = -0.0004;
     shadow.normalBias = 0.03;
     shadow.radius = 4;
-    Object.assign(shadow.camera, { left: -11, right: 11, top: 8, bottom: -8, near: 2, far: 34 });
-    this.lamps = [[3.5, 2.4], [9, 2.4], [6.3, 5], [11.5, 5]].map(([x, z]) => {
-      const lamp = new THREE.PointLight('#ffb55a', 0, 9, 1.6);
-      lamp.position.set(x!, 2.6, z!);
-      return lamp;
-    });
-    this.place = buildCity();
-    this.room = buildRoom(this.place.window);
-    this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, this.place.root, this.room.root);
-
+    this.lamps = Array.from({ length: 4 }, () => new THREE.PointLight('#ffb55a', 0, 9, 1.6));
     this.helpers = { drink: new Person(BARISTA_LOOK), dessert: new Person(BAKER_LOOK) };
-    this.helpers.drink.position.set(4.35, 0.12, 0.52);
-    this.helpers.dessert.position.set(9.45, 0.12, 0.52);
-    this.scene.add(this.helpers.drink, this.helpers.dessert);
+    this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, this.helpers.drink, this.helpers.dessert);
+    this.stage = this.buildStage(shop);
+  }
+
+  // ---------- 店型和地點 ----------
+
+  /** 擴建或搬家：拆掉舊的店面，照新的店型和地點重做。 */
+  private setShop(shop: Shop): void {
+    const { root } = this.stage;
+    this.scene.remove(root);
+    root.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      object.geometry.dispose();
+      const { material } = object;
+      if (material === solid) return;
+      material.map?.dispose();
+      material.dispose();
+    });
+    this.stage = this.buildStage(shop);
+    this.frameRoom();
+  }
+
+  private buildStage(shop: Shop): Stage {
+    const layout = layoutOf(shop);
+    const { width, depth, stations, tables } = layout;
+    const root = new THREE.Group();
+    const place = PLACE_BUILDERS[shop.place](layout);
+    const room = buildRoom(layout, place.theme, place.window);
+    root.add(place.root, room.root);
 
     const spot = (x: number, height: number, y: number, size: number): FoodSpot => {
       const s = new FoodSpot();
       s.position.set(x, height, y);
       s.scale.setScalar(size);
-      this.scene.add(s);
+      root.add(s);
       return s;
     };
-    const counterSpots = (id: StationId) => STATIONS[id].slots.map((x) => spot(x, COUNTER_HEIGHT + 0.04, COUNTER_Y + 0.1, 1));
-    this.slots = { drink: counterSpots('drink'), dessert: counterSpots('dessert') };
-    this.served = TABLES.map((t) => [0.3, -0.12].map((dz) => spot(t.x - 0.12, 0.69, t.y + dz, 1.15)));
+    const counterSpots = (id: StationId) => stations[id].slots.map((x) => spot(x, COUNTER_HEIGHT + 0.04, COUNTER_Y + 0.1, 1));
     const dirty = dirtyDishes();
-    this.dishes = TABLES.map((t) => {
+    const dishes = tables.map((t) => {
       const mesh = dirty.mesh();
       mesh.position.set(t.x, 0.69, t.y + 0.1);
-      this.scene.add(mesh);
+      root.add(mesh);
       return mesh;
     });
+    this.scene.add(root);
+
+    // 太陽、吊燈和吧台人員跟著店面大小移動。
+    this.sun.position.set(width / 2 + 6, 13, depth / 2 + 7.25);
+    this.sun.target.position.set(width / 2, 0, depth / 2 - 0.75);
+    const { camera } = this.sun.shadow;
+    Object.assign(camera, { left: -width / 2 - 4, right: width / 2 + 4, top: depth / 2 + 4.25, bottom: -depth / 2 - 4.25, near: 2, far: 38 });
+    camera.updateProjectionMatrix();
+    const spots = [[0.25 * width, 2.4], [0.64 * width, 2.4], [0.45 * width, 0.67 * depth], [0.82 * width, 0.67 * depth]];
+    spots.forEach(([x, z], i) => this.lamps[i]!.position.set(x!, 2.6, z!));
+    this.helpers.drink.position.set(stations.drink.left + 1.95, 0.12, 0.52);
+    this.helpers.dessert.position.set(stations.dessert.left + 2.15, 0.12, 0.52);
+
+    return {
+      shop: { ...shop },
+      layout,
+      root,
+      place,
+      room,
+      slots: { drink: counterSpots('drink'), dessert: counterSpots('dessert') },
+      served: tables.map((t) => [0.3, -0.12].map((dz) => spot(t.x - 0.12, 0.69, t.y + dz, 1.15))),
+      dishes,
+    };
   }
 
   addEvents(events: GameEvent[]): void {
@@ -115,6 +161,8 @@ export class View {
   }
 
   draw(state: GameState, dt: number): void {
+    const { shop } = this.stage;
+    if (shop.level !== state.shop.level || shop.place !== state.shop.place) this.setShop(state.shop);
     this.time += dt;
     this.adapt(dt);
     this.resize();
@@ -155,10 +203,13 @@ export class View {
     const away = new THREE.Vector3(Math.sin(YAW) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(YAW) * Math.cos(PITCH));
     const right = new THREE.Vector3(Math.cos(YAW), 0, -Math.sin(YAW));
     const up = new THREE.Vector3().crossVectors(away, right);
+    const { width, depth, tables } = this.stage.layout;
+    const last = tables.at(-1)!;
     const mustSee = [
-      [0.2, 1.9, 1.4], [0.2, 0, 6.8], [2.4, 3.6, 0], [12.6, 3.4, 0], [13.1, 0.7, 1.3], [12.3, 0, 5.6], [9, 0, 6.9],
+      [0.2, 1.9, 1.4], [0.2, 0, depth - 0.7], [2.4, 3.6, 0], [width - 1.4, 3.4, 0], [width - 0.9, 0.7, 1.3],
+      [last.x + 0.8, 0, last.y + 0.85], [width - 5, 0, depth - 0.6],
     ] as const;
-    const target = new THREE.Vector3(ROOM.width / 2, 0.5, ROOM.depth / 2);
+    const target = new THREE.Vector3(width / 2, 0.5, depth / 2);
     let distance = 26;
     for (let i = 0; i < 24; i++) {
       this.camera.position.copy(target).addScaledVector(away, distance);
@@ -176,17 +227,18 @@ export class View {
   }
 
   private lighting(night: boolean): void {
-    this.background.set(night ? this.place.night : this.place.day);
-    this.place.update(this.time, night);
-    this.room.views.day.visible = !night;
-    this.room.views.night.visible = night;
+    const { place, room } = this.stage;
+    this.background.set(night ? place.night : place.day);
+    place.update(this.time, night);
+    room.views.day.visible = !night;
+    room.views.night.visible = night;
     this.sun.color.set(night ? '#8a90ff' : '#ffe9c4');
     this.sun.intensity = night ? 0.85 : 2.35;
     this.sky.intensity = night ? 0.45 : 0.8;
     this.scene.environmentIntensity = night ? 0.12 : 0.28;
     for (const lamp of this.lamps) lamp.intensity = night ? 8 : 0;
-    this.room.glow.emissiveIntensity = night ? 2.2 : 0.6;
-    this.room.ember.emissiveIntensity = 1.3 + Math.sin(this.time * 7) * 0.25;
+    room.glow.emissiveIntensity = night ? 2.2 : 0.6;
+    room.ember.emissiveIntensity = 1.3 + Math.sin(this.time * 7) * 0.25;
   }
 
   // ---------- 人物與餐點 ----------
@@ -222,7 +274,7 @@ export class View {
     }
 
     for (const p of state.players) {
-      const actor = this.actor(`p-${p.id}`, () => new Person(STAFF_LOOK), p);
+      const actor = this.actor(`p-${p.id}`, () => new Person(p.id === HELPER ? HELPER_LOOK : STAFF_LOOK), p);
       const task = p.tasks[0];
       const facing = p.busy > 0 && task ? (task.kind === 'table' ? 0 : Math.PI) : 0.3;
       const walking = this.moveActor(actor, p, facing, dt);
@@ -262,22 +314,23 @@ export class View {
   }
 
   private updateThings(state: GameState): void {
+    const { slots, served: plates, dishes, layout } = this.stage;
     for (const id of STATION_IDS) {
-      this.slots[id].forEach((spot, i) => {
+      slots[id].forEach((spot, i) => {
         const slot = state.stations[id][i];
         spot.show(slot?.item ?? null);
         if (!slot) return;
-        const done = 1 - slot.left / MENU[slot.item].time;
+        const done = 1 - slot.left / cookSeconds(state.shop, slot.item);
         const ready = slot.left <= 0;
         spot.scale.setScalar(ready ? 1.45 : 0.45 + done * 0.6);
         spot.position.y = COUNTER_HEIGHT + 0.04 + (ready ? Math.abs(Math.sin(this.time * 4)) * 0.1 : 0);
         spot.rotation.y = ready ? this.time * 1.5 : 0;
       });
     }
-    TABLES.forEach((_, seat) => {
+    layout.tables.forEach((_, seat) => {
       const served = customerAt(state, seat)?.order.filter((line) => line.served) ?? [];
-      this.served[seat]!.forEach((spot, i) => spot.show(served[i]?.item ?? null));
-      this.dishes[seat]!.visible = state.dirty[seat]!;
+      plates[seat]!.forEach((spot, i) => spot.show(served[i]?.item ?? null));
+      dishes[seat]!.visible = state.dirty[seat]!;
     });
   }
 
@@ -285,6 +338,7 @@ export class View {
 
   /** 點到什麼。用看不見的方塊判定，範圍比模型大，手指才好點。 */
   hitTest(state: GameState, clientX: number, clientY: number): Hit | null {
+    const { tables, stations, trash } = this.stage.layout;
     const box = this.canvas.getBoundingClientRect();
     const at = { x: clientX - box.left, y: clientY - box.top };
     const bubble = bubbleAt((p, h) => this.toScreen(p, h), state, at);
@@ -292,7 +346,7 @@ export class View {
       // 小螢幕上泡泡會碰到吧台的餐點，這時算給比較近的那個。
       const gap = (p: Point) => Math.hypot(p.x - at.x, p.y - at.y);
       for (const id of STATION_IDS) {
-        for (const [slot, x] of STATIONS[id].slots.entries()) {
+        for (const [slot, x] of stations[id].slots.entries()) {
           const dish = gap(this.toScreen({ x, y: COUNTER_Y }, COUNTER_HEIGHT + 0.1));
           if (state.stations[id][slot] && dish < 18 && dish < gap(bubble.center)) return { kind: 'pickup', station: id, slot };
         }
@@ -311,18 +365,18 @@ export class View {
       const at = ray.intersectBox(bounds, new THREE.Vector3());
       if (at) found.push({ hit, distance: Math.hypot(at.x - ray.origin.x, at.y - ray.origin.y, at.z - ray.origin.z) });
     };
-    TABLES.forEach((t, seat) => {
+    tables.forEach((t, seat) => {
       test({ kind: 'table', seat }, t.x - 1.6, t.x + 0.95, t.y - 0.95, t.y + 1, 0.9);
       if (customerAt(state, seat)) test({ kind: 'table', seat }, t.x - 1.5, t.x - 0.45, t.y - 0.4, t.y + 0.45, 1.75);
     });
     for (const id of STATION_IDS) {
-      const { left, right, slots } = STATIONS[id];
+      const { left, right, slots } = stations[id];
       test({ kind: 'menu', station: id }, left, right, COUNTER_Y - 0.5, COUNTER_Y + 0.5, 1.9);
       slots.forEach((x, slot) => {
         if (state.stations[id][slot]) test({ kind: 'pickup', station: id, slot }, x - 0.5, x + 0.5, COUNTER_Y - 0.5, COUNTER_Y + 0.55, 1.95);
       });
     }
-    test({ kind: 'trash' }, TRASH.x - 0.45, TRASH.x + 0.5, TRASH.y - 0.45, TRASH.y + 0.5, 1.1);
+    test({ kind: 'trash' }, trash.x - 0.45, trash.x + 0.5, trash.y - 0.45, trash.y + 0.5, 1.1);
     found.sort((a, b) => a.distance - b.distance);
     return found[0]?.hit ?? null;
   }

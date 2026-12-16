@@ -40,7 +40,8 @@ npm run dev
 | `src/game/layout.ts` | 店內座標和走道 |
 | `src/game/view.ts` | 3D 鏡頭、燈光、人物動作和點擊判定（three.js） |
 | `src/game/scene/` | 店面、家具、餐點的模型（用程式建）、人物動作，以及訂單泡泡 |
-| `src/game/scene/city.ts` | 地點「城市街角」：店外的馬路、建築、車子、窗外景色；新地點照 `Place` 介面另寫一個檔案 |
+| `src/game/shop.ts`、`layout.ts` | 擴建等級（價格、幫手、桌數、店面大小）和地點的資料 |
+| `src/game/scene/place.ts` | 新增地點的說明；`city.ts`、`seaside.ts` 是目前的兩個地點 |
 | `public/avatars/` | 人物模型（精簡格式），由 `tools/avatars/` 從 VRM 轉出 |
 | `src/game/save.ts` | 單人存檔（手機的 localStorage） |
 | `src/main.ts` | 遊戲畫面切換和主迴圈 |

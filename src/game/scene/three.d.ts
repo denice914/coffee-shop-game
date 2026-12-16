@@ -35,6 +35,7 @@ declare module 'three' {
     morphAttributes: Record<string, BufferAttribute[]>;
     morphTargetsRelative: boolean;
     applyMatrix4(m: Matrix4): this;
+    dispose(): void;
     translate(x: number, y: number, z: number): this;
   }
   export class BoxGeometry extends BufferGeometry { constructor(w: number, h: number, d: number) }
@@ -47,10 +48,10 @@ declare module 'three' {
   export class CapsuleGeometry extends BufferGeometry { constructor(r: number, length: number, capSeg?: number, seg?: number) }
   export class TorusGeometry extends BufferGeometry { constructor(r: number, tube: number, a?: number, b?: number, arc?: number) }
 
-  export class Texture { colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean; flipY: boolean }
+  export class Texture { colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean; flipY: boolean; dispose(): void }
   export class TextureLoader { loadAsync(url: string): Promise<Texture> }
   export class CanvasTexture extends Texture { constructor(c: HTMLCanvasElement) }
-  export class Material { onBeforeCompile: (shader: { vertexShader: string }) => void; opacity: number; emissiveIntensity: number }
+  export class Material { onBeforeCompile: (shader: { vertexShader: string }) => void; opacity: number; emissiveIntensity: number; map?: Texture | null; dispose(): void }
   type Params = Record<string, unknown>;
   export class MeshBasicMaterial extends Material { constructor(p?: Params) }
   export class MeshStandardMaterial extends Material { constructor(p?: Params) }
@@ -62,6 +63,7 @@ declare module 'three' {
     add(...o: Object3D[]): this;
     remove(...o: Object3D[]): this;
     updateMatrixWorld(force?: boolean): void;
+    traverse(f: (o: Object3D) => void): void;
     lookAt(v: Vector3): void;
   }
   export class Group extends Object3D {}
@@ -84,7 +86,7 @@ declare module 'three' {
     target: Object3D;
     shadow: {
       mapSize: { set(w: number, h: number): void }; bias: number; normalBias: number; radius: number;
-      camera: { left: number; right: number; top: number; bottom: number; near: number; far: number };
+      camera: { left: number; right: number; top: number; bottom: number; near: number; far: number; updateProjectionMatrix(): void };
     };
   }
   export class WebGLRenderer {

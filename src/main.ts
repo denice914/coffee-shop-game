@@ -1,10 +1,10 @@
 import './style.css';
 import { MENU, itemsFor, type StationId } from './game/menu.ts';
 import { loadSave, newSave, writeSave, type Save } from './game/save.ts';
+import { LEVELS, PLACES, PLACE_IDS, layoutOf } from './game/shop.ts';
 import {
   DAY_SECONDS,
   LAST_ENTRY_SECONDS,
-  MAX_HANDS,
   act,
   createDay,
   missingItems,
@@ -19,24 +19,29 @@ const STEP = 1 / 30;
 const ME = 'solo';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const view = createView();
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 
-type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening';
+type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage';
 
 let save: Save = loadSave() ?? newSave();
+const view = createView();
 let state: GameState = newDay();
 let screen: Screen = 'title';
 let picking: StationId | null = null;
 let ready = false;
 
 function newDay(): GameState {
-  return createDay(save.day, crypto.getRandomValues(new Uint32Array(1))[0]!, [ME]);
+  return createDay(save.day, crypto.getRandomValues(new Uint32Array(1))[0]!, save.shop, [ME]);
+}
+
+/** 打烊後的店：沒有客人，照目前的店型和地點顯示。 */
+function closedShop(): GameState {
+  return { ...createDay(Math.max(1, save.day - 1), 0, save.shop, [ME]), phase: 'closed', timeLeft: 0 };
 }
 
 function createView(): View {
   try {
-    return new View($<HTMLCanvasElement>('shop'), $<HTMLCanvasElement>('overlay'));
+    return new View($<HTMLCanvasElement>('shop'), $<HTMLCanvasElement>('overlay'), save.shop);
   } catch (error) {
     $('title-info').textContent = '這個瀏覽器不能顯示 3D 畫面，請更新瀏覽器或換一支手機';
     $('play').hidden = true;
@@ -48,7 +53,7 @@ function createView(): View {
 
 function go(next: Screen): void {
   screen = next;
-  for (const name of ['title', 'paused', 'result', 'evening'] as const) $(name).hidden = name !== next;
+  for (const name of ['title', 'paused', 'result', 'evening', 'manage'] as const) $(name).hidden = name !== next;
   $('hud').hidden = next === 'title';
   $('pause').hidden = next !== 'playing';
   $('dock').hidden = next !== 'playing';
@@ -59,7 +64,7 @@ function go(next: Screen): void {
 function showTitle(): void {
   const started = save.day > 1;
   $('title-info').textContent = started
-    ? `單人的店｜第 ${save.day} 天｜🪙 ${save.coins}`
+    ? `單人的店｜${PLACES[save.shop.place].name} ${LEVELS[save.shop.level]!.name}｜第 ${save.day} 天｜🪙 ${save.coins}`
     : '單人模式：接單、製作、送餐、收桌，開店一天 3 分鐘';
   $('play').textContent = started ? '繼續經營' : '開店';
   $('reset').hidden = !started;
@@ -95,9 +100,76 @@ function finishDay(): void {
 }
 
 function showEvening(): void {
+  state = closedShop();
   $('evening-text').textContent = `打烊了，慢慢休息｜累計服務 ${save.served} 位客人`;
   $('next-day').textContent = `開始第 ${save.day} 天`;
   go('evening');
+}
+
+// ---------- 擴建和搬家 ----------
+
+/** 付錢並存檔；存不進去就還原，免得扣了錢卻沒留下。 */
+function buy(price: number, change: Partial<Save>): void {
+  const before = save;
+  save = { ...save, ...change, coins: save.coins - price };
+  if (!writeSave(save)) {
+    save = before;
+    alert('這支手機不能存檔（可能是無痕模式），所以沒有扣款');
+  }
+  state = closedShop();
+  showManage();
+}
+
+function showManage(): void {
+  const { shop, places } = save;
+  const next = LEVELS[shop.level + 1];
+  const expand = next
+    ? card(`🔨 擴建：${next.name}`, next.perks, {
+        label: '擴建',
+        price: next.price,
+        run: () => {
+          if (confirm(`要花 ${next.price} 金幣擴建成「${next.name}」嗎？`)) buy(next.price, { shop: { ...shop, level: shop.level + 1 } });
+        },
+      })
+    : card(`🏆 ${LEVELS[shop.level]!.name}`, ['已經是最大的店面了']);
+
+  const moves = PLACE_IDS.map((id) => {
+    const { name, icon, about, price } = PLACES[id];
+    const title = `${icon} ${name}`;
+    if (shop.place === id) return card(title, [about, '目前開在這裡']);
+    if (places.includes(id)) {
+      return card(title, [about, '已經買下，隨時可以搬'], { label: '搬過去', price: 0, run: () => buy(0, { shop: { ...shop, place: id } }) });
+    }
+    return card(title, [about, '買下後來回搬都免費，擴建等級會保留'], {
+      label: '買下並搬家',
+      price,
+      run: () => {
+        if (confirm(`要花 ${price} 金幣買下「${name}」並搬過去嗎？`)) buy(price, { shop: { ...shop, place: id }, places: [...places, id] });
+      },
+    });
+  });
+  setText('manage-coins', `🪙 ${save.coins}`);
+  $('manage-cards').replaceChildren(expand, ...moves);
+  go('manage');
+}
+
+function card(title: string, lines: string[], action?: { label: string; price: number; run: () => void }): HTMLElement {
+  const box = document.createElement('section');
+  const list = document.createElement('ul');
+  list.append(...lines.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
+  box.append(Object.assign(document.createElement('h3'), { textContent: title }), list);
+  if (action) {
+    const { label, price, run } = action;
+    const short = price - save.coins;
+    const button = Object.assign(document.createElement('button'), {
+      className: 'buy',
+      disabled: short > 0,
+      textContent: short > 0 ? `🪙 ${price}（還差 ${short}）` : price > 0 ? `${label} 🪙 ${price}` : label,
+    });
+    button.addEventListener('click', run);
+    box.append(button);
+  }
+  return box;
 }
 
 // ---------- 操作 ----------
@@ -152,7 +224,14 @@ $('shop').addEventListener('pointerdown', (event) => {
 for (const button of document.querySelectorAll<HTMLButtonElement>('#dock button')) {
   button.addEventListener('click', () => openPicker(button.dataset.station as StationId));
 }
-$('play').addEventListener('click', () => (ready ? startDay() : location.reload()));
+// 有進度時先回到打烊後的店，可以先擴建再開始下一天。
+$('play').addEventListener('click', () => {
+  if (!ready) location.reload();
+  else if (save.day > 1) showEvening();
+  else startDay();
+});
+$('open-manage').addEventListener('click', showManage);
+$('close-manage').addEventListener('click', showEvening);
 $('next-day').addEventListener('click', startDay);
 $('to-evening').addEventListener('click', showEvening);
 $('pause').addEventListener('click', () => go('paused'));
@@ -203,9 +282,10 @@ function hintText(): string {
   const waiting = state.customers.filter((c) => c.state === 'waiting');
   const wanted = waiting.flatMap((c) => c.order.filter((line) => !line.served).map((line) => line.item));
   if (hands.some((item) => wanted.includes(item))) return '點要這份餐點的客人，送過去';
-  if (hands.length === MAX_HANDS) return '沒有客人要手上的餐點，可以點垃圾桶丟掉';
+  const most = LEVELS[state.shop.level]!.hands;
+  if (hands.length === most) return '沒有客人要手上的餐點，可以點垃圾桶丟掉';
   const slots = Object.values(state.stations).flat();
-  if (slots.some((slot) => slot && slot.left <= 0)) return '點做好的餐點，拿到手上（最多兩份）';
+  if (slots.some((slot) => slot && slot.left <= 0)) return `點做好的餐點，拿到手上（最多 ${most} 份）`;
   if (state.customers.some((c) => c.state === 'ready')) return '點舉手的客人，幫他點單';
   const missing = [...missingItems(state)].find(([, count]) => count > 0);
   if (missing) return `點「${MENU[missing[0]].station === 'drink' ? '飲品製作' : '甜點製作'}」，做 ${MENU[missing[0]].icon} ${MENU[missing[0]].name}`;
@@ -262,4 +342,4 @@ void prepare();
 requestAnimationFrame(frame);
 
 // 只有 `vite build --mode test` 會留下，正式版會整段移除。
-if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, missing: missingItems } });
+if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, missing: missingItems, layout: () => layoutOf(state.shop) } });
