@@ -2,7 +2,7 @@
 import type { PlaceId } from './shop.ts';
 
 /** 可以買的裝潢，和同名的家具風格是一套 */
-export type StyleDecorId = 'sweets' | 'stars' | 'forest' | 'tea' | 'sky';
+export type StyleDecorId = 'sweets' | 'stars' | 'forest' | 'tea' | 'sky' | 'garden';
 /** 每個地點原本的樣子也是一款裝潢 */
 export type DecorId = PlaceId | StyleDecorId;
 
@@ -21,6 +21,7 @@ export const DECOR_INFO: Record<DecorId, DecorInfo> = {
   forest: { name: '森林樹屋', icon: '🍄', about: '圓木牆、樹葉屋頂、大樹洞', price: 2800 },
   tea: { name: '和風茶屋', icon: '🏯', about: '榻榻米、瓦片屋簷、吊鐘窗、小庭院', price: 3000 },
   sky: { name: '天空雲朵', icon: '☁️', about: '雲朵窗、彩虹門、熱氣球角落', price: 3200 },
+  garden: { name: '花園溫室', icon: '🌷', about: '陶磚地、玻璃溫室牆、花朵窗、植物牆', price: 3400 },
 };
 
 export const DECOR_IDS = Object.keys(DECOR_INFO) as DecorId[];
