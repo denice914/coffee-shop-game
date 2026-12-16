@@ -1,0 +1,10 @@
+{
+  "name": "咖啡店連線測試",
+  "short_name": "咖啡店測試",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#fff8ef",
+  "theme_color": "#8a5a3b"
+}

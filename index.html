@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="咖啡店測試" />
+    <meta name="theme-color" content="#8a5a3b" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="data:," />
+    <title>咖啡店連線測試</title>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <div id="rotate">請轉成橫向</div>
+    <main>
+      <section id="stage">
+        <div id="screen-home" class="screen">
+          <h1>咖啡店連線測試</h1>
+          <label>目前測試
+            <select id="case">
+              <option>T1</option><option>T2</option><option>T3</option><option>T4</option>
+              <option>T5</option><option>T6</option><option>T7</option><option>其他</option>
+            </select>
+          </label>
+          <label><input type="checkbox" id="stun" /> 開啟 STUN</label>
+          <label>壓縮方法
+            <select id="method"><option value="A">A</option><option value="B">B</option></select>
+          </label>
+          <label><input type="checkbox" id="camera-first" /> 店長先開一次相機再產生碼（預設關）</label>
+          <div class="row">
+            <button id="be-host" class="big">我是店長</button>
+            <button id="be-guest" class="big">我是店員</button>
+          </div>
+          <p id="about" class="small"></p>
+        </div>
+
+        <div id="screen-busy" class="screen" hidden><p id="busy-text"></p></div>
+
+        <div id="screen-qr" class="screen" hidden>
+          <canvas id="qr"></canvas>
+          <div>
+            <p id="qr-title"></p>
+            <p id="qr-info" class="small"></p>
+            <button id="scan-answer" class="big">掃店員的碼</button>
+          </div>
+        </div>
+
+        <div id="screen-scan" class="screen" hidden>
+          <video id="video" playsinline muted></video>
+          <div>
+            <p id="scan-title"></p>
+            <p id="scan-hint" class="small"></p>
+          </div>
+        </div>
+
+        <div id="screen-connected" class="screen" hidden>
+          <h2 id="status"></h2>
+          <p id="peer-info" class="small"></p>
+          <button id="ping">延遲測試（200 次）</button>
+          <p id="ping-result" class="small"></p>
+          <form id="text-form" class="row">
+            <input id="text" placeholder="傳訊息給對方" autocomplete="off" />
+            <button>傳送</button>
+          </form>
+          <p id="incoming"></p>
+        </div>
+
+        <div id="screen-error" class="screen" hidden><h2 id="error-text"></h2></div>
+        <button id="restart" hidden>重新開始</button>
+      </section>
+
+      <section id="log-panel">
+        <div class="row">
+          <strong>紀錄</strong>
+          <button id="copy">複製全部紀錄</button>
+          <button id="clear">清除</button>
+        </div>
+        <pre id="log"></pre>
+      </section>
+    </main>
+  </body>
+</html>
