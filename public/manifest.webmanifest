@@ -1,6 +1,6 @@
 {
-  "name": "咖啡店連線測試",
-  "short_name": "咖啡店測試",
+  "name": "咖啡店經營小遊戲",
+  "short_name": "咖啡店",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
