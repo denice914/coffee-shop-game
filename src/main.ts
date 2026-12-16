@@ -1,5 +1,5 @@
 import './style.css';
-import { MENU, itemsFor, type StationId } from './game/menu.ts';
+import { MENU, daysToNewItem, itemsFor, newItems, type StationId } from './game/menu.ts';
 import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, buyChance, highestPrice, shelfRoom, type GoodsId, type Stock } from './game/goods.ts';
 import { loadSave, newSave, writeSave, type Owned, type Save } from './game/save.ts';
 import { LEVELS, PLACES, PLACE_IDS, comfortStars, expanded, layoutOf, petComfort } from './game/shop.ts';
@@ -36,6 +36,7 @@ import {
 import { PETS, PET_COMFORT, PET_IDS, petLimit, type PetId } from './game/pets.ts';
 import { loadAvatars } from './game/scene/people.ts';
 import { View } from './game/view.ts';
+import { Wardrobe } from './wardrobe.ts';
 import { isSoundOn, playEffect, playSong, setSound, unlockSound } from './sound.ts';
 
 const STEP = 1 / 30;
@@ -44,7 +45,7 @@ const ME = 'solo';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 
-type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'arrange';
+type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'arrange' | 'wardrobe';
 
 let save: Save = loadSave() ?? newSave();
 const view = createView();
@@ -72,7 +73,7 @@ function closedShop(): GameState {
 
 function createView(): View {
   try {
-    return new View($<HTMLCanvasElement>('shop'), $<HTMLCanvasElement>('overlay'), save.shop);
+    return new View($<HTMLCanvasElement>('shop'), $<HTMLCanvasElement>('overlay'), save.shop, save.looks);
   } catch (error) {
     $('title-info').textContent = '這個瀏覽器不能顯示 3D 畫面，請更新瀏覽器或換一支手機';
     $('play').hidden = true;
@@ -84,8 +85,8 @@ function createView(): View {
 
 function go(next: Screen): void {
   screen = next;
-  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'store', 'goods', 'arrange'] as const) $(name).hidden = name !== next;
-  $('hud').hidden = next === 'title' || next === 'arrange';
+  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'store', 'goods', 'arrange', 'wardrobe'] as const) $(name).hidden = name !== next;
+  $('hud').hidden = next === 'title' || next === 'arrange' || next === 'wardrobe';
   // 商店的說明會用到左上角的位置。
   $('day').hidden = $('clock').hidden = next === 'store' || next === 'goods';
   $('pause').hidden = next !== 'playing';
@@ -102,6 +103,7 @@ function showTitle(): void {
     : '單人模式：接單、製作、送餐、收桌，開店一天 3 分鐘';
   $('play').textContent = started ? '繼續經營' : '開店';
   $('reset').hidden = !started;
+  $('title-wardrobe').hidden = !ready;
 }
 
 function startDay(): void {
@@ -132,7 +134,10 @@ function finishDay(): void {
       return row;
     }),
   );
-  $('result-note').textContent = saved ? '' : '⚠️ 這支手機不能存檔（可能是無痕模式），關掉後進度會消失';
+  const fresh = newItems(save.day).map((id) => `${MENU[id].icon} ${MENU[id].name}`);
+  const wait = daysToNewItem(save.day);
+  const menuNote = fresh.length > 0 ? `🎉 明天的新菜單：${fresh.join('、')}` : wait === null ? '' : `再營業 ${wait} 天就有新菜單`;
+  $('result-note').textContent = saved ? menuNote : '⚠️ 這支手機不能存檔（可能是無痕模式），關掉後進度會消失';
   go('result');
 }
 
@@ -144,6 +149,20 @@ function showEvening(): void {
   $('open-goods').textContent = state.goods.some((s) => s.count === 0) ? '貨架商品 ❗' : '貨架商品';
   go('evening');
 }
+
+// ---------- 人物造型 ----------
+
+const wardrobe = new Wardrobe({
+  view,
+  coins: () => save.coins,
+  looks: () => save.looks,
+  owned: () => save.owned,
+  hasHelper: () => LEVELS[save.shop.level]!.helper.length > 0,
+  save: (price, change) => pay(price, change),
+});
+
+/** 在試衣間拖曳，讓人物轉身 */
+let turning: number | null = null;
 
 // ---------- 擴建和搬家 ----------
 
@@ -569,8 +588,12 @@ function openPicker(station: StationId): void {
   picking = station;
   const missing = missingItems(state);
   const picker = $('picker');
+  const count = itemsFor(station, state.day).length;
+  // 種類多的時候排成兩排，每排一樣多。
+  picker.style.gridTemplateColumns = `repeat(${count > 5 ? Math.ceil(count / 2) : count}, auto)`;
+  picker.classList.toggle('many', count > 5);
   picker.replaceChildren(
-    ...itemsFor(station).map((id) => {
+    ...itemsFor(station, state.day).map((id) => {
       const button = document.createElement('button');
       const icon = Object.assign(document.createElement('span'), { className: 'icon', textContent: MENU[id].icon });
       button.append(icon, MENU[id].name);
@@ -650,6 +673,29 @@ $('play').addEventListener('click', () => {
   else if (save.day > 1) showEvening();
   else startDay();
 });
+/** 從哪個畫面打開試衣間，關掉就回到那裡 */
+let fromTitle = false;
+for (const id of ['open-wardrobe', 'title-wardrobe']) {
+  $(id).addEventListener('click', () => {
+    fromTitle = screen === 'title';
+    go('wardrobe');
+    wardrobe.open();
+  });
+}
+$('close-wardrobe').addEventListener('click', () => {
+  wardrobe.close();
+  if (fromTitle) go('title');
+  else showEvening();
+});
+$('shop').addEventListener('pointerdown', (event) => {
+  if (screen === 'wardrobe') turning = event.clientX;
+});
+addEventListener('pointermove', (event) => {
+  if (screen !== 'wardrobe' || turning === null) return;
+  view.turnModel(event.clientX - turning);
+  turning = event.clientX;
+});
+for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, () => (turning = null));
 $('shop').addEventListener('pointermove', dragMove);
 $('shop').addEventListener('pointerup', dragEnd);
 $('shop').addEventListener('pointercancel', dragEnd);
@@ -728,9 +774,17 @@ function updateHud(): void {
   $('clock').classList.toggle('last', last);
   $('clock-fill').style.transform = `scaleX(${state.timeLeft / DAY_SECONDS})`;
 
-  const hint = screen === 'playing' && state.day === 1 ? hintText() : '';
+  const hint = screen !== 'playing' ? '' : state.day === 1 ? hintText() : state.timeLeft > DAY_SECONDS - NEWS_SECONDS ? newsText() : '';
   $('hint').hidden = !hint;
   setText('hint', hint);
+}
+
+/** 開店後，新菜單的消息顯示幾秒 */
+const NEWS_SECONDS = 8;
+
+function newsText(): string {
+  const fresh = newItems(state.day).map((id) => `${MENU[id].icon} ${MENU[id].name}`);
+  return fresh.length > 0 ? `🎉 今天開始賣 ${fresh.join('、')}` : '';
 }
 
 /** 第一天的操作提示：看目前最該做什麼。 */

@@ -60,6 +60,11 @@ export class Overlay {
   }
 
   /** 頭上冒出一個小圖示 */
+  /** 試衣間打開時，清掉店裡的泡泡和文字。 */
+  clear(): void {
+    this.ctx.clearRect(0, 0, this.width, this.height);
+  }
+
   emote(at: Point, height: number, icon: string): void {
     this.floaters.push({ x: at.x, y: at.y, text: icon, color: '#d6336c', age: 0, height, size: 22 });
   }

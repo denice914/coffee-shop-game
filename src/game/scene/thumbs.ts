@@ -5,12 +5,15 @@ import type { GoodsId } from '../goods.ts';
 import { goodsShape } from './goods.ts';
 import type { PetId } from '../pets.ts';
 import { Pet } from './pets.ts';
+import type { AccessoryId, Look } from '../outfits.ts';
+import { accessoryShape } from './accessories.ts';
+import { Person } from './people.ts';
 import type { Theme } from './place.ts';
 import { itemObject } from './room.ts';
 import { solid, type Vec } from './shape.ts';
 
 const SIZE = 220;
-const photos = new Map<ItemKind | GoodsId | PetId, string>();
+const photos = new Map<string, string>();
 let studio: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; glow: THREE.Material } | null = null;
 
 function openStudio() {
@@ -34,6 +37,10 @@ function shoot(object: THREE.Object3D, [cx, cy, cz]: Vec, radius: number, angle:
   renderer.render(scene, camera);
   const photo = renderer.domElement.toDataURL();
   scene.remove(object);
+  if (object instanceof Person) {
+    object.dispose();
+    return photo;
+  }
   object.traverse((part) => {
     if (!(part instanceof THREE.Mesh)) return;
     part.geometry.dispose();
@@ -51,6 +58,32 @@ export function photoOfGoods(id: GoodsId): string {
 export function photoOfPet(id: PetId): string {
   let photo = photos.get(id);
   if (!photo) photos.set(id, (photo = shoot(new Pet(id), [0, 0.38, 0], 0.46, 0.25)));
+  return photo;
+}
+
+/** 臉和髮型拍大頭照，衣服拍全身；人物要等組好才能拍。 */
+export async function photoOfLook(look: Look, part: 'face' | 'hair' | 'body'): Promise<string> {
+  const key = `${part}-${look[part]}`;
+  let photo = photos.get(key);
+  if (photo) return photo;
+  const person = new Person(look);
+  await person.ready;
+  person.animate(0.5, { mood: 'smile', act: part === 'body' ? 'wave' : undefined });
+  photo = part === 'body' ? shoot(person, [0, look.hat ? 0.93 : 0.82, 0], look.hat ? 1.1 : 0.98, 0.12) : shoot(person, [0, 1.24, 0], part === 'face' ? 0.4 : 0.56, 0.08);
+  photos.set(key, photo);
+  return photo;
+}
+
+const ACCESSORY_VIEWS = { hat: [0, 0.02, 0, 0.42], glasses: [0, 0, -0.06, 0.24], back: [0, 0.04, 0, 0.42] } as const;
+
+export function photoOfAccessory(id: AccessoryId, slot: keyof typeof ACCESSORY_VIEWS): string {
+  let photo = photos.get(id);
+  if (photo) return photo;
+  const [x, y, z, radius] = ACCESSORY_VIEWS[slot];
+  const mesh = accessoryShape(id).mesh();
+  // 背包的正面朝後，轉過來拍。
+  if (id === 'backpack') mesh.rotation.set(0, Math.PI, 0);
+  photos.set(id, (photo = shoot(mesh, [x, y, z], radius, 0.2)));
   return photo;
 }
 

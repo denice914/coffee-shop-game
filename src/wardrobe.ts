@@ -1,0 +1,205 @@
+// 人物造型畫面：左邊是試衣間，右邊是衣櫃。沒買的也能先試穿，沒買就離開會換回原本的。
+import {
+  ACCESSORY_IDS,
+  AVATARS,
+  AVATAR_NAMES,
+  COLORS,
+  COLOR_IDS,
+  OUTFITS,
+  OUTFIT_IDS,
+  ROLES,
+  ROLE_IDS,
+  accessory,
+  isOutfit,
+  type ColorId,
+  type Look,
+  type Looks,
+  type OwnedId,
+  type Role,
+  type Slot,
+} from './game/outfits.ts';
+import type { View } from './game/view.ts';
+
+type Tab = 'body' | 'hair' | 'face' | Slot;
+const TABS: Record<Tab, string> = { body: '👗 服裝', hair: '💇 髮型', face: '😊 臉', hat: '🎀 頭飾', glasses: '👓 眼鏡', back: '🪽 背飾' };
+const COLOR_OF = { body: 'bodyColor', hair: 'hairColor', face: 'eyeColor' } as const;
+const COLOR_TEXT = { body: '衣服顏色', hair: '髮色', face: '眼睛顏色' } as const;
+
+export interface WardrobeHost {
+  view: View;
+  coins(): number;
+  looks(): Looks;
+  owned(): readonly OwnedId[];
+  hasHelper(): boolean;
+  /** 付錢並存檔；存不進去回傳 false。 */
+  save(price: number, change: { looks: Looks; owned: OwnedId[] }): boolean;
+}
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export class Wardrobe {
+  private readonly host: WardrobeHost;
+  private role: Role = 'me';
+  private tab: Tab = 'body';
+  private look: Look;
+
+  constructor(host: WardrobeHost) {
+    this.host = host;
+    this.look = host.looks().me;
+    $('wardrobe-buy').addEventListener('click', () => this.buy());
+  }
+
+  open(): void {
+    if (this.role === 'helper' && !this.host.hasHelper()) this.role = 'me';
+    this.look = this.host.looks()[this.role];
+    this.host.view.dress(this.look);
+    this.show();
+  }
+
+  close(): void {
+    this.host.view.dress(null);
+    this.host.view.wear(this.host.looks());
+  }
+
+  /** 身上還沒買的東西；套裝附贈的帽子算在那套服裝裡。 */
+  private unpaid(): OwnedId[] {
+    const { body, hat, glasses, back } = this.look;
+    const owned = this.host.owned();
+    const list: OwnedId[] = isOutfit(body) ? [body] : [];
+    for (const id of [hat, glasses, back]) {
+      if (!id || owned.includes(id)) continue;
+      const set = accessory(id).set;
+      list.push(set && isOutfit(set) ? set : id);
+    }
+    return [...new Set(list)].filter((id) => !owned.includes(id));
+  }
+
+  private cost(): number {
+    return this.unpaid().reduce((sum, id) => sum + priceOf(id), 0);
+  }
+
+  private change(change: Partial<Look>): void {
+    this.look = { ...this.look, ...change };
+    this.host.view.dress(this.look);
+    // 身上的都買過了就直接存，不用再按一次。
+    if (this.unpaid().length === 0) this.keep(0, []);
+    this.show();
+  }
+
+  private keep(price: number, bought: OwnedId[]): boolean {
+    const extra = bought.flatMap((id) => (isOutfit(id) ? [id, OUTFITS[id].hat] : [id]));
+    const owned = [...new Set([...this.host.owned(), ...extra])];
+    return this.host.save(price, { looks: { ...this.host.looks(), [this.role]: this.look }, owned });
+  }
+
+  private buy(): void {
+    const items = this.unpaid();
+    const price = this.cost();
+    if (items.length === 0 || price > this.host.coins()) return;
+    if (!confirm(`要花 ${price} 金幣買「${items.map(nameOf).join('、')}」嗎？買過一次，店裡每個人都能穿。`)) return;
+    this.keep(price, items);
+    this.show();
+  }
+
+  private show(): void {
+    $('wardrobe-coins').textContent = `🪙 ${this.host.coins()}`;
+    const roles = ROLE_IDS.filter((id) => id !== 'helper' || this.host.hasHelper());
+    $('wardrobe-roles').replaceChildren(
+      ...roles.map((id) =>
+        button(ROLES[id], id === this.role, () => {
+          this.role = id;
+          this.look = this.host.looks()[id];
+          this.host.view.dress(this.look);
+          this.show();
+        }),
+      ),
+    );
+    $('wardrobe-tabs').replaceChildren(
+      ...(Object.keys(TABS) as Tab[]).map((id) =>
+        button(TABS[id], id === this.tab, () => {
+          this.tab = id;
+          this.show();
+          $('wardrobe-cards').scrollTop = 0;
+        }),
+      ),
+    );
+    this.showColors();
+    const cards = $('wardrobe-cards');
+    const { scrollTop } = cards;
+    cards.replaceChildren(...this.cards());
+    cards.scrollTop = scrollTop;
+
+    const price = this.cost();
+    const short = price - this.host.coins();
+    const buy = $<HTMLButtonElement>('wardrobe-buy');
+    buy.hidden = this.unpaid().length === 0;
+    buy.disabled = short > 0;
+    buy.textContent = short > 0 ? `試穿中｜還差 🪙 ${short}` : `買下身上的 🪙 ${price}`;
+  }
+
+  private showColors(): void {
+    const row = $('wardrobe-colors');
+    const { tab } = this;
+    row.hidden = !(tab in COLOR_OF);
+    if (row.hidden) return;
+    const part = tab as keyof typeof COLOR_OF;
+    const key = COLOR_OF[part];
+    const dot = (id: ColorId | undefined) => {
+      const b = button(id ? '' : '原色', this.look[key] === id, () => this.change({ [key]: id }));
+      if (id) b.style.background = COLORS[id];
+      b.ariaLabel = id ?? '原本的顏色';
+      return b;
+    };
+    row.replaceChildren(Object.assign(document.createElement('span'), { textContent: COLOR_TEXT[part] }), dot(undefined), ...COLOR_IDS.map(dot));
+  }
+
+  private cards(): HTMLElement[] {
+    const { tab, look } = this;
+    const { view } = this.host;
+    const owned = this.host.owned();
+    if (tab === 'hair' || tab === 'face') {
+      return AVATARS.map((id) => photoCard(AVATAR_NAMES[id][tab], '', look[tab] === id, () => view.lookPhoto({ face: id, hair: id, body: id }, tab), () => this.change({ [tab]: id })));
+    }
+    if (tab === 'body') {
+      // 換衣服時，套裝的帽子跟著換；自己搭的帽子留著。
+      const worn = isOutfit(look.body) ? OUTFITS[look.body].hat : undefined;
+      const others = look.hat === worn ? undefined : look.hat;
+      const sets = OUTFIT_IDS.map((id) => {
+        const { name, hat, price } = OUTFITS[id];
+        return photoCard(name, price === 0 ? '🎁 開店禮物' : owned.includes(id) ? '已擁有' : `🪙 ${price}`, look.body === id, () => view.lookPhoto({ face: 'vivi', hair: 'vivi', body: id, hat }, 'body'), () => this.change({ body: id, hat, bodyColor: undefined }));
+      });
+      const plain = AVATARS.map((id) => photoCard(AVATAR_NAMES[id].body, '免費', look.body === id, () => view.lookPhoto({ face: id, hair: id, body: id }, 'body'), () => this.change({ body: id, hat: others, bodyColor: undefined })));
+      return [...sets, ...plain];
+    }
+    return ACCESSORY_IDS.filter((id) => accessory(id).slot === tab).map((id) => {
+      const { name, price, set } = accessory(id);
+      const note = owned.includes(id) ? '已擁有' : set && isOutfit(set) ? `買${OUTFITS[set].name}就送` : `🪙 ${price}`;
+      const on = look[tab] === id;
+      return photoCard(name, on ? '再點一下拿掉' : note, on, () => Promise.resolve(view.accessoryPhoto(id)), () => this.change({ [tab]: on ? undefined : id }));
+    });
+  }
+}
+
+const priceOf = (id: OwnedId): number => (isOutfit(id) ? OUTFITS[id].price : accessory(id).price);
+const nameOf = (id: OwnedId): string => (isOutfit(id) ? OUTFITS[id].name : accessory(id).name);
+
+function button(text: string, on: boolean, run: () => void): HTMLButtonElement {
+  const b = Object.assign(document.createElement('button'), { textContent: text, className: on ? 'on' : '' });
+  b.addEventListener('click', run);
+  return b;
+}
+
+/** 照片一張一張拍，拍的時候畫面才不會卡住。 */
+let queue: Promise<unknown> = Promise.resolve();
+
+function photoCard(name: string, note: string, on: boolean, photo: () => Promise<string>, run: () => void): HTMLElement {
+  const b = button('', on, run);
+  const img = Object.assign(document.createElement('img'), { alt: '' });
+  queue = queue.then(async () => {
+    if (!b.isConnected) return;
+    img.src = await photo();
+  });
+  b.append(img, Object.assign(document.createElement('b'), { textContent: name }));
+  if (note) b.append(Object.assign(document.createElement('small'), { textContent: note }));
+  return b;
+}

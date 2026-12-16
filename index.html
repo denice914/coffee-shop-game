@@ -35,6 +35,7 @@
         <h1>☕ 咖啡店</h1>
         <p id="title-info"></p>
         <button id="play" class="big"></button>
+        <button id="title-wardrobe" class="big second" hidden>人物造型 🎁</button>
         <p class="links">
           <button id="reset" class="link" hidden>重新開店</button>
           <a href="./p0.html">雙人連線測試</a>
@@ -63,8 +64,23 @@
       <button id="open-goods" class="big second">貨架商品</button>
       <button id="open-store" class="big second">家具商店</button>
       <button id="open-arrange" class="big second">布置店面</button>
-      <button id="open-manage" class="big second">擴建和搬家</button>
+      <button id="open-wardrobe" class="big second">人物造型</button>
+      <button id="open-manage" class="big second">擴建搬家</button>
       <button id="next-day" class="big"></button>
+    </div>
+
+    <div id="wardrobe" hidden>
+      <button id="wardrobe-buy" class="big" hidden></button>
+      <div class="panel">
+        <header>
+          <div id="wardrobe-roles" class="chips"></div>
+          <span id="wardrobe-coins" class="pill"></span>
+          <button id="close-wardrobe" class="big">完成</button>
+        </header>
+        <div id="wardrobe-tabs" class="chips"></div>
+        <div id="wardrobe-colors"></div>
+        <div id="wardrobe-cards"></div>
+      </div>
     </div>
 
     <div id="manage" hidden>

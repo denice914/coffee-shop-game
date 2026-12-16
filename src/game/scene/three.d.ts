@@ -13,16 +13,16 @@ declare module 'three' {
     crossVectors(a: Vector3, b: Vector3): this;
     project(camera: Camera): this;
   }
-  export class Vector2 { constructor(x?: number, y?: number); x: number; y: number }
+  export class Vector2 { constructor(x?: number, y?: number); x: number; y: number; set(x: number, y: number): this }
   export class Euler { constructor(x?: number, y?: number, z?: number); x: number; y: number; z: number; set(x: number, y: number, z: number): this }
   export class Quaternion { setFromEuler(e: Euler): this }
-  export class Matrix4 { compose(p: Vector3, q: Quaternion, s: Vector3): this }
-  export class Color { constructor(c?: string | number); r: number; g: number; b: number; set(c: string | number): this }
+  export class Matrix4 { makeTranslation(x: number, y: number, z: number): this; compose(p: Vector3, q: Quaternion, s: Vector3): this; scale(s: Vector3): this }
+  export class Color { constructor(c?: string | number); r: number; g: number; b: number; set(c: string | number): this; getHex(): number }
   export class Box3 { constructor(min?: Vector3, max?: Vector3) }
   export class Ray { intersectBox(box: Box3, target: Vector3): Vector3 | null; origin: Vector3; direction: Vector3 }
   export class Raycaster { ray: Ray; setFromCamera(p: Vector2, camera: Camera): void }
 
-  export class BufferAttribute { constructor(a: ArrayLike<number>, size: number, normalized?: boolean); count: number; getY(i: number): number }
+  export class BufferAttribute { constructor(a: ArrayLike<number>, size: number, normalized?: boolean); count: number; array: ArrayLike<number>; getY(i: number): number }
   export class Float32BufferAttribute extends BufferAttribute { constructor(a: ArrayLike<number>, size: number) }
   export class BufferGeometry {
     index: unknown;
@@ -48,6 +48,8 @@ declare module 'three' {
   export class CapsuleGeometry extends BufferGeometry { constructor(r: number, length: number, capSeg?: number, seg?: number) }
   export class TorusGeometry extends BufferGeometry { constructor(r: number, tube: number, a?: number, b?: number, arc?: number) }
 
+  export class LatheGeometry extends BufferGeometry { constructor(points: Vector2[], seg?: number, phiStart?: number, phiLength?: number) }
+
   export class Shape {
     moveTo(x: number, y: number): this;
     lineTo(x: number, y: number): this;
@@ -55,7 +57,7 @@ declare module 'three' {
   }
   export class ExtrudeGeometry extends BufferGeometry { constructor(shape: Shape, options: Params) }
 
-  export class Texture { colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean; flipY: boolean; dispose(): void }
+  export class Texture { colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean; flipY: boolean; image: CanvasImageSource; repeat: Vector2; offset: Vector2; dispose(): void }
   export class TextureLoader { loadAsync(url: string): Promise<Texture> }
   export class CanvasTexture extends Texture { constructor(c: HTMLCanvasElement) }
   export class Material { onBeforeCompile: (shader: { vertexShader: string }) => void; opacity: number; emissiveIntensity: number; map?: Texture | null; color?: Color; dispose(): void }
@@ -76,13 +78,14 @@ declare module 'three' {
   export class Group extends Object3D {}
   export class Mesh extends Object3D { constructor(g: BufferGeometry, m: Material); geometry: BufferGeometry; material: Material }
   export class Bone extends Object3D {}
-  export class Skeleton { constructor(bones: Bone[]) }
-  export class SkinnedMesh extends Mesh { morphTargetInfluences?: number[]; bind(s: Skeleton): void }
+  export class Skeleton { constructor(bones: Bone[], inverses?: Matrix4[]) }
+  export class SkinnedMesh extends Mesh { morphTargetInfluences?: number[]; bind(s: Skeleton, m?: Matrix4): void }
   export class Scene extends Object3D { background: Color | Texture | null; environment: Texture | null; environmentIntensity: number }
   export class Camera extends Object3D {}
   export class PerspectiveCamera extends Camera {
     constructor(fov: number, aspect: number, near: number, far: number);
     aspect: number;
+    setViewOffset(fullWidth: number, fullHeight: number, x: number, y: number, w: number, h: number): void;
     updateProjectionMatrix(): void;
   }
   export class Light extends Object3D { intensity: number; color: Color }

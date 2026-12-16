@@ -3,7 +3,7 @@
 //   step() 讓時間前進
 // state 是純資料，可以直接轉成 JSON。P2 由店長的手機執行這個檔案，店員只送 Action。
 
-import { ITEM_IDS, MENU, type ItemId, type StationId } from './menu.ts';
+import { MENU, menuOf, type ItemId, type StationId } from './menu.ts';
 import { GOODS, buyChance, shelfRoom, shelved, visitChance, type GoodsId, type Stock } from './goods.ts';
 import { KINDS } from './furniture.ts';
 import { DOOR, QUEUE, START, atCounter, boxOf, pathOut, pathTo, pathToNear, pathToQueue, pathToSeat, pathToShelf, pathToTable, type Layout, type Point } from './layout.ts';
@@ -168,6 +168,7 @@ export function act(state: GameState, playerId: string, action: Action): boolean
   const player = state.players.find((p) => p.id === playerId);
   if (!player || playerId === HELPER || !isValidAction(layoutOf(state.shop), action)) return false;
   if (state.phase !== 'open' && !isIdle(action)) return false;
+  if (action.kind === 'make' && !menuOf(state.day).includes(action.item)) return false;
   if (isIdle(player.tasks[0])) {
     player.tasks = [];
     player.path = null;
@@ -531,9 +532,10 @@ function arrivals(state: GameState, dt: number): void {
   // 門口排滿了，這位客人就不進來，也不算流失。
   if (state.customers.filter((c) => c.state === 'queue').length >= QUEUE.length) return;
 
-  const order = [{ item: pick(state, ITEM_IDS), served: false }];
+  const menu = menuOf(state.day);
+  const order = [{ item: pick(state, menu), served: false }];
   if (random(state) < TWO_ITEMS_CHANCE) {
-    const other = ITEM_IDS.filter((id) => MENU[id].station !== MENU[order[0]!.item].station);
+    const other = menu.filter((id) => MENU[id].station !== MENU[order[0]!.item].station);
     order.push({ item: pick(state, other), served: false });
   }
   // 同時在店裡的客人盡量長得不一樣。

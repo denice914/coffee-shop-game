@@ -36,17 +36,22 @@ try {
   const waiting = new Map();
   ws.onmessage = (e) => { const m = JSON.parse(e.data); waiting.get(m.id)?.(m); };
   const call = (method, params) => new Promise((r) => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const areas = {};
   for (const [name, file] of Object.entries(FILES)) {
     await call('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
     await sleep(1500);
     const { result } = await call('Runtime.evaluate', { expression: `convert('/vrm/${file}.vrm')`, awaitPromise: true, returnByValue: true });
     if (result.exceptionDetails) throw new Error(`${file}: ${result.exceptionDetails.exception?.description}`);
-    const { bin, webp, info } = result.result.value;
+    const { bin, webp, info, cells, names } = result.result.value;
     const [a, b] = [Buffer.from(bin, 'base64'), Buffer.from(webp, 'base64')];
     writeFileSync(join(root, 'public/avatars', `${name}.bin`), a);
     writeFileSync(join(root, 'public/avatars', `${name}.webp`), b);
+    areas[name] = cells;
+    if (process.env.NAMES) console.log(names.join('\n'));
     console.log(name, info, `${(a.length / 1024) | 0} KB + ${(b.length / 1024) | 0} KB`);
   }
+  // 貼圖裡頭髮、衣服、眼珠的位置：[x, y, 邊長]
+  writeFileSync(join(root, 'src/game/scene/avatar-cells.json'), `${JSON.stringify(areas)}\n`);
 } finally {
   browser.kill();
   server.close();

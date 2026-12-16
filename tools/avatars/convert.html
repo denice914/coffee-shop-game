@@ -251,7 +251,10 @@ window.convert = async (url) => {
   for (const c of chunks) { parts.push(c); const pad = (4 - (c.byteLength % 4)) % 4; if (pad) parts.push(new Uint8Array(pad)); }
   const b64 = (blob) => new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(blob); });
   const image = await new Promise((r) => canvas.toBlob(r, 'image/webp', 0.86));
-  return { bin: await b64(new Blob(parts)), webp: await b64(image), info: `${vrm.meta.title}: 頂點 ${n} 三角形 ${out.index.length / 3} 材質 ${materials.length} 表情 ${sparse.map((s) => s.length)} 影像 ${image.type}` };
+  // 哪一格是頭髮、衣服、眼珠，換造型時才知道要改哪裡的顏色
+  const parts2 = { hair: /hair/i, cloth: /cloth|tops|bottoms|onepiece|outfit|shoes/i, eyes: /iris/i };
+  const used = Object.fromEntries(Object.entries(parts2).map(([part, test]) => [part, rank.filter((m) => test.test(materials[m].name)).map((m) => cells[m])]));
+  return { names: rank.map((m) => `${materials[m].name} ${cells[m]}`), cells: used, bin: await b64(new Blob(parts)), webp: await b64(image), info: `${vrm.meta.title}: 頂點 ${n} 三角形 ${out.index.length / 3} 材質 ${materials.length} 表情 ${sparse.map((s) => s.length)} 影像 ${image.type}` };
 };
 document.title = 'ready';
 </script>

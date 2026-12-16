@@ -1,0 +1,180 @@
+// 人物造型目錄：臉、髮型、服裝、配件和顏色。模型在 scene/clothes.ts。
+// 臉、髮型和角色原本的衣服都能自由換；新的服裝和配件用金幣買，買過一次四個人都能穿。
+
+export const AVATARS = ['vivi', 'victoria', 'darkness', 'neko', 'shibu', 'shino', 'vita', 'fumiriya', 'boy'] as const;
+export type AvatarName = (typeof AVATARS)[number];
+
+/** 每個角色的臉、髮型、原本衣服的名稱 */
+export const AVATAR_NAMES: Record<AvatarName, { face: string; hair: string; body: string }> = {
+  vivi: { face: '薇薇', hair: '栗子丸子頭', body: '森林圍裙' },
+  victoria: { face: '維多', hair: '蜂蜜側馬尾', body: '蜜桃洋裝' },
+  darkness: { face: '小夜', hair: '緋紅中長髮', body: '藍夜禮服' },
+  neko: { face: '小鈴', hair: '貓耳黑髮', body: '俐落黑裝' },
+  shibu: { face: '小澀', hair: '深藍短髮', body: '制服背心' },
+  shino: { face: '小篠', hair: '黑長直', body: '學院制服' },
+  vita: { face: '維塔', hair: '銀色短髮', body: '未來戰衣' },
+  fumiriya: { face: '文也', hair: '蜜糖刺蝟頭', body: '男生制服' },
+  boy: { face: '小翔', hair: '黑色碎髮', body: '休閒帽T' },
+};
+
+export type Slot = 'hat' | 'glasses' | 'back';
+
+export interface Accessory {
+  slot: Slot;
+  name: string;
+  price: number;
+  /** 跟著哪一套服裝附贈，不單獨賣 */
+  set?: string;
+}
+
+export const ACCESSORIES = {
+  catEars: { slot: 'hat', name: '貓耳髮箍', price: 300 },
+  bunnyEars: { slot: 'hat', name: '兔耳髮箍', price: 300 },
+  ribbon: { slot: 'hat', name: '大蝴蝶結', price: 250 },
+  flowers: { slot: 'hat', name: '花圈', price: 400 },
+  headphones: { slot: 'hat', name: '耳機', price: 500 },
+  halo: { slot: 'hat', name: '天使光環', price: 800 },
+  lopHat: { slot: 'hat', name: '垂耳兔帽', price: 0, set: 'lop' },
+  batHat: { slot: 'hat', name: '小蝙蝠帽', price: 0, set: 'bat' },
+  maidBand: { slot: 'hat', name: '女僕頭飾', price: 0, set: 'maid' },
+  sakura: { slot: 'hat', name: '櫻花髮飾', price: 0, set: 'kimono' },
+  berryHat: { slot: 'hat', name: '草莓帽', price: 0, set: 'berry' },
+  witchHat: { slot: 'hat', name: '魔法師帽', price: 0, set: 'wizard' },
+  santaHat: { slot: 'hat', name: '聖誕帽', price: 0, set: 'santa' },
+  chefHat: { slot: 'hat', name: '主廚高帽', price: 0, set: 'chef' },
+  beret: { slot: 'hat', name: '偵探貝雷帽', price: 0, set: 'detective' },
+  dinoHat: { slot: 'hat', name: '恐龍頭套', price: 0, set: 'dino' },
+  sailorHat: { slot: 'hat', name: '水手帽', price: 0, set: 'sailor' },
+  crown: { slot: 'hat', name: '公主皇冠', price: 0, set: 'princess' },
+  antenna: { slot: 'hat', name: '太空天線', price: 0, set: 'astronaut' },
+  duckHat: { slot: 'hat', name: '小鴨雨帽', price: 0, set: 'duck' },
+  roundGlasses: { slot: 'glasses', name: '圓框眼鏡', price: 300 },
+  sunglasses: { slot: 'glasses', name: '墨鏡', price: 400 },
+  heartGlasses: { slot: 'glasses', name: '愛心眼鏡', price: 450 },
+  angelWings: { slot: 'back', name: '天使翅膀', price: 1200 },
+  devilWings: { slot: 'back', name: '小惡魔翅膀', price: 1200 },
+  butterfly: { slot: 'back', name: '蝴蝶翅膀', price: 1500 },
+  backpack: { slot: 'back', name: '小熊背包', price: 600 },
+} satisfies Record<string, Accessory>;
+
+export type AccessoryId = keyof typeof ACCESSORIES;
+export const ACCESSORY_IDS = Object.keys(ACCESSORIES) as AccessoryId[];
+export const accessory = (id: AccessoryId): Accessory => ACCESSORIES[id];
+
+export interface Outfit {
+  name: string;
+  price: number;
+  hat: AccessoryId;
+  /** 主色；換色時改的就是它 */
+  color: string;
+}
+
+export const OUTFITS = {
+  // 前兩套開店就送
+  lop: { name: '蜂蜜垂耳兔', price: 0, hat: 'lopHat', color: '#f6c873' },
+  bat: { name: '月夜小蝙蝠', price: 0, hat: 'batHat', color: '#2c3f73' },
+  chef: { name: '主廚服', price: 800, hat: 'chefHat', color: '#ffffff' },
+  sailor: { name: '水手服', price: 1000, hat: 'sailorHat', color: '#3a63c8' },
+  duck: { name: '小鴨雨衣', price: 1200, hat: 'duckHat', color: '#ffd23a' },
+  maid: { name: '經典女僕裝', price: 1500, hat: 'maidBand', color: '#3b3350' },
+  berry: { name: '草莓洋裝', price: 1500, hat: 'berryHat', color: '#ff4767' },
+  detective: { name: '偵探風衣', price: 1800, hat: 'beret', color: '#c99a63' },
+  santa: { name: '聖誕裝', price: 1800, hat: 'santaHat', color: '#e0303c' },
+  kimono: { name: '櫻花和服', price: 2000, hat: 'sakura', color: '#ff9dbd' },
+  dino: { name: '恐龍睡衣', price: 2200, hat: 'dinoHat', color: '#5ec46a' },
+  wizard: { name: '星空魔法袍', price: 2500, hat: 'witchHat', color: '#5a43b0' },
+  astronaut: { name: '太空裝', price: 2800, hat: 'antenna', color: '#f4f6fb' },
+  princess: { name: '公主禮服', price: 3500, hat: 'crown', color: '#7cc7f5' },
+} satisfies Record<string, Outfit>;
+
+export type OutfitId = keyof typeof OUTFITS;
+export const OUTFIT_IDS = Object.keys(OUTFITS) as OutfitId[];
+
+export const COLORS = {
+  black: '#33303c',
+  brown: '#8a5436',
+  gold: '#f2c14e',
+  orange: '#f58a3c',
+  red: '#e2384d',
+  pink: '#ff8fb8',
+  purple: '#9468d8',
+  blue: '#4a86e8',
+  mint: '#3fc4b0',
+  green: '#62b850',
+  silver: '#b9c0d0',
+  white: '#fbf6ee',
+} as const;
+export type ColorId = keyof typeof COLORS;
+export const COLOR_IDS = Object.keys(COLORS) as ColorId[];
+
+/** 一個人完整的造型 */
+export interface Look {
+  face: AvatarName;
+  hair: AvatarName;
+  body: AvatarName | OutfitId;
+  eyeColor?: ColorId | undefined;
+  hairColor?: ColorId | undefined;
+  bodyColor?: ColorId | undefined;
+  hat?: AccessoryId | undefined;
+  glasses?: AccessoryId | undefined;
+  back?: AccessoryId | undefined;
+}
+
+export const plainLook = (name: AvatarName): Look => ({ face: name, hair: name, body: name });
+
+/** 店裡可以換造型的四個人 */
+export const ROLES = { me: '我', drink: '咖啡師', dessert: '甜點師', helper: '店員' } as const;
+export type Role = keyof typeof ROLES;
+export const ROLE_IDS = Object.keys(ROLES) as Role[];
+export type Looks = Record<Role, Look>;
+
+export const DEFAULT_LOOKS: Looks = {
+  me: plainLook('vivi'),
+  drink: plainLook('fumiriya'),
+  dessert: plainLook('victoria'),
+  helper: plainLook('boy'),
+};
+
+export type OwnedId = OutfitId | AccessoryId;
+
+const has = <T extends string>(list: readonly T[], id: unknown): id is T => list.includes(id as T);
+export const isOutfit = (id: string): id is OutfitId => Object.hasOwn(OUTFITS, id);
+
+/** 開店就送的服裝和帽子；舊存檔讀進來也會補上 */
+export const GIFTS: readonly OwnedId[] = OUTFIT_IDS.filter((id) => OUTFITS[id].price === 0).flatMap((id) => [id, OUTFITS[id].hat]);
+
+export function checkOwned(saved: unknown): OwnedId[] {
+  const bought = Array.isArray(saved) ? saved.filter((id): id is OwnedId => has(OUTFIT_IDS, id) || has(ACCESSORY_IDS, id)) : [];
+  return [...new Set([...GIFTS, ...bought])];
+}
+
+/** 檢查存檔裡的造型：看不懂或沒買的部分，用原本的樣子代替。 */
+export function checkLook(saved: unknown, role: Role, owned: readonly OwnedId[]): Look {
+  const plain = DEFAULT_LOOKS[role];
+  if (typeof saved !== 'object' || saved === null) return plain;
+  const look = saved as Partial<Record<keyof Look, unknown>>;
+  const color = (id: unknown) => (has(COLOR_IDS, id) ? id : undefined);
+  const worn = (slot: Slot) => {
+    const id = look[slot];
+    return has(ACCESSORY_IDS, id) && accessory(id).slot === slot && owned.includes(id) ? id : undefined;
+  };
+  const extra: Partial<Look> = {
+    eyeColor: color(look.eyeColor),
+    hairColor: color(look.hairColor),
+    bodyColor: color(look.bodyColor),
+    hat: worn('hat'),
+    glasses: worn('glasses'),
+    back: worn('back'),
+  };
+  return {
+    face: has(AVATARS, look.face) ? look.face : plain.face,
+    hair: has(AVATARS, look.hair) ? look.hair : plain.hair,
+    body: has(AVATARS, look.body) || (has(OUTFIT_IDS, look.body) && owned.includes(look.body)) ? look.body : plain.body,
+    ...(Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined)) as Partial<Look>),
+  };
+}
+
+export function checkLooks(saved: unknown, owned: readonly OwnedId[]): Looks {
+  const looks = (typeof saved === 'object' && saved !== null ? saved : {}) as Record<string, unknown>;
+  return Object.fromEntries(ROLE_IDS.map((role) => [role, checkLook(looks[role], role, owned)])) as Looks;
+}

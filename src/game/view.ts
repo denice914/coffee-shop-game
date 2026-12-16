@@ -11,11 +11,13 @@ import { Crew, type StaffId } from './scene/crew.ts';
 import { FoodSpot, dirtyDishes } from './scene/food.ts';
 import { ShelfGoods } from './scene/goods.ts';
 import { Overlay, bubbleAt } from './scene/overlay.ts';
-import { BAKER_LOOK, BARISTA_LOOK, CUSTOMER_LOOKS, HELPER_LOOK, Person, STAFF_LOOK, type Act, type Mood, type Pose } from './scene/people.ts';
+import { AVATARS, ROLE_IDS, accessory, type AccessoryId, type AvatarName, type Look, type Looks, type Role } from './outfits.ts';
+import { DressingRoom } from './scene/dressing.ts';
+import { Person, type Act, type Mood, type Pose } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildRoom, itemObject, type ItemObject, type Room } from './scene/room.ts';
 import { solid } from './scene/shape.ts';
-import { photoOf, photoOfGoods, photoOfPet } from './scene/thumbs.ts';
+import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfLook } from './scene/thumbs.ts';
 import { layoutOf, type Shop } from './shop.ts';
 import { HELPER, cookSeconds, customerAt, isUseful, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
 
@@ -80,6 +82,10 @@ interface Stage {
   zones: THREE.Group;
 }
 
+const isBoy = (name: AvatarName): boolean => name === 'boy' || name === 'fumiriya';
+/** 店裡的人沒用到的臉，留給客人 */
+const guestsFor = (looks: Looks): AvatarName[] => AVATARS.filter((name) => (Object.keys(looks) as Role[]).every((role) => looks[role].face !== name));
+
 export class View {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -91,7 +97,10 @@ export class View {
   private stage: Stage;
   private readonly overlay: Overlay;
   private readonly people = new Map<string, Actor>();
-  private readonly helpers: Record<StationId, Person>;
+  private looks: Looks;
+  private guests: AvatarName[] = [];
+  private dressing: DressingRoom | null = null;
+  private isDressing = false;
   private readonly ray = new THREE.Raycaster();
   private readonly canvas: HTMLCanvasElement;
   private time = 0;
@@ -106,8 +115,10 @@ export class View {
   private raise = 0;
   private readonly outline = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#35c25c', transparent: true, opacity: 0.55, depthWrite: false }));
 
-  constructor(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement, shop: Shop) {
+  constructor(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement, shop: Shop, looks: Looks) {
     this.canvas = canvas;
+    this.looks = looks;
+    this.guests = guestsFor(looks);
     this.overlay = new Overlay(overlay, (point, height) => this.toScreen(point, height));
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
@@ -125,12 +136,12 @@ export class View {
     shadow.normalBias = 0.03;
     shadow.radius = 4;
     this.lamps = Array.from({ length: 4 }, () => new THREE.PointLight('#ffb55a', 0, 9, 1.6));
-    this.helpers = { drink: new Person(BARISTA_LOOK), dessert: new Person(BAKER_LOOK) };
-    this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, this.helpers.drink, this.helpers.dessert);
+    const helpers = { drink: new Person(looks.drink), dessert: new Person(looks.dessert) };
+    this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, helpers.drink, helpers.dessert);
     this.outline.rotation.x = -Math.PI / 2;
     this.outline.visible = false;
     this.scene.add(this.outline);
-    this.crew = new Crew(this.scene, this.helpers, {
+    this.crew = new Crew(this.scene, helpers, {
       emote: (at, height, icon) => this.overlay.emote(at, height, icon),
       say: (at, text) => this.overlay.say(at, text),
       play: (item) => this.play(item),
@@ -138,6 +149,55 @@ export class View {
     });
     this.stage = this.buildStage(shop);
     this.crew.reset(this.stage.layout, shop.pets ?? []);
+  }
+
+  // ---------- 造型 ----------
+
+  /** 換上新的造型；沒變的人不動。 */
+  wear(looks: Looks): void {
+    for (const role of ROLE_IDS) {
+      if (looks[role] === this.looks[role]) continue;
+      if (role === 'drink' || role === 'dessert') {
+        const staff = this.crew.staff.find((s) => s.id === role)!;
+        const person = new Person(looks[role]);
+        person.position.copy(staff.person!.position);
+        this.scene.remove(staff.person!);
+        staff.person!.dispose();
+        staff.person = person;
+        this.scene.add(person);
+      } else {
+        for (const key of [...this.people.keys()]) if (key.startsWith('p-') && (key === `p-${HELPER}`) === (role === 'helper')) this.removeActor(key);
+      }
+    }
+    this.looks = looks;
+    this.guests = guestsFor(looks);
+  }
+
+  /** 打開試衣間並穿上這套；null 就關掉，回到店裡。 */
+  dress(look: Look | null): void {
+    this.isDressing = look !== null;
+    if (look) (this.dressing ??= new DressingRoom(this.scene.environment)).wear(look, this.time);
+    else this.dressing?.close();
+  }
+
+  turnModel(dx: number): void {
+    this.dressing?.turn(dx);
+  }
+
+  lookPhoto(look: Look, part: 'face' | 'hair' | 'body'): Promise<string> {
+    return photoOfLook(look, part);
+  }
+
+  accessoryPhoto(id: AccessoryId): string {
+    return photoOfAccessory(id, accessory(id).slot);
+  }
+
+  private removeActor(key: string): void {
+    const actor = this.people.get(key);
+    if (!actor) return;
+    this.scene.remove(actor.person);
+    actor.person.dispose();
+    this.people.delete(key);
   }
 
   // ---------- 店型和地點 ----------
@@ -324,6 +384,11 @@ export class View {
     this.time += dt;
     this.adapt(dt);
     this.resize();
+    if (this.isDressing) {
+      this.dressing!.render(this.renderer, this.width, this.height, this.time);
+      this.overlay.clear();
+      return;
+    }
     // 布置時用白天的光，才看得清楚。
     this.lighting(state.phase === 'closed' && !this.arranging);
     if (live && !this.arranging) {
@@ -517,8 +582,7 @@ export class View {
 
     for (const c of state.customers) {
       // 每天的客人編號會重來，所以連同日期一起當名字。
-      const look = CUSTOMER_LOOKS[c.look % CUSTOMER_LOOKS.length]!;
-      const actor = this.actor(`c${state.day}-${c.id}`, () => new Person(look), c);
+      const actor = this.actor(`c${state.day}-${c.id}`, () => new Person(this.guestLook(c)), c);
       const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving';
       const angle = c.seat !== null && this.stage.layout.tables[c.seat]?.flip ? FLIPPED_ANGLE : SIT_ANGLE;
       const walking = this.moveActor(actor, c, sitting ? angle : c.state === 'shopping' ? this.shelfAngle(c) : 0.5, dt);
@@ -531,7 +595,7 @@ export class View {
     }
 
     for (const p of state.players) {
-      const actor = this.actor(`p-${p.id}`, () => new Person(p.id === HELPER ? HELPER_LOOK : STAFF_LOOK), p);
+      const actor = this.actor(`p-${p.id}`, () => new Person(p.id === HELPER ? this.looks.helper : this.looks.me), p);
       // 打烊後的店員自己在店裡逛，位置由 crew 決定。
       const stroll = p.id === HELPER && state.phase === 'closed' ? this.crew.staff.find((s) => s.id === 'helper' && s.out) : undefined;
       const walking = this.moveActor(actor, stroll ?? p, stroll ? stroll.angle : this.playerAngle(p), dt);
@@ -546,11 +610,17 @@ export class View {
       actor.person.animate(this.time, { walking, act, mood, talk: hello });
     }
 
-    for (const [key, actor] of this.people) {
-      if (actor.seen) continue;
-      this.scene.remove(actor.person);
-      this.people.delete(key);
+    for (const [key, actor] of [...this.people]) {
+      if (!actor.seen) this.removeActor(key);
     }
+  }
+
+  /** 客人的長相避開店裡的人；髮型和衣服偶爾和別人交換，看起來就不會都一樣。 */
+  private guestLook({ id, look }: Customer): Look {
+    const face = this.guests[look % this.guests.length]!;
+    const alike = this.guests.filter((name) => isBoy(name) === isBoy(face));
+    const other = (step: number) => (id % 3 === 0 ? face : alike[(id + step) % alike.length]!);
+    return { face, hair: other(0), body: other(1) };
   }
 
   private playAct(item: number): Act {
