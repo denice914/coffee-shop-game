@@ -1,5 +1,5 @@
 // 家具目錄：名稱、佔地、價格、舒適度和解鎖條件。模型在 scene/room.ts（原本就有的）和 scene/ 底下各套風格的檔案。
-// 新增家具：在那一套（SWEETS、STARS_SET）加一筆，再到同一套的模型檔加同名的模型。
+// 新增家具：在那一套（SWEETS、STARS_SET、FOREST）加一筆，再到同一套的模型檔加同名的模型。
 // 新增風格：寫一套目錄加進 STYLES，再寫一個模型檔加進 room.ts 的 MODELS。
 import type { Box } from './nav.ts';
 
@@ -31,8 +31,8 @@ export interface Rack {
   count: number;
 }
 
-/** 點了會怎麼動：三種樂器會奏樂，其他的會轉圈、彈跳、發射、飄起來、看流星 */
-export type PlayKind = 'piano' | 'jukebox' | 'musicBox' | 'spin' | 'hop' | 'launch' | 'float' | 'stargaze';
+/** 點了會怎麼動：三種樂器會奏樂，其他的會轉圈、彈跳、發射、飄起來、看流星、搖晃、許願 */
+export type PlayKind = 'piano' | 'jukebox' | 'musicBox' | 'spin' | 'hop' | 'launch' | 'float' | 'stargaze' | 'rock' | 'wish';
 
 export interface Furniture {
   name: string;
@@ -168,17 +168,58 @@ const STARS_SET = {
   castle: thing('toy', '星空城堡', '🏰', [1.7, 1.5, 2.2], 0, 22, { kind: 'served', count: 1000 }),
 } satisfies Record<string, Furniture>;
 
+/** 第三套風格：森林樹屋，共 30 件。 */
+const FOREST = {
+  stumpSeat: seat('圓木沙發座', '🪵', 950, 10),
+  mushSeat: seat('蘑菇沙發座', '🍄', 1250, 13),
+  nestSeat: seat('鳥巢雙人座', '🪺', 0, 16, { kind: 'sold', count: 80 }),
+
+  leafRug: rug('大葉子地毯', '🍃', 2.5, 1.6, 200, 4),
+  mossRug: rug('青苔花毯', '🌿', 2, 1.6, 170, 4),
+  ringRug: rug('年輪圓毯', '🪵', 1.95, 1.9, 160, 3),
+  daisyRug: rug('雛菊地毯', '🌼', 2.05, 2.05, 270, 5),
+
+  fernPot: thing('plant', '樹樁蕨類', '🌿', [0.7, 0.7, 0.9], 170, 4),
+  mushPot: thing('plant', '蘑菇小花園', '🍄', [0.7, 0.55, 1], 260, 5),
+  vinePost: thing('plant', '紫藤花柱', '🪻', [0.6, 0.6, 1.6], 340, 6),
+  bigTree: thing('plant', '鞦韆大樹', '🌳', [1.2, 1.1, 2.3], 0, 12, { kind: 'days', count: 30 }),
+
+  mushLamp: thing('lamp', '蘑菇立燈', '🍄', [0.6, 0.6, 1.5], 310, 6),
+  lanternLamp: thing('lamp', '樹枝提燈', '🏮', [0.75, 0.55, 1.75], 370, 6),
+  acornLamp: thing('lamp', '橡實立燈', '🌰', [0.55, 0.55, 1.65], 420, 7),
+
+  trunkShelf: shelf('樹幹層架', '🌳', [1.35, 0.5, 1.8], 460, 8, [[1.08, 0.44, 5], [0.61, 0.44, 5], [0.14, 0.44, 5]]),
+  logCase: shelf('圓木展示櫃', '🪵', [1.4, 0.7, 1.45], 920, 13, [[0.92, 0.48, 4], [0.54, 0.48, 4]]),
+  barrelCart: shelf('木桶推車', '🛒', [1.2, 0.65, 1.3], 530, 9, [[0.73, 0.3, 3], [0.27, 0.3, 3]]),
+  stumpTable: shelf('樹樁小桌', '🪵', [0.9, 0.9, 0.9], 340, 6, [[0.55, 0.22, 3]]),
+  birdBooks: shelf('鳥屋書櫃', '🐦', [1.1, 0.5, 1.8], 490, 8, [[0.99, 0.34, 4], [0.55, 0.34, 4]]),
+
+  frog: { ...thing('toy', '青蛙王子', '🐸', [0.95, 0.9, 0.8], 520, 8), play: 'hop' },
+  deer: { ...thing('toy', '小鹿搖搖馬', '🦌', [0.75, 1.5, 1.7], 860, 12), play: 'rock' },
+  well: { ...thing('toy', '許願井', '🪙', [1.2, 1.1, 1.7], 0, 16, { kind: 'sold', count: 200 }), play: 'wish' },
+  bear: thing('toy', '蜂蜜小熊', '🐻', [0.9, 0.95, 1.3], 600, 9),
+  hedgehog: thing('toy', '刺蝟玩偶', '🦔', [0.8, 1.05, 0.9], 400, 7),
+  squirrel: thing('toy', '松鼠樹樁', '🐿️', [0.85, 0.9, 1.3], 0, 10, { kind: 'level', count: 1 }),
+  campfire: thing('toy', '營火', '🔥', [1.15, 0.95, 0.8], 380, 7),
+  beehive: thing('toy', '蜂蜜蜂窩', '🐝', [0.9, 0.6, 1.2], 280, 5),
+  signpost: thing('toy', '森林路標', '🪧', [0.9, 0.5, 1.55], 180, 4),
+  giantMush: thing('toy', '巨大蘑菇', '🍄', [1.45, 1.45, 1.8], 0, 16, { kind: 'stars', count: 4 }),
+  treehouse: thing('toy', '夢幻樹屋', '🏡', [1.7, 1.8, 2.5], 0, 22, { kind: 'served', count: 1500 }),
+} satisfies Record<string, Furniture>;
+
 export type SweetKind = keyof typeof SWEETS;
 export type StarKind = keyof typeof STARS_SET;
+export type ForestKind = keyof typeof FOREST;
 /** 商店裡的家具 */
-export type SaleKind = SweetKind | StarKind;
+export type SaleKind = SweetKind | StarKind | ForestKind;
 export type ItemKind = BaseKind | SaleKind;
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET };
+export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST };
 
 export const STYLES = {
   sweets: { name: '🍓 草莓甜點屋', kinds: Object.keys(SWEETS) as SaleKind[] },
   stars: { name: '🌙 星空月夜', kinds: Object.keys(STARS_SET) as SaleKind[] },
+  forest: { name: '🍄 森林樹屋', kinds: Object.keys(FOREST) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);

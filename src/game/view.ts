@@ -17,8 +17,9 @@ import { Person, type Act, type Mood, type Pose } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildRoom, itemObject, type ItemObject, type Room } from './scene/room.ts';
 import { solid } from './scene/shape.ts';
-import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfLook } from './scene/thumbs.ts';
-import { layoutOf, type Shop } from './shop.ts';
+import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLook } from './scene/thumbs.ts';
+import type { DecorId } from './decors.ts';
+import { decorOf, layoutOf, type Shop } from './shop.ts';
 import { HELPER, cookSeconds, customerAt, isUseful, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
 
 export type Hit = { kind: 'menu'; station: StationId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | Action;
@@ -47,6 +48,8 @@ const SHOWS: Record<PlayKind, { seconds: number; icons: string[]; every: number 
   launch: { seconds: 3.4, icons: ['💨', '💨', '⭐'], every: 0.4 },
   float: { seconds: 5, icons: ['✨', '👽', '⭐'], every: 0.8 },
   stargaze: { seconds: 4, icons: ['🌟', '⭐', '✨'], every: 0.5 },
+  rock: { seconds: 5, icons: ['💗', '🍃', '✨'], every: 0.8 },
+  wish: { seconds: 3.5, icons: ['🪙', '✨', '🍀'], every: 0.45 },
 };
 
 interface Show {
@@ -225,7 +228,7 @@ export class View {
     const { width, depth, stations, tables } = layout;
     const root = new THREE.Group();
     const place = PLACE_BUILDERS[shop.place](layout);
-    const room = buildRoom(layout, place.theme, place.window);
+    const room = buildRoom(layout, decorOf(shop), place.window);
     root.add(place.root, room.root);
 
     const spot = (x: number, height: number, y: number, size: number): FoodSpot => {
@@ -481,6 +484,11 @@ export class View {
   /** 家具商店的商品圖 */
   photo(kind: ItemKind): string {
     return photoOf(kind, this.stage.place.theme);
+  }
+
+  /** 這款裝潢的樣子；拍的是最小的店 */
+  decorPhoto(id: DecorId): string {
+    return photoOfDecor(id);
   }
 
   petPhoto(id: PetId): string {
@@ -818,7 +826,7 @@ export class View {
 }
 
 /** 互動家具的動作；k 是進度 0 到 1，age 是秒數。每一格都從原本的樣子開始算。 */
-function moveShow(root: THREE.Group, { x, flip }: Item, kind: PlayKind, k: number, age: number): void {
+function moveShow(root: THREE.Group, { x, y, flip }: Item, kind: PlayKind, k: number, age: number): void {
   const ease = k * k * (3 - 2 * k);
   const side = flip ? -1 : 1;
   const stretch = (tall: number) => root.scale.set(side * (2 - tall), tall, 2 - tall);
@@ -852,6 +860,17 @@ function moveShow(root: THREE.Group, { x, flip }: Item, kind: PlayKind, k: numbe
       break;
     case 'stargaze':
       root.rotation.y = Math.sin(k * Math.PI * 2) * 0.35;
+      break;
+    case 'rock': {
+      // 前後搖，越來越慢；底部是弧形，搖的時候稍微往前後滾
+      const tilt = Math.sin(age * 5) * 0.22 * (1 - k);
+      root.rotation.x = tilt;
+      root.position.z = y + tilt * 1.2;
+      root.position.y = 1.2 * (1 - Math.cos(tilt));
+      break;
+    }
+    case 'wish':
+      stretch(1 + Math.sin(k * Math.PI * 6) * 0.05 * (1 - k));
       break;
   }
 }

@@ -9,23 +9,13 @@ const ROAD = '#6c7190';
 const CURB = '#e8dccb';
 
 const THEME: Theme = {
-  wall: '#ffe2b0',
-  side: '#ffd394',
-  panel: '#ffeef2',
-  trim: '#6b3420',
-  backdrop: ['#ff7fa5', '#ff93b3'],
-  drinkBar: ['#ff7fa5', '#ffb8cd'],
-  dessertBar: ['#25c0b0', '#8eeadd'],
-  floor: [[36, 92, 86], [12, 30, 54]],
   rugs: ['#ffd0dc', '#ffe3a8'],
   sofas: [
-    { cushion: '#ff5c74', pillow: '#ffd23f' },
-    { cushion: '#22b8a7', pillow: '#ff8a5c' },
-    { cushion: '#ffb52e', pillow: '#ff5c8a' },
-    { cushion: '#6b7cff', pillow: '#ffe27a' },
+    { form: 'classic', cushion: '#ff5c74', pillow: '#ffd23f' },
+    { form: 'tub', cushion: '#22b8a7', pillow: '#ff8a5c' },
+    { form: 'bench', cushion: '#ffb52e', pillow: '#ff5c8a' },
+    { form: 'tufted', cushion: '#6b7cff', pillow: '#ffe27a' },
   ],
-  oven: true,
-  decorate() {},
   mascot: teddy,
 };
 

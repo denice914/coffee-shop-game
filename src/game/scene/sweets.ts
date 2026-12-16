@@ -1,7 +1,8 @@
 // 「草莓甜點屋」家具的模型。中心在原點、正面朝 +z；會發光的零件放進 glow。
 import type { SweetKind } from '../furniture.ts';
 import { foodShape } from './food.ts';
-import { GOLD, WHITE, disc, heart, ring, seatSet, type Build, type SeatLook } from './parts.ts';
+import { GOLD, WHITE, disc, heart, ring, type Build } from './parts.ts';
+import { seatSet, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
 
 const RED = '#ff3355';
@@ -34,6 +35,7 @@ function rose(s: Shape, x: number, y: number, z: number, r: number, color: strin
 // ---------- 座位 ----------
 
 const BERRY_SEAT: SeatLook = {
+  forms: { rug: 'scallop', table: 'pedestal', stool: 'mushroom', arm: 'balls' },
   rug: [WHITE, '#ffb3c6'], frame: WHITE, cushion: RED, arm: '#ff5f7c', top: CREAM, edge: LEAF, leg: WHITE, stool: RED,
   back(s) {
     for (const dz of [-0.4, 0.4]) {
@@ -46,6 +48,7 @@ const BERRY_SEAT: SeatLook = {
 };
 
 const CAKE_SEAT: SeatLook = {
+  forms: { rug: 'round', table: 'drum', stool: 'pedestal', arm: 'slab' },
   rug: ['#ffe3a8', CREAM], frame: BISCUIT, cushion: CREAM, arm: PINK, top: PINK, edge: WHITE, leg: BISCUIT, stool: CREAM,
   back(s) {
     s.box(0.26, 0.34, 1.6, '#ffe08a', { at: [-0.33, 0.28, 0] }, 0.05);
@@ -62,6 +65,7 @@ const CAKE_SEAT: SeatLook = {
 };
 
 const HEART_SEAT: SeatLook = {
+  forms: { rug: 'fringe', table: 'oval', stool: 'round', arm: 'roll' },
   rug: [PINK, '#ffe3ec'], frame: '#c93a6a', cushion: PINK, arm: '#ff6f9c', top: WHITE, edge: PINK, leg: GOLD, stool: PINK,
   back(s) {
     for (const dz of [-0.4, 0.4]) {

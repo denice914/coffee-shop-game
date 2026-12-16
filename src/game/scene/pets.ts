@@ -1,58 +1,215 @@
-// 寵物的模型和動作。頭、身體、四隻腳、尾巴分開，才能走路、坐下、睡覺。正面朝 +z。
+// 寵物的模型和動作。每一隻的體型、耳朵、尾巴和毛都各自做，不共用。
+// 頭、身體、四隻腳、尾巴分開，才能走路、坐下、睡覺。正面朝 +z。
 import * as THREE from 'three';
 import { PETS, type PetId } from '../pets.ts';
-import { Shape } from './shape.ts';
-
-interface Look {
-  fur: string;
-  /** 肚子、嘴巴周圍和腳尖 */
-  light: string;
-  ear: string;
-  tail: string;
-  /** 身上的花紋 */
-  marks?: (body: Shape, head: Shape) => void;
-}
+import { Shape, type Vec } from './shape.ts';
 
 const INK = '#2b1c22';
 const PINK = '#ff9db5';
+const WHITE = '#ffffff';
 
-const LOOKS: Record<PetId, Look> = {
+interface Model {
+  body(s: Shape): void;
+  /** 頭的原點在 headAt */
+  head(s: Shape): void;
+  headAt: Vec;
+  eyes: { x: number; y: number; z: number; size: number; color?: string };
+  /** 腳：左右、前腳和後腳的位置、長度、粗細 */
+  leg: { x: number; front: number; back: number; length: number; r: number; color: string; paw: string };
+  tail(s: Shape): void;
+  tailAt: Vec;
+}
+
+const SIDES = [-1, 1] as const;
+
+/** 兩頰的腮紅 */
+const blush = (s: Shape, x: number, y: number, z: number) => SIDES.forEach((side) => s.ball(0.035, 0.02, 0.015, PINK, { at: [side * x, y, z], rot: [0, side * 0.6, 0] }, 7));
+const whiskers = (s: Shape, x: number, y: number, z: number) =>
+  SIDES.forEach((side) => [-0.02, 0.015].forEach((dy) => s.box(0.13, 0.006, 0.006, WHITE, { at: [side * x, y + dy, z], rot: [0, side * 0.35, side * dy * 8] }, 0.002)));
+
+/** 豎起來的三角耳：w 是寬，h 是高，lean 是往外倒多少 */
+function earUp(s: Shape, x: number, y: number, w: number, h: number, lean: number, color: string, round = 0.008): void {
+  for (const side of SIDES) {
+    s.tube(round, w, h, color, { at: [side * x, y, -0.01], rot: [0, 0, side * -lean], scale: [1, 1, 0.6] }, 12);
+    s.tube(round * 0.6, w * 0.6, h * 0.66, PINK, { at: [side * x * 1.01, y + 0.01, -0.01 + w * 0.42], rot: [0.12, 0, side * -lean], scale: [1, 1, 0.4] }, 10);
+  }
+}
+
+const ORANGE = '#ffa640';
+const BLACK = '#33303f';
+const SHIBA = '#e8944a';
+const CREAM = '#fff4e2';
+const GRAY = '#69788f';
+
+const MODELS: Record<PetId, Model> = {
+  // 圓滾滾的胖貓：大肚子、短腿、小圓耳、粗尾巴
   orange: {
-    fur: '#ffa640', light: '#fff3dc', ear: '#ffa640', tail: '#ffa640',
-    marks(body, head) {
-      for (const z of [-0.16, -0.04, 0.08]) body.ball(0.168, 0.06, 0.028, '#e27a1c', { at: [0, 0.4, z] }, 10);
-      for (const x of [-0.06, 0, 0.06]) head.ball(0.018, 0.06, 0.03, '#e27a1c', { at: [x, 0.2, 0.1] }, 7);
+    body(s) {
+      s.ball(0.25, 0.21, 0.28, ORANGE, { at: [0, 0.3, -0.01] }, 18).ball(0.19, 0.16, 0.14, CREAM, { at: [0, 0.25, 0.17] }, 14);
+      for (const z of [-0.2, -0.08, 0.04]) s.ball(Math.sqrt(1 - (z / 0.3) ** 2) * 0.2, 0.08, 0.026, '#e27a1c', { at: [0, 0.445, z] }, 12);
     },
+    headAt: [0, 0.48, 0.2],
+    head(s) {
+      s.ball(0.28, 0.21, 0.21, ORANGE, { at: [0, 0.05, 0] }, 20);
+      for (const side of SIDES) s.ball(0.085, 0.07, 0.05, CREAM, { at: [side * 0.055, -0.035, 0.18] }, 12);
+      s.ball(0.024, 0.017, 0.02, PINK, { at: [0, 0, 0.232] }, 8);
+      earUp(s, 0.185, 0.17, 0.075, 0.1, 0.45, ORANGE, 0.03);
+      for (const x of [-0.06, 0, 0.06]) s.ball(0.017, 0.055, 0.03, '#e27a1c', { at: [x, 0.205, 0.1] }, 7);
+      for (const side of SIDES) for (const y of [0.02, 0.07]) s.ball(0.03, 0.012, 0.05, '#e27a1c', { at: [side * 0.262, y, 0.05] }, 7);
+      blush(s, 0.18, -0.01, 0.165);
+      whiskers(s, 0.2, -0.04, 0.17);
+    },
+    eyes: { x: 0.1, y: 0.06, z: 0.195, size: 0.95 },
+    leg: { x: 0.12, front: 0.14, back: -0.15, length: 0.13, r: 0.065, color: ORANGE, paw: CREAM },
+    tail(s) {
+      for (let i = 0; i < 7; i++) s.ball(0.062, 0.062, 0.062, i % 2 ? '#e27a1c' : ORANGE, { at: [Math.sin(i * 0.55) * 0.07, i * 0.045, -0.04 - Math.sin(i * 0.42) * 0.07] }, 10);
+    },
+    tailAt: [0, 0.33, -0.25],
   },
+
+  // 高挑的紳士貓：長腿、長脖子、大尖耳、細長尾巴，戴小禮帽和領結
   tuxedo: {
-    fur: '#33303f', light: '#ffffff', ear: '#33303f', tail: '#33303f',
-    marks(body) {
-      for (const side of [-1, 1]) body.ball(0.06, 0.045, 0.035, '#ff3f5e', { at: [side * 0.05, 0.37, 0.27], rot: [0, 0, side * -0.3] }, 8);
+    body(s) {
+      s.ball(0.135, 0.135, 0.26, BLACK, { at: [0, 0.34, -0.02] }, 16).ball(0.095, 0.12, 0.075, WHITE, { at: [0, 0.35, 0.19] }, 12);
+      s.tube(0.07, 0.095, 0.2, BLACK, { at: [0, 0.36, 0.16], rot: [0.3, 0, 0] }, 12).tube(0.04, 0.06, 0.15, WHITE, { at: [0, 0.36, 0.215], rot: [0.2, 0, 0] }, 10);
+      for (const side of SIDES) s.ball(0.06, 0.042, 0.03, '#ff3f5e', { at: [side * 0.055, 0.475, 0.29], rot: [0, 0, side * -0.3] }, 10);
+      s.ball(0.022, 0.026, 0.028, '#ffd23f', { at: [0, 0.475, 0.305] }, 8);
     },
+    headAt: [0, 0.63, 0.22],
+    head(s) {
+      s.ball(0.215, 0.18, 0.18, BLACK, { at: [0, 0.03, 0] }, 18).ball(0.1, 0.065, 0.06, WHITE, { at: [0, -0.045, 0.145] }, 12).ball(0.03, 0.08, 0.02, WHITE, { at: [0, 0.06, 0.172], rot: [-0.2, 0, 0] }, 8);
+      blush(s, 0.135, -0.03, 0.145);
+      s.ball(0.02, 0.015, 0.018, PINK, { at: [0, -0.015, 0.205] }, 8);
+      earUp(s, 0.13, 0.125, 0.072, 0.18, 0.25, BLACK);
+      whiskers(s, 0.17, -0.045, 0.14);
+      const hat: Vec = [0, 0, -0.12];
+      s.tube(0.1, 0.1, 0.014, '#1f1c29', { at: [0.02, 0.185, 0.01], rot: hat }, 16).tube(0.062, 0.058, 0.1, '#1f1c29', { at: [0.02, 0.19, 0.01], rot: hat }, 14).tube(0.063, 0.063, 0.025, '#ff3f5e', { at: [0.022, 0.198, 0.01], rot: hat }, 14);
+    },
+    eyes: { x: 0.09, y: 0.04, z: 0.163, size: 1.1, color: '#ffe25a' },
+    leg: { x: 0.07, front: 0.14, back: -0.17, length: 0.22, r: 0.038, color: BLACK, paw: WHITE },
+    tail(s) {
+      for (let i = 0; i < 12; i++) s.ball(0.026, 0.034, 0.026, i > 9 ? WHITE : BLACK, { at: [0, i * 0.046, -0.03 - Math.sin(i * 0.5) * 0.075] }, 8);
+    },
+    tailAt: [0, 0.38, -0.25],
   },
+
+  // 長毛貓：蓬鬆的圍脖、垂折的耳朵、羽毛一樣的大尾巴
   calico: {
-    fur: '#fffaf2', light: '#ffffff', ear: '#f0923a', tail: '#4b3a3c',
-    marks(body, head) {
-      body.ball(0.12, 0.1, 0.13, '#f0923a', { at: [0.08, 0.37, -0.12] }, 10).ball(0.11, 0.09, 0.1, '#4b3a3c', { at: [-0.09, 0.37, 0.06] }, 10);
-      head.ball(0.13, 0.11, 0.14, '#f0923a', { at: [0.12, 0.14, 0.05] }, 10).ball(0.12, 0.1, 0.13, '#4b3a3c', { at: [-0.13, 0.14, 0.02] }, 10);
+    body(s) {
+      s.ball(0.2, 0.175, 0.26, '#fffaf2', { at: [0, 0.31, -0.02] }, 16);
+      for (const [x, y, z, r, c] of [[0.12, 0.37, -0.1, 0.13, '#f0923a'], [-0.11, 0.38, -0.02, 0.12, '#4b3a3c'], [0.02, 0.4, -0.2, 0.11, '#4b3a3c']] as const) s.ball(r, r * 0.85, r, c, { at: [x, y, z] }, 12);
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        s.ball(0.07, 0.11, 0.06, i % 2 ? '#fff3e2' : WHITE, { at: [Math.cos(a) * 0.14, 0.36 + Math.sin(a) * 0.11, 0.2], rot: [0.2, 0, a - Math.PI / 2] }, 9);
+      }
+      for (let i = 0; i < 8; i++) s.ball(0.055, 0.07, 0.07, WHITE, { at: [(i % 2 ? 1 : -1) * 0.14, 0.2, -0.2 + Math.floor(i / 2) * 0.11] }, 8);
     },
-  },
-  shiba: { fur: '#e8944a', light: '#fff4e2', ear: '#e8944a', tail: '#e8944a' },
-  bichon: {
-    fur: '#ffffff', light: '#ffffff', ear: '#fbf3ea', tail: '#ffffff',
-    marks(body, head) {
-      for (let i = 0; i < 10; i++) {
-        const a = i * 2.4;
-        body.ball(0.1, 0.1, 0.1, i % 2 ? '#ffffff' : '#fdf6ee', { at: [Math.cos(a) * 0.14, 0.3 + Math.sin(a) * 0.1, -0.2 + i * 0.045] }, 8);
-        head.ball(0.1, 0.1, 0.1, i % 2 ? '#ffffff' : '#fdf6ee', { at: [Math.cos(a) * 0.17, 0.08 + Math.abs(Math.sin(a)) * 0.15, -0.06 + (i % 3) * 0.03] }, 8);
+    headAt: [0, 0.53, 0.22],
+    head(s) {
+      s.ball(0.23, 0.19, 0.18, WHITE, { at: [0, 0.04, 0] }, 18).ball(0.12, 0.1, 0.13, '#f0923a', { at: [0.11, 0.13, 0.03] }, 12).ball(0.12, 0.1, 0.13, '#4b3a3c', { at: [-0.11, 0.13, 0.02] }, 12);
+      for (const side of SIDES) {
+        for (const [y, r] of [[0.03, 0.3], [-0.04, 0.1], [-0.1, -0.2]] as const) s.ball(0.09, 0.04, 0.06, WHITE, { at: [side * 0.2, y, 0.02], rot: [0, 0, side * r] }, 9);
+        s.ball(0.075, 0.03, 0.06, side > 0 ? '#e07e24' : '#382a2c', { at: [side * 0.14, 0.2, 0.06], rot: [0.75, 0, side * -0.35] }, 10);
+        s.ball(0.055, 0.045, 0.04, WHITE, { at: [side * 0.04, -0.035, 0.165] }, 10);
+      }
+      s.ball(0.02, 0.014, 0.018, PINK, { at: [0, -0.01, 0.205] }, 8);
+      blush(s, 0.14, -0.02, 0.145);
+      for (let i = 0; i < 5; i++) s.ball(0.026, 0.026, 0.014, '#ff8fb3', { at: [0.17 + Math.cos(i * 1.257) * 0.032, 0.19 + Math.sin(i * 1.257) * 0.032, 0.13] }, 7);
+      s.ball(0.017, 0.017, 0.016, '#ffd84d', { at: [0.17, 0.19, 0.142] }, 7);
+    },
+    eyes: { x: 0.085, y: 0.045, z: 0.168, size: 1.05 },
+    leg: { x: 0.1, front: 0.13, back: -0.16, length: 0.15, r: 0.06, color: '#fffaf2', paw: WHITE },
+    tail(s) {
+      for (let i = 0; i < 7; i++) {
+        const r = 0.055 + Math.sin((i / 6) * Math.PI * 0.85) * 0.07;
+        s.ball(r, 0.075, r, i < 2 ? '#fffaf2' : i % 2 ? '#4b3a3c' : '#f0923a', { at: [0, i * 0.065, -0.05 - Math.sin(i * 0.45) * 0.07] }, 10);
       }
     },
+    tailAt: [0, 0.34, -0.25],
   },
-  husky: {
-    fur: '#69788f', light: '#ffffff', ear: '#55637a', tail: '#69788f',
-    marks(_body, head) {
-      for (const side of [-1, 1]) head.ball(0.06, 0.035, 0.03, '#ffffff', { at: [side * 0.085, 0.135, 0.185], rot: [0, 0, side * 0.3] }, 8);
+
+  // 柴犬：結實的小身體、白臉頰、豆豆眉，尾巴捲在背上，圍著三角巾
+  shiba: {
+    body(s) {
+      s.ball(0.17, 0.165, 0.25, SHIBA, { at: [0, 0.32, -0.01] }, 16).ball(0.13, 0.13, 0.11, CREAM, { at: [0, 0.31, 0.17] }, 12);
+      s.ring(0.13, 0.026, '#2f9f8f', { at: [0, 0.425, 0.14], rot: [1.15, 0, 0] }).tube(0.11, 0.004, 0.15, '#2f9f8f', { at: [0, 0.25, 0.262], rot: [-0.12, 0, 0], scale: [1, 1, 0.16] }, 4);
     },
+    headAt: [0, 0.52, 0.2],
+    head(s) {
+      s.ball(0.225, 0.19, 0.19, SHIBA, { at: [0, 0.05, 0] }, 18);
+      for (const side of SIDES) s.ball(0.11, 0.085, 0.09, CREAM, { at: [side * 0.115, -0.015, 0.09] }, 12).ball(0.028, 0.02, 0.015, CREAM, { at: [side * 0.08, 0.14, 0.168] }, 8);
+      s.ball(0.085, 0.065, 0.1, CREAM, { at: [0, -0.02, 0.17] }, 12).ball(0.034, 0.025, 0.02, INK, { at: [0, 0.02, 0.262] }, 8).ball(0.028, 0.035, 0.012, '#ff7a90', { at: [0, -0.07, 0.235] }, 8);
+      earUp(s, 0.14, 0.17, 0.07, 0.13, 0.22, SHIBA, 0.016);
+      blush(s, 0.16, -0.01, 0.15);
+    },
+    eyes: { x: 0.085, y: 0.065, z: 0.178, size: 0.85 },
+    leg: { x: 0.09, front: 0.14, back: -0.15, length: 0.18, r: 0.048, color: SHIBA, paw: CREAM },
+    tail(s) {
+      for (let i = 0; i < 10; i++) {
+        const a = -0.6 + i * 0.52;
+        const r = 0.1 - i * 0.004;
+        s.ball(0.055, 0.052, 0.052, i > 6 ? CREAM : SHIBA, { at: [0, 0.1 - Math.cos(a) * r, -0.02 - Math.sin(a) * r] }, 9);
+      }
+    },
+    tailAt: [0, 0.42, -0.2],
+  },
+
+  // 比熊：看不到身體線條的棉花糖
+  bichon: {
+    body(s) {
+      s.ball(0.21, 0.19, 0.25, WHITE, { at: [0, 0.29, 0] }, 14);
+      for (let i = 0; i < 16; i++) s.ball(0.105, 0.105, 0.105, i % 2 ? WHITE : '#fdf3e8', { at: [Math.cos(i * 2.4) * 0.155, 0.3 + Math.sin(i * 2.4) * 0.12, -0.2 + i * 0.027] }, 8);
+    },
+    headAt: [0, 0.52, 0.2],
+    head(s) {
+      s.ball(0.23, 0.21, 0.19, WHITE, { at: [0, 0.06, 0] }, 16);
+      for (let i = 0; i < 13; i++) {
+        const a = (i / 13) * Math.PI * 2;
+        s.ball(0.09, 0.09, 0.09, i % 2 ? WHITE : '#fdf3e8', { at: [Math.cos(a) * 0.2, 0.09 + Math.sin(a) * 0.17, -0.01] }, 8);
+      }
+      for (const side of SIDES) {
+        s.ball(0.07, 0.12, 0.07, '#fbeee0', { at: [side * 0.25, 0.03, 0] }, 10).ball(0.06, 0.05, 0.05, WHITE, { at: [side * 0.045, -0.03, 0.18] }, 10);
+        s.ball(0.05, 0.036, 0.026, '#6fa8ff', { at: [side * 0.045, 0.29, 0.08], rot: [0, 0, side * 0.3] }, 8);
+      }
+      s.ball(0.034, 0.026, 0.024, INK, { at: [0, 0.012, 0.225] }, 8);
+      blush(s, 0.15, -0.005, 0.165);
+    },
+    eyes: { x: 0.08, y: 0.07, z: 0.185, size: 0.8 },
+    leg: { x: 0.1, front: 0.13, back: -0.14, length: 0.12, r: 0.07, color: WHITE, paw: '#fdf3e8' },
+    tail(s) {
+      s.ball(0.1, 0.1, 0.1, WHITE, { at: [0, 0.09, -0.02] }, 10).ball(0.07, 0.07, 0.07, '#fdf3e8', { at: [0.05, 0.15, -0.03] }, 8).ball(0.07, 0.07, 0.07, WHITE, { at: [-0.05, 0.15, 0] }, 8);
+    },
+    tailAt: [0, 0.38, -0.24],
+  },
+
+  // 哈士奇：大個子、長嘴、高聳的耳朵、厚胸毛、藍眼睛，掃把一樣的尾巴
+  husky: {
+    body(s) {
+      s.ball(0.19, 0.185, 0.31, GRAY, { at: [0, 0.4, -0.04] }, 18).ball(0.165, 0.14, 0.28, WHITE, { at: [0, 0.34, -0.02] }, 14);
+      s.ball(0.165, 0.18, 0.12, WHITE, { at: [0, 0.41, 0.2] }, 14).ball(0.17, 0.14, 0.14, GRAY, { at: [0, 0.5, 0.12] }, 12);
+      for (const [x, y] of [[-0.09, 0.38], [0.09, 0.38], [0, 0.34], [-0.05, 0.45], [0.05, 0.45]] as const) s.ball(0.06, 0.085, 0.05, WHITE, { at: [x, y, 0.285], rot: [0.15, 0, x * 3] }, 10);
+      s.ring(0.145, 0.02, '#ff7a3d', { at: [0, 0.545, 0.2], rot: [1.1, 0, 0] }).ball(0.034, 0.034, 0.016, '#ffd23f', { at: [0, 0.475, 0.345] }, 10);
+    },
+    headAt: [0, 0.67, 0.25],
+    head(s) {
+      s.ball(0.225, 0.195, 0.19, GRAY, { at: [0, 0.04, 0] }, 18);
+      for (const side of SIDES) {
+        s.ball(0.11, 0.095, 0.08, WHITE, { at: [side * 0.095, -0.015, 0.105] }, 12).ball(0.04, 0.022, 0.02, WHITE, { at: [side * 0.085, 0.135, 0.163], rot: [0, 0, side * 0.35] }, 8);
+      }
+      s.ball(0.085, 0.062, 0.125, WHITE, { at: [0, -0.04, 0.18] }, 14);
+      s.ball(0.038, 0.028, 0.026, INK, { at: [0, -0.005, 0.292] }, 8).ball(0.032, 0.04, 0.014, '#ff7a90', { at: [0, -0.1, 0.245], rot: [0.3, 0, 0] }, 8);
+      earUp(s, 0.13, 0.155, 0.07, 0.19, 0.12, '#55637a');
+      blush(s, 0.165, -0.02, 0.155);
+    },
+    eyes: { x: 0.092, y: 0.06, z: 0.176, size: 1, color: '#3fa9f5' },
+    leg: { x: 0.1, front: 0.17, back: -0.22, length: 0.25, r: 0.058, color: '#8b98ab', paw: WHITE },
+    tail(s) {
+      for (let i = 0; i < 8; i++) {
+        const r = 0.05 + Math.sin((i / 7) * Math.PI) * 0.055;
+        s.ball(r, r, 0.07, i > 5 ? WHITE : i % 2 ? '#7b8aa1' : GRAY, { at: [0, 0.05 + Math.sin(i * 0.5) * 0.1 - i * 0.004, -0.04 - i * 0.052] }, 10);
+      }
+    },
+    tailAt: [0, 0.45, -0.31],
   },
 };
 
@@ -67,58 +224,45 @@ export class Pet extends THREE.Group {
   private readonly closed: THREE.Object3D;
   private readonly phase = Math.random() * 10;
   private readonly cat: boolean;
+  private readonly tall: number;
 
   constructor(id: PetId) {
     super();
-    const look = LOOKS[id];
+    const model = MODELS[id];
     this.cat = PETS[id].kind === 'cat';
-    const { cat } = this;
+    const body = new Shape();
+    const head = new Shape();
+    const tail = new Shape();
+    model.body(body);
+    model.head(head);
+    model.tail(tail);
 
-    const body = new Shape().ball(0.17, 0.15, 0.27, look.fur, { at: [0, 0.3, 0] }, 14).ball(0.12, 0.11, 0.12, look.light, { at: [0, 0.29, 0.2] }, 12);
-    const head = new Shape()
-      .ball(0.23, 0.2, 0.2, look.fur, { at: [0, 0.06, 0] }, 18)
-      .ball(cat ? 0.1 : 0.11, cat ? 0.065 : 0.085, cat ? 0.06 : 0.11, look.light, { at: [0, -0.02, 0.17] }, 12)
-      .ball(cat ? 0.022 : 0.035, cat ? 0.016 : 0.026, 0.02, cat ? PINK : INK, { at: [0, cat ? 0.012 : 0.025, cat ? 0.228 : 0.275] }, 8);
-    if (id === 'shiba') for (const side of [-1, 1]) head.ball(0.08, 0.07, 0.06, look.light, { at: [side * 0.12, -0.02, 0.14] }, 10);
-    if (id === 'husky') head.ball(0.14, 0.11, 0.07, look.light, { at: [0, 0, 0.145] }, 12);
-    for (const side of [-1, 1]) {
-      head.ball(0.035, 0.02, 0.015, PINK, { at: [side * 0.15, -0.02, 0.15], rot: [0, side * 0.6, 0] }, 7);
-      if (id === 'bichon') head.ball(0.07, 0.13, 0.08, look.ear, { at: [side * 0.22, 0.04, -0.01] }, 10);
-      else {
-        // 三角形的耳朵
-        const wide = cat ? 0.085 : 0.08;
-        head.tube(0.008, wide, 0.17, side > 0 && id === 'calico' ? '#f0923a' : id === 'calico' ? '#4b3a3c' : look.ear, { at: [side * 0.135, 0.18, -0.01], rot: [0, 0, side * -0.3], scale: [1, 1, 0.6] }, 10);
-        head.tube(0.005, wide * 0.6, 0.11, PINK, { at: [side * 0.137, 0.185, 0.035], rot: [0.12, 0, side * -0.3], scale: [1, 1, 0.4] }, 8);
-      }
-    }
-    if (cat) for (const side of [-1, 1]) for (const dy of [-0.02, 0.015]) head.box(0.14, 0.006, 0.006, '#ffffff', { at: [side * 0.17, -0.02 + dy, 0.17], rot: [0, side * 0.35, side * dy * 8] }, 0.002);
-    look.marks?.(body, head);
-
+    const { x, y, z, size, color } = model.eyes;
     const eyes = new Shape();
     const shut = new Shape();
-    for (const side of [-1, 1]) {
-      eyes.ball(0.034, 0.045, 0.02, INK, { at: [side * 0.085, 0.07, 0.19] }, 10).ball(0.012, 0.015, 0.01, '#ffffff', { at: [side * 0.085 + 0.012, 0.09, 0.207] }, 6);
-      shut.ring(0.034, 0.008, INK, { at: [side * 0.085, 0.06, 0.2] }, Math.PI);
+    const lids = color === undefined || id === 'husky' ? INK : color;
+    for (const side of SIDES) {
+      if (color) eyes.ball(0.04 * size, 0.047 * size, 0.018, color, { at: [side * x, y, z - 0.002] }, 10).ball(0.02 * size, 0.034 * size, 0.018, INK, { at: [side * x, y, z + 0.006] }, 8);
+      else eyes.ball(0.034 * size, 0.045 * size, 0.02, INK, { at: [side * x, y, z] }, 10);
+      eyes.ball(0.012, 0.015, 0.01, WHITE, { at: [side * x + 0.012, y + 0.02, z + 0.018] }, 6);
+      shut.ring(0.034 * size, 0.008, lids, { at: [side * x, y - 0.01, z + 0.01] }, Math.PI);
     }
     this.open = eyes.mesh();
     this.closed = shut.mesh();
     this.open.castShadow = this.closed.castShadow = false;
     this.head.add(head.mesh(), this.open, this.closed);
-    this.head.position.set(0, 0.47, 0.24);
+    this.head.position.set(...model.headAt);
 
-    for (const [x, z] of [[-0.09, 0.15], [0.09, 0.15], [-0.09, -0.16], [0.09, -0.16]] as const) {
-      const leg = new THREE.Group();
-      leg.add(new Shape().tube(0.05, 0.045, 0.2, look.fur, { at: [0, -0.2, 0] }, 10).ball(0.055, 0.04, 0.065, look.light, { at: [0, -0.18, 0.015] }, 8).mesh());
-      leg.position.set(x, 0.22, z);
-      this.legs.push(leg);
+    const { leg } = model;
+    this.tall = leg.length;
+    for (const [side, at] of [[-1, leg.front], [1, leg.front], [-1, leg.back], [1, leg.back]] as const) {
+      const group = new THREE.Group();
+      group.add(new Shape().tube(leg.r, leg.r * 0.85, leg.length, leg.color, { at: [0, -leg.length, 0] }, 10).ball(leg.r * 1.12, 0.036, leg.r * 1.4, leg.paw, { at: [0, -leg.length + 0.015, 0.015] }, 9).mesh());
+      group.position.set(side * leg.x, leg.length + 0.02, at);
+      this.legs.push(group);
     }
-
-    const tail = new Shape();
-    if (cat) for (let i = 0; i < 6; i++) tail.ball(0.04, 0.05, 0.04, i === 5 && id !== 'orange' ? look.light : look.tail, { at: [0, i * 0.06, -0.05 - Math.sin(i * 0.5) * 0.05] }, 8);
-    else if (id === 'bichon') tail.ball(0.1, 0.1, 0.1, look.tail, { at: [0, 0.08, -0.02] }, 10);
-    else for (let i = 0; i < 6; i++) tail.ball(0.055, 0.055, 0.055, i > 3 ? look.light : look.tail, { at: [0, 0.03 + Math.sin(i * 0.55) * 0.13, -0.06 + Math.cos(i * 0.75) * 0.06] }, 8);
     this.tail.add(tail.mesh());
-    this.tail.position.set(0, 0.36, -0.24);
+    this.tail.position.set(...model.tailAt);
 
     this.body.add(body.mesh(), this.head, this.tail, ...this.legs);
     this.add(this.body);
@@ -144,10 +288,11 @@ export class Pet extends THREE.Group {
     if (mood === 'walk') body.position.y = Math.abs(step) * 0.025;
     else if (mood === 'sit') {
       body.rotation.x = -0.42;
-      body.position.set(0, -0.015, 0);
+      body.position.set(0, -0.015 - Math.max(0, this.tall - 0.18) * 0.3, 0);
       head.rotation.x = 0.42;
     } else if (mood === 'sleep') {
-      body.position.y = -0.14 + Math.sin(t * 1.6) * 0.006;
+      // 趴下來，肚子貼到地
+      body.position.y = 0.06 - this.tall + Math.sin(t * 1.6) * 0.006;
       head.rotation.set(0.35, 0.5, 0.15);
     } else if (mood === 'happy') {
       body.position.y = Math.abs(Math.sin(t * 8)) * 0.14;

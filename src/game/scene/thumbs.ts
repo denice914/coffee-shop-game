@@ -9,7 +9,9 @@ import type { AccessoryId, Look } from '../outfits.ts';
 import { accessoryShape } from './accessories.ts';
 import { Person } from './people.ts';
 import type { Theme } from './place.ts';
-import { itemObject } from './room.ts';
+import type { DecorId } from '../decors.ts';
+import { layoutOf, newShop } from '../shop.ts';
+import { buildRoom, itemObject } from './room.ts';
 import { solid, type Vec } from './shape.ts';
 
 const SIZE = 220;
@@ -28,8 +30,11 @@ function openStudio() {
 }
 
 /** 把模型放進攝影棚拍一張；angle 越大，鏡頭越高。 */
-function shoot(object: THREE.Object3D, [cx, cy, cz]: Vec, radius: number, angle: number): string {
+function shoot(object: THREE.Object3D, [cx, cy, cz]: Vec, radius: number, angle: number, [w, h] = [SIZE, SIZE]): string {
   const { renderer, scene, camera, glow } = (studio ??= openStudio());
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
   const distance = (radius / Math.sin((10 * Math.PI) / 180)) * 1.02;
   camera.position.set(cx + Math.sin(0.45) * Math.cos(angle) * distance, cy + Math.sin(angle) * distance, cz + Math.cos(0.45) * Math.cos(angle) * distance);
   camera.lookAt(new THREE.Vector3(cx, cy, cz));
@@ -44,7 +49,9 @@ function shoot(object: THREE.Object3D, [cx, cy, cz]: Vec, radius: number, angle:
   object.traverse((part) => {
     if (!(part instanceof THREE.Mesh)) return;
     part.geometry.dispose();
-    if (part.material !== solid && part.material !== glow) part.material.dispose();
+    if (part.material === solid || part.material === glow) return;
+    part.material.map?.dispose();
+    part.material.dispose();
   });
   return photo;
 }
@@ -55,9 +62,22 @@ export function photoOfGoods(id: GoodsId): string {
   return photo;
 }
 
+/** 一款裝潢的樣子：從店裡的角度拍最小的店，不含家具。 */
+export function photoOfDecor(id: DecorId): string {
+  let photo = photos.get(`decor-${id}`);
+  if (photo) return photo;
+  const { root, views } = buildRoom(layoutOf(newShop()), id, () => (ctx, w, h) => {
+    ctx.fillStyle = '#a8e0ff';
+    ctx.fillRect(0, 0, w, h);
+  });
+  views.night.visible = false;
+  photos.set(`decor-${id}`, (photo = shoot(root, [6.6, 0.9, 2.6], 4.3, 0.5, [480, 240])));
+  return photo;
+}
+
 export function photoOfPet(id: PetId): string {
   let photo = photos.get(id);
-  if (!photo) photos.set(id, (photo = shoot(new Pet(id), [0, 0.38, 0], 0.46, 0.25)));
+  if (!photo) photos.set(id, (photo = shoot(new Pet(id), [0, 0.45, 0], 0.55, 0.25)));
   return photo;
 }
 

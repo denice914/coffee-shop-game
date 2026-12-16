@@ -1,6 +1,7 @@
 // 「星空月夜」家具的模型。中心在原點、正面朝 +z；會發光的零件放進 glow。
 import type { StarKind } from '../furniture.ts';
-import { GOLD, WHITE, crescent, disc, ring, seatSet, star, type Build, type SeatLook } from './parts.ts';
+import { GOLD, WHITE, crescent, disc, ring, star, type Build } from './parts.ts';
+import { seatSet, type SeatLook } from './seats.ts';
 import { Shape, type Vec } from './shape.ts';
 
 const DEEP = '#2a2f86';
@@ -54,6 +55,7 @@ function face(s: Shape, y: number, z: number, gap: number, k = 1): void {
 const SIDE: Vec = [0, Math.PI / 2, 0];
 
 const MOON_SEAT: SeatLook = {
+  forms: { rug: 'round', table: 'oval', stool: 'pedestal', arm: 'slab' },
   rug: [YELLOW, '#5a68e0'], frame: DEEP, cushion: NIGHT, arm: '#5f70ee', top: CREAM, edge: YELLOW, leg: GOLD, stool: YELLOW,
   back(s) {
     s.box(0.2, 0.46, 1.5, NIGHT, { at: [-0.36, 0.36, 0] }, 0.09);
@@ -64,6 +66,7 @@ const MOON_SEAT: SeatLook = {
 };
 
 const CLOUD_SEAT: SeatLook = {
+  forms: { rug: 'scallop', table: 'drum', stool: 'basket', arm: 'balls' },
   rug: [WHITE, '#b9dcff'], frame: SKY, cushion: WHITE, arm: '#eef5ff', top: WHITE, edge: SKY, leg: SKY, stool: WHITE,
   back(s) {
     for (const [z, y, r] of [[-0.62, 0.62, 0.26], [-0.24, 0.78, 0.34], [0.2, 0.84, 0.36], [0.6, 0.64, 0.27]] as const) s.ball(0.2, r, r, WHITE, { at: [-0.34, y, z] }, 16);
@@ -74,6 +77,7 @@ const CLOUD_SEAT: SeatLook = {
 };
 
 const GALAXY_SEAT: SeatLook = {
+  forms: { rug: 'stripe', table: 'trestle', stool: 'cube', arm: 'rail' },
   rug: [LILAC, '#6a4fd8'], frame: INK, cushion: VIOLET, arm: '#a98bff', top: LILAC, edge: VIOLET, leg: GOLD, stool: ROSE,
   back(s) {
     s.put(planet(0.3, ROSE, WHITE, YELLOW), { at: [-0.34, 0.86, -0.4], rot: SIDE, scale: [0.95, 0.95, 0.6] });

@@ -2,7 +2,8 @@ import './style.css';
 import { MENU, daysToNewItem, itemsFor, newItems, type StationId } from './game/menu.ts';
 import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, buyChance, highestPrice, shelfRoom, type GoodsId, type Stock } from './game/goods.ts';
 import { loadSave, newSave, writeSave, type Owned, type Save } from './game/save.ts';
-import { LEVELS, PLACES, PLACE_IDS, comfortStars, expanded, layoutOf, petComfort } from './game/shop.ts';
+import { DECOR_IDS, DECOR_INFO, ownsDecor, type DecorId, type StyleDecorId } from './game/decors.ts';
+import { LEVELS, PLACES, PLACE_IDS, comfortStars, decorOf, expanded, layoutOf, petComfort } from './game/shop.ts';
 import {
   CATEGORIES,
   COMFORT_REPEAT,
@@ -184,6 +185,9 @@ function buy(price: number, change: Partial<Save>): void {
   showManage();
 }
 
+const MANAGE_TABS = { decor: '🎨 換裝潢', room: '🔨 擴建搬家' };
+let managing: keyof typeof MANAGE_TABS = 'decor';
+
 function showManage(): void {
   const { shop, places } = save;
   const next = LEVELS[shop.level + 1];
@@ -217,8 +221,48 @@ function showManage(): void {
     });
   });
   setText('manage-coins', `🪙 ${save.coins}`);
-  $('manage-cards').replaceChildren(expand, ...moves);
+  $('manage-tabs').replaceChildren(
+    ...(Object.keys(MANAGE_TABS) as (keyof typeof MANAGE_TABS)[]).map((id) => {
+      const button = Object.assign(document.createElement('button'), { textContent: MANAGE_TABS[id], className: id === managing ? 'on' : '' });
+      button.addEventListener('click', () => {
+        managing = id;
+        showManage();
+        $('manage-cards').scrollLeft = 0;
+      });
+      return button;
+    }),
+  );
+  $('manage-cards').replaceChildren(...(managing === 'decor' ? DECOR_IDS.map(decorCard) : [expand, ...moves]));
   go('manage');
+}
+
+/** 換裝潢；地點原本的樣子不記下來，搬家時才會跟著換。 */
+function withDecor(id: DecorId): Save['shop'] {
+  const { decor: _, ...shop } = save.shop;
+  return id === shop.place ? shop : { ...shop, decor: id };
+}
+
+function decorCard(id: DecorId): HTMLElement {
+  const { name, icon, about, price } = DECOR_INFO[id];
+  const title = `${icon} ${name}`;
+  const now = decorOf(save.shop) === id;
+  const use = () => buy(0, { shop: withDecor(id) });
+  const box = now
+    ? card(title, [about, '目前的裝潢'])
+    : ownsDecor(save, id)
+      ? card(title, [about], { label: '換上', price: 0, run: use })
+      : price === 0
+        ? card(title, [about, `買下「${PLACES[id as keyof typeof PLACES].name}」這個地點就送`])
+        : card(title, [about], {
+            label: '買下',
+            price,
+            run: () => {
+              if (confirm(`要花 ${price} 金幣把店面換成「${name}」嗎？買下後隨時可以換回來`)) buy(price, { shop: withDecor(id), decors: [...save.decors, id as StyleDecorId] });
+            },
+          });
+  box.prepend(Object.assign(document.createElement('img'), { src: view.decorPhoto(id), alt: '' }));
+  if (now) box.className = 'on';
+  return box;
 }
 
 function card(title: string, lines: string[], action?: { label: string; price: number; blocked?: boolean; run: () => void }): HTMLElement {
@@ -625,6 +669,7 @@ function showEvents(events: GameEvent[]): void {
     else if (play === 'hop') playEffect('boing');
     else if (play === 'launch') playEffect('launch');
     else if (play === 'float') playEffect('hover');
+    else if (play === 'rock') playEffect('boing');
     else playEffect('sparkle');
   }
 }

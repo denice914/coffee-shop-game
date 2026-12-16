@@ -11,23 +11,13 @@ const PLANK = ['#e9c08a', '#dfb177', '#f0cb9a'];
 const BRIGHT = ['#ff6b6b', '#ffd23f', '#2bb7c9', '#ffffff'];
 
 const THEME: Theme = {
-  wall: '#fff3d6',
-  side: '#8fe0f2',
-  panel: '#d5f1f7',
-  trim: '#2f6f9f',
-  backdrop: ['#39b7cf', '#6fd0e0'],
-  drinkBar: ['#2f9fd0', '#a5def2'],
-  dessertBar: ['#ff8a6b', '#ffd0bf'],
-  floor: [[44, 70, 90], [190, 42, 68]],
   rugs: ['#cdeff5', '#ffe9b8'],
   sofas: [
-    { cushion: '#ff7d6b', pillow: '#ffffff' },
-    { cushion: '#2f8fd0', pillow: '#ffd23f' },
-    { cushion: '#ffc23d', pillow: '#2bb7c9' },
-    { cushion: '#2dbfae', pillow: '#ff8a8a' },
+    { form: 'peacock', cushion: '#ff7d6b', pillow: '#ffffff' },
+    { form: 'deck', cushion: '#2f8fd0', pillow: '#ffd23f' },
+    { form: 'shell', cushion: '#ffc23d', pillow: '#2bb7c9' },
+    { form: 'boat', cushion: '#2dbfae', pillow: '#ff8a8a' },
   ],
-  oven: false,
-  decorate: surfCorner,
   mascot: beachChair,
 };
 
@@ -275,23 +265,6 @@ function ball(s: Shape, x: number, y: number, z: number, r: number): void {
 }
 
 // ---------- 店內擺設 ----------
-
-/** 左後方角落：衝浪板架和冰桶 */
-function surfCorner(s: Shape): void {
-  s.box(1.5, 0.08, 1.3, '#e9c08a', { at: [0.85, 0, 1.3] }, 0.03);
-  [['#ff7d6b', '#ffffff'], ['#ffd23f', '#2f8fd0'], ['#2dbfae', '#ffffff']].forEach(([color, stripe], i) => {
-    const board = new Shape()
-      .ball(0.23, 1.15, 0.06, color!, { at: [0, 1.15, 0] }, 16)
-      .ball(0.06, 1.0, 0.065, stripe!, { at: [0, 1.15, 0.01] }, 10);
-    s.put(board, { at: [0.38 + i * 0.46, 0.06, 0.75 + i * 0.12], rot: [-0.12, 0.12, 0] });
-  });
-  s.box(0.75, 0.42, 0.5, '#2f8fd0', { at: [0.7, 0.08, 1.75] }, 0.06).box(0.8, 0.13, 0.55, '#ffffff', { at: [0.7, 0.48, 1.75] }, 0.05);
-  ball(s, 1.35, 0.3, 1.85, 0.24);
-  // 側牆上的救生圈
-  for (let i = 0; i < 8; i++) {
-    s.ring(0.34, 0.1, i % 2 ? '#ffffff' : '#ff5c5c', { at: [0.1, 2.2, 1.7], rot: [0, Math.PI / 2, (i / 8) * Math.PI * 2] }, Math.PI / 4);
-  }
-}
 
 function beachChair(s: Shape): void {
   const c = new Shape();

@@ -1,5 +1,6 @@
 // 店的擴建等級和地點：名稱、價格和對規則的影響。外觀在 scene/ 底下。
 import { STAR_PATIENCE, STAR_SPENDING, starsOf } from './furniture.ts';
+import type { DecorId } from './decors.ts';
 import { ROOMS, buildLayout, growItems, type Item, type Layout } from './layout.ts';
 import type { StationId } from './menu.ts';
 import { PET_COMFORT, type PetId } from './pets.ts';
@@ -8,6 +9,8 @@ export type PlaceId = 'city' | 'seaside';
 
 export interface Shop {
   place: PlaceId;
+  /** 換過的裝潢；沒有就是這個地點原本的樣子 */
+  decor?: DecorId;
   /** 已經擴建幾次，0 到 3 */
   level: number;
   /** 玩家自己的擺法；沒有就用這個等級的預設擺法 */
@@ -59,6 +62,9 @@ export const PLACES: Record<PlaceId, PlaceInfo> = {
   city: { name: '城市街角', icon: '🏙️', about: '熱鬧的街區，車來人往', price: 0, spending: 1 },
   seaside: { name: '海邊', icon: '🏖️', about: '沙灘、椰子樹和帆船，客人消費多 10%', price: 4000, spending: 1.1 },
 };
+
+/** 現在的裝潢 */
+export const decorOf = ({ decor, place }: Shop): DecorId => decor ?? place;
 
 export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
 

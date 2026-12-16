@@ -280,7 +280,7 @@ export class Crew {
       options.push({ at, face: pet, act: 'pat', mood: 'happy', icon: '💗', seconds: 3.5, arrive: cuddle });
     }
     // 沒有聲音的互動家具才自己玩，不然會突然安靜地彈琴。
-    const toys = items.flatMap((item, i) => (!item.away && ['spin', 'hop', 'launch', 'float', 'stargaze'].includes(KINDS[item.kind].play ?? '') ? [i] : []));
+    const toys = items.flatMap((item, i) => (!item.away && ['spin', 'hop', 'launch', 'float', 'stargaze', 'rock', 'wish'].includes(KINDS[item.kind].play ?? '') ? [i] : []));
     if (toys.length > 0) {
       const index = pick(toys);
       const [x0, , x1, y1] = boxOf(items[index]!);

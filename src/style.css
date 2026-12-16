@@ -83,10 +83,15 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   background: rgba(255, 250, 243, .95); border-radius: 20px; padding: 8px 14px 12px; box-shadow: 0 4px 18px rgba(60, 30, 40, .4);
 }
 #manage header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
-#manage h2 { margin: 0; font-size: 18px; }
+#manage-tabs { display: flex; gap: 4px; }
+#manage-tabs button { white-space: nowrap; font-size: 15px; font-weight: 700; min-height: 36px; padding: 4px 13px; border-radius: 99px; }
+#manage-tabs button.on { background: #ffc2d3; color: #8c2346; }
 #manage header .big { margin-left: auto; font-size: 15px; padding: 6px 20px; }
 #manage-cards { display: flex; gap: 10px; overflow-x: auto; }
 #manage section { flex: 1 0 180px; display: flex; flex-direction: column; background: #fbe9d2; border-radius: 14px; padding: 8px 12px; }
+#manage section img { width: 100%; aspect-ratio: 2; object-fit: cover; border-radius: 10px; margin-bottom: 4px; background: #cfefff; }
+#manage section.on { outline: 3px solid #ff8fb0; outline-offset: -3px; }
+#manage .buy { white-space: nowrap; }
 #manage h3 { margin: 0 0 2px; font-size: 15px; }
 #manage ul { margin: 0 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.4; }
 .buy { margin-top: auto; min-height: 38px; background: #e07a5f; color: #fff; font-weight: 700; border-radius: 99px; padding: 4px 12px; }

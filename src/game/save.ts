@@ -1,4 +1,5 @@
 // 單人模式的存檔。多人的店之後會用另一個 key，兩邊分開計算。
+import { STYLE_DECOR_IDS, ownsDecor, type DecorId, type StyleDecorId } from './decors.ts';
 import { KINDS } from './furniture.ts';
 import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, highestPrice, type GoodsId } from './goods.ts';
 import { ROOMS, repairItems, type Item } from './layout.ts';
@@ -24,6 +25,8 @@ export interface Save {
   shop: Shop;
   /** 已經付過搬家費的地點 */
   places: PlaceId[];
+  /** 買過的裝潢 */
+  decors: StyleDecorId[];
   goods: Partial<Record<GoodsId, Owned>>;
   /** 累計賣出幾件貨架商品 */
   sold: number;
@@ -33,7 +36,7 @@ export interface Save {
   looks: Looks;
 }
 
-export const newSave = (): Save => ({ version: 1, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS });
+export const newSave = (): Save => ({ version: 1, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
@@ -73,10 +76,13 @@ export function loadSave(): Save | null {
     const items = checkItems(level, saved.items);
     const owned: unknown[] | undefined = saved.pets;
     const pets: PetId[] = Array.isArray(owned) ? [...new Set(owned.filter((id): id is PetId => PET_IDS.includes(id as PetId)))].slice(0, petLimit(level)) : [];
-    const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(items && { items }), ...(pets.length > 0 && { pets }) };
+    const bought: unknown = data.decors;
+    const decors = STYLE_DECOR_IDS.filter((id) => Array.isArray(bought) && bought.includes(id));
+    const decor: DecorId | undefined = saved.decor && ownsDecor({ places, decors }, saved.decor) ? saved.decor : undefined;
+    const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(decor && { decor }), ...(items && { items }), ...(pets.length > 0 && { pets }) };
     const sold = isCount(data.sold) ? data.sold : 0;
     const wardrobe = checkOwned(data.owned);
-    return { version: 1, day: data.day!, coins: data.coins!, served: data.served!, shop, places, goods: checkGoods(data.goods), sold, owned: wardrobe, looks: checkLooks(data.looks, wardrobe) };
+    return { version: 1, day: data.day!, coins: data.coins!, served: data.served!, shop, places, decors, goods: checkGoods(data.goods), sold, owned: wardrobe, looks: checkLooks(data.looks, wardrobe) };
   } catch {
     return null;
   }
