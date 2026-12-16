@@ -2,6 +2,7 @@
 import { KINDS } from './furniture.ts';
 import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, highestPrice, type GoodsId } from './goods.ts';
 import { ROOMS, repairItems, type Item } from './layout.ts';
+import { PET_IDS, petLimit, type PetId } from './pets.ts';
 import { LEVELS, PLACES, newShop, type PlaceId, type Shop } from './shop.ts';
 
 const KEY = 'coffee-save-solo';
@@ -65,7 +66,9 @@ export function loadSave(): Save | null {
     const saved = data.shop ?? newShop();
     const level = Number.isInteger(saved.level) && saved.level >= 0 && saved.level < LEVELS.length ? saved.level : 0;
     const items = checkItems(level, saved.items);
-    const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(items && { items }) };
+    const owned: unknown[] | undefined = saved.pets;
+    const pets: PetId[] = Array.isArray(owned) ? [...new Set(owned.filter((id): id is PetId => PET_IDS.includes(id as PetId)))].slice(0, petLimit(level)) : [];
+    const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(items && { items }), ...(pets.length > 0 && { pets }) };
     const sold = isCount(data.sold) ? data.sold : 0;
     return { version: 1, day: data.day!, coins: data.coins!, served: data.served!, shop, places, goods: checkGoods(data.goods), sold };
   } catch {

@@ -3,12 +3,14 @@ import * as THREE from 'three';
 import { KINDS, type ItemKind } from '../furniture.ts';
 import type { GoodsId } from '../goods.ts';
 import { goodsShape } from './goods.ts';
+import type { PetId } from '../pets.ts';
+import { Pet } from './pets.ts';
 import type { Theme } from './place.ts';
 import { itemObject } from './room.ts';
 import { solid, type Vec } from './shape.ts';
 
 const SIZE = 220;
-const photos = new Map<ItemKind | GoodsId, string>();
+const photos = new Map<ItemKind | GoodsId | PetId, string>();
 let studio: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; glow: THREE.Material } | null = null;
 
 function openStudio() {
@@ -43,6 +45,12 @@ function shoot(object: THREE.Object3D, [cx, cy, cz]: Vec, radius: number, angle:
 export function photoOfGoods(id: GoodsId): string {
   let photo = photos.get(id);
   if (!photo) photos.set(id, (photo = shoot(goodsShape(id).mesh(), [0, 0.13, 0], 0.17, 0.35)));
+  return photo;
+}
+
+export function photoOfPet(id: PetId): string {
+  let photo = photos.get(id);
+  if (!photo) photos.set(id, (photo = shoot(new Pet(id), [0, 0.38, 0], 0.46, 0.25)));
   return photo;
 }
 

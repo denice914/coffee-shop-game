@@ -5,7 +5,8 @@
 
 import { ITEM_IDS, MENU, type ItemId, type StationId } from './menu.ts';
 import { GOODS, buyChance, shelfRoom, shelved, visitChance, type GoodsId, type Stock } from './goods.ts';
-import { DOOR, QUEUE, START, atCounter, pathOut, pathTo, pathToQueue, pathToSeat, pathToShelf, pathToTable, type Layout, type Point } from './layout.ts';
+import { KINDS } from './furniture.ts';
+import { DOOR, QUEUE, START, atCounter, boxOf, pathOut, pathTo, pathToNear, pathToQueue, pathToSeat, pathToShelf, pathToTable, type Layout, type Point } from './layout.ts';
 import { LEVELS, comfortStars, layoutOf, newShop, patienceOf, spendingOf, type Shop } from './shop.ts';
 
 export const DAY_SECONDS = 180;
@@ -22,13 +23,21 @@ const MAX_TASKS = 6;
 const EAT_SECONDS = 6;
 /** 站在貨架前看多久 */
 const LOOK_SECONDS = 2.2;
+const PLAY_SECONDS = 1.6;
+/** 玩家具讓等待中的客人恢復多少耐心，幾秒後才能再一次 */
+const CHEER = 0.12;
+const CHEER_SECONDS = 25;
 const TWO_ITEMS_CHANCE = 0.35;
 
 export type Action =
   | { kind: 'table'; seat: number }
   | { kind: 'make'; item: ItemId }
   | { kind: 'pickup'; station: StationId; slot: number }
-  | { kind: 'trash' };
+  | { kind: 'trash' }
+  /** 走到店裡的某個地方 */
+  | { kind: 'walk'; x: number; y: number }
+  /** 走過去玩第幾件家具 */
+  | { kind: 'play'; item: number };
 
 export interface Player extends Point {
   id: string;
@@ -88,6 +97,8 @@ export interface GameState {
   stations: Record<StationId, (Slot | null)[]>;
   /** 貨架上的商品，賣掉就變少 */
   goods: Stock[];
+  /** 還要幾秒，玩家具才能再讓客人開心一次 */
+  cheer: number;
   stats: DayStats;
 }
 
@@ -96,6 +107,8 @@ export type GameEvent =
   | { kind: 'sold'; id: GoodsId; amount: number; x: number; y: number }
   | { kind: 'tooDear'; x: number; y: number }
   | { kind: 'angry'; x: number; y: number }
+  /** 開始玩家具；cheered 代表客人的耐心有恢復 */
+  | { kind: 'play'; item: number; cheered: boolean; x: number; y: number }
   | { kind: 'blocked'; text: string; x: number; y: number }
   | { kind: 'closed' };
 
@@ -119,13 +132,14 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
       dessert: stations.dessert.slots.map(() => null),
     },
     goods: goods.slice(0, shelfRoom(layout)).map((stock) => ({ ...stock })),
+    cheer: 0,
     stats: { sales: 0, tips: 0, served: 0, lost: 0, goods: 0, sold: 0 },
   };
 }
 
 // ---------- 操作 ----------
 
-export function isValidAction({ tables, stations }: Layout, action: Action): boolean {
+export function isValidAction({ tables, stations, items }: Layout, action: Action): boolean {
   switch (action.kind) {
     case 'table':
       return Number.isInteger(action.seat) && action.seat >= 0 && action.seat < tables.length;
@@ -135,21 +149,42 @@ export function isValidAction({ tables, stations }: Layout, action: Action): boo
       return Object.hasOwn(stations, action.station) && stations[action.station].slots[action.slot] !== undefined;
     case 'trash':
       return true;
+    case 'walk':
+      return Number.isFinite(action.x) && Number.isFinite(action.y);
+    case 'play':
+      return isPlayable(items[action.item]);
     default:
       return false;
   }
 }
 
+const isPlayable = (item: Layout['items'][number] | undefined): boolean => item !== undefined && !item.away && KINDS[item.kind].play !== undefined;
+
+/** 走動和玩家具是閒事：打烊後也能做，有正事時就讓開。 */
+const isIdle = (action: Action | undefined): boolean => action?.kind === 'walk' || action?.kind === 'play';
+
 /** 排進待辦。回傳 false 代表沒有收下。 */
 export function act(state: GameState, playerId: string, action: Action): boolean {
   const player = state.players.find((p) => p.id === playerId);
-  if (!player || playerId === HELPER || state.phase !== 'open' || !isValidAction(layoutOf(state.shop), action)) return false;
+  if (!player || playerId === HELPER || !isValidAction(layoutOf(state.shop), action)) return false;
+  if (state.phase !== 'open' && !isIdle(action)) return false;
+  if (isIdle(player.tasks[0])) {
+    player.tasks = [];
+    player.path = null;
+    player.busy = 0;
+  } else if (isIdle(action) && player.tasks.length > 0) return false;
   if (player.tasks.length >= MAX_TASKS) return false;
   // 連點同一張桌子或同一個餐點只算一次；連點製作則是真的要做兩份。
   const last = player.tasks.at(-1);
   if (last && action.kind !== 'make' && JSON.stringify(last) === JSON.stringify(action)) return false;
   player.tasks.push(action);
   return true;
+}
+
+/** 玩家具時站在正前方 */
+function playSpot(item: Layout['items'][number]): Point {
+  const [x0, , x1, y1] = boxOf(item);
+  return { x: (x0 + x1) / 2, y: y1 + 0.35 };
 }
 
 function pathToTask(layout: Layout, from: Point, action: Action): Point[] {
@@ -163,14 +198,23 @@ function pathToTask(layout: Layout, from: Point, action: Action): Point[] {
       return pathTo(layout, from, atCounter(stations[action.station].slots[action.slot]!));
     case 'trash':
       return pathTo(layout, from, atCounter(trash.x));
+    case 'walk':
+      return pathToNear(layout, from, action);
+    case 'play':
+      return pathToNear(layout, from, playSpot(layout.items[action.item]!));
   }
 }
 
 // ---------- 時間前進 ----------
 
 export function step(state: GameState, dt: number): GameEvent[] {
-  if (state.phase !== 'open') return [];
   const events: GameEvent[] = [];
+  if (state.phase !== 'open') {
+    // 打烊後玩家還是可以在店裡走動、玩家具。
+    for (const player of state.players) if (isIdle(player.tasks[0])) stepPlayer(state, player, dt, events);
+    return events;
+  }
+  state.cheer = Math.max(0, state.cheer - dt);
   state.timeLeft = Math.max(0, state.timeLeft - dt);
 
   for (const slots of Object.values(state.stations)) {
@@ -237,11 +281,21 @@ function stepPlayer(state: GameState, player: Player, dt: number, events: GameEv
   const check = checkTask(state, player, task);
   if (typeof check === 'number') {
     player.busy = check;
+    if (task.kind === 'play') events.push({ kind: 'play', item: task.item, cheered: cheerUp(state), x: player.x, y: player.y });
   } else {
     if (player.id !== HELPER) events.push({ kind: 'blocked', text: check, x: player.x, y: player.y });
     player.tasks.shift();
     player.path = null;
   }
+}
+
+/** 店裡有人玩家具，等待中的客人心情會變好。 */
+function cheerUp(state: GameState): boolean {
+  const waiting = state.customers.filter((c) => Number.isFinite(patienceSeconds(c)));
+  if (state.cheer > 0 || waiting.length === 0) return false;
+  state.cheer = CHEER_SECONDS;
+  for (const c of waiting) c.patience = Math.min(1, c.patience + CHEER);
+  return true;
 }
 
 /** 到定點後看能不能做：能做就回傳秒數，不能做就回傳原因。 */
@@ -265,6 +319,10 @@ function checkTask(state: GameState, player: Player, task: Action): number | str
     }
     case 'trash':
       return player.hands.length > 0 ? 0.3 : '手上沒有東西';
+    case 'walk':
+      return 0.05;
+    case 'play':
+      return PLAY_SECONDS;
   }
 }
 

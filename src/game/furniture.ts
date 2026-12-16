@@ -31,6 +31,9 @@ export interface Rack {
   count: number;
 }
 
+/** 點了會怎麼動：三種樂器會奏樂，其他的會轉圈、彈跳、發射、飄起來、看流星 */
+export type PlayKind = 'piano' | 'jukebox' | 'musicBox' | 'spin' | 'hop' | 'launch' | 'float' | 'stargaze';
+
 export interface Furniture {
   name: string;
   icon: string;
@@ -46,6 +49,8 @@ export interface Furniture {
   flat?: true;
   /** 可以擺商品的貨架 */
   racks?: Rack[];
+  /** 可以互動 */
+  play?: PlayKind;
   /** 有 sale 的才會出現在家具商店 */
   sale?: { category: Category; price: number; goal?: Goal };
 }
@@ -61,7 +66,7 @@ const BASE: Record<BaseKind, Furniture> = {
   table: { name: '座位', icon: '🛋️', ...TABLE, comfort: 0 },
   planter: { name: '花架', icon: '🌷', box: [-0.55, -0.17, 0.55, 0.17], solids: [[-0.55, -0.17, 0.55, 0.17]], height: 0.9, comfort: 1 },
   plant: { name: '盆栽', icon: '🪴', box: [-0.28, -0.28, 0.28, 0.28], solids: [[-0.22, -0.22, 0.22, 0.22]], height: 1, comfort: 1 },
-  piano: { name: '鋼琴', icon: '🎹', box: [-1, -0.8, 0.45, 0.8], solids: [[-1, -0.25, -0.5, 0.25], [-0.5, -0.8, 0.45, 0.8]], height: 1.3, comfort: 1 },
+  piano: { name: '鋼琴', icon: '🎹', box: [-1, -0.8, 0.45, 0.8], solids: [[-1, -0.25, -0.5, 0.25], [-0.5, -0.8, 0.45, 0.8]], height: 1.3, comfort: 1, play: 'piano' },
   easel: { name: '立牌', icon: '🪧', box: [-0.4, -0.6, 0.4, 0.2], solids: [[-0.4, -0.5, 0.4, 0.15]], height: 1.3, comfort: 1 },
   mascot: { name: '大擺飾', icon: '🧸', box: [-0.65, -0.75, 0.65, 0.95], solids: [[-0.5, -0.6, 0.5, 0.8]], height: 1.4, comfort: 1 },
 };
@@ -111,17 +116,17 @@ const SWEETS = {
   giftTable: shelf('禮物小桌', '🎁', [0.9, 0.9, 1.1], 340, 6, [[0.55, 0.25, 3]]),
   bookShelf: shelf('食譜書櫃', '📚', [1.1, 0.5, 1.5], 480, 8, [[0.99, 0.34, 4], [0.55, 0.34, 4]]),
 
-  jukebox: thing('toy', '點唱機', '🎵', [0.95, 0.65, 1.6], 1100, 15),
+  jukebox: { ...thing('toy', '點唱機', '🎵', [0.95, 0.65, 1.6], 1100, 15), play: 'jukebox' },
   gingerHouse: thing('toy', '薑餅屋', '🏠', [1.2, 1.1, 1.5], 800, 12),
   balloons: thing('toy', '氣球束', '🎈', [0.6, 0.6, 1.9], 140, 3),
-  bunny: thing('toy', '兔子玩偶', '🐰', [1, 1, 1.5], 560, 9),
+  bunny: { ...thing('toy', '兔子玩偶', '🐰', [1, 1, 1.5], 560, 9), play: 'hop' },
   bigBerry: thing('toy', '巨大草莓', '🍓', [0.9, 0.9, 1.2], 380, 7),
   bigCupcake: thing('toy', '巨大杯子蛋糕', '🧁', [1, 1, 1.5], 700, 11),
   iceSign: thing('toy', '霜淇淋招牌', '🍦', [0.6, 0.5, 1.4], 260, 5),
   trophy: thing('toy', '金咖啡杯獎座', '🏆', [0.7, 0.7, 1.4], 0, 12, { kind: 'stars', count: 3 }),
   cakeTower: thing('toy', '五層大蛋糕', '🎂', [1.1, 1.1, 2], 0, 16, { kind: 'served', count: 300 }),
   fountain: thing('toy', '巧克力噴泉', '🍫', [1.1, 1.1, 1.5], 0, 16, { kind: 'level', count: 2 }),
-  carousel: thing('toy', '旋轉木馬', '🎠', [1.7, 1.7, 2.1], 0, 22, { kind: 'served', count: 600 }),
+  carousel: { ...thing('toy', '旋轉木馬', '🎠', [1.7, 1.7, 2.1], 0, 22, { kind: 'served', count: 600 }), play: 'spin' },
 } satisfies Record<string, Furniture>;
 
 /** 第二套風格：星空月夜，共 30 件，很多件晚上會亮。 */
@@ -150,15 +155,15 @@ const STARS_SET = {
   wishTable: shelf('許願瓶小桌', '🫙', [0.9, 0.9, 1], 350, 6, [[0.55, 0.25, 3]]),
   starBooks: shelf('天文書櫃', '📚', [1.1, 0.5, 1.7], 500, 8, [[0.99, 0.34, 4], [0.55, 0.34, 4]]),
 
-  telescope: thing('toy', '天文望遠鏡', '🔭', [1.1, 1.1, 1.6], 1000, 14),
-  rocket: thing('toy', '玩具火箭', '🚀', [0.9, 0.9, 1.8], 820, 12),
+  telescope: { ...thing('toy', '天文望遠鏡', '🔭', [1.1, 1.1, 1.6], 1000, 14), play: 'stargaze' },
+  rocket: { ...thing('toy', '玩具火箭', '🚀', [0.9, 0.9, 1.8], 820, 12), play: 'launch' },
   globe: thing('toy', '星球儀', '🌏', [0.8, 0.7, 1.3], 420, 7),
   sheep: thing('toy', '綿羊玩偶', '🐑', [1.1, 1, 1.2], 580, 9),
   owl: thing('toy', '貓頭鷹玩偶', '🦉', [0.8, 0.75, 1.1], 400, 7),
   pillows: thing('toy', '星月抱枕堆', '💤', [1, 0.9, 0.8], 180, 4),
-  musicBox: thing('toy', '月夜音樂盒', '🎶', [0.9, 0.9, 1.4], 680, 10),
+  musicBox: { ...thing('toy', '月夜音樂盒', '🎶', [0.9, 0.9, 1.4], 680, 10), play: 'musicBox' },
   saturn: thing('toy', '巨大土星', '🪐', [1.4, 1.2, 1.7], 0, 16, { kind: 'sold', count: 150 }),
-  ufo: thing('toy', '小飛碟', '🛸', [1.2, 1.2, 1.6], 0, 16, { kind: 'level', count: 3 }),
+  ufo: { ...thing('toy', '小飛碟', '🛸', [1.2, 1.2, 1.6], 0, 16, { kind: 'level', count: 3 }), play: 'float' },
   wishBall: thing('toy', '星願水晶球', '🔮', [0.9, 0.9, 1.5], 0, 18, { kind: 'stars', count: 5 }),
   castle: thing('toy', '星空城堡', '🏰', [1.7, 1.5, 2.2], 0, 22, { kind: 'served', count: 1000 }),
 } satisfies Record<string, Furniture>;

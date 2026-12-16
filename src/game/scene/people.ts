@@ -3,7 +3,26 @@ import * as THREE from 'three';
 import { FoodSpot } from './food.ts';
 import { Shape, paint } from './shape.ts';
 
-type Mood = 'calm' | 'happy' | 'angry';
+export type Mood = 'calm' | 'smile' | 'happy' | 'wow' | 'wink' | 'worried' | 'sad' | 'angry';
+/** 手上的動作 */
+export type Act = 'wave' | 'work' | 'carry' | 'cheer' | 'think' | 'pat' | 'dance';
+
+/** 人物檔裡的表情，順序和 tools/avatars/convert.html 一樣 */
+const MORPHS = ['joy', 'angry', 'blink', 'sorrow', 'fun', 'surprised', 'talk', 'wink'] as const;
+type Face = Partial<Record<(typeof MORPHS)[number], number>>;
+
+const FACES: Record<Mood, Face> = {
+  calm: {},
+  smile: { fun: 0.85 },
+  happy: { joy: 1 },
+  wow: { surprised: 1 },
+  wink: { fun: 0.7, wink: 1 },
+  worried: { sorrow: 0.6 },
+  sad: { sorrow: 1 },
+  angry: { angry: 1 },
+};
+/** 沒事的時候偶爾換一下表情 */
+const IDLE_FACES: Mood[] = ['smile', 'calm', 'wink', 'calm', 'smile', 'wow', 'calm'];
 
 /** 請了店員以後，最後一位改當店員，不再當客人 */
 export const CUSTOMER_LOOKS = ['darkness', 'shino', 'neko', 'vita', 'shibu', 'boy'] as const;
@@ -118,10 +137,12 @@ const shadowMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWri
 export interface Pose {
   walking?: boolean;
   sitting?: boolean;
-  working?: boolean;
-  carrying?: boolean;
-  waving?: boolean;
+  act?: Act | undefined;
   mood?: Mood;
+  /** 嘴巴一張一合：說話或吃東西 */
+  talk?: boolean;
+  /** 跟著音樂搖頭 */
+  sway?: boolean;
   headTurn?: number;
 }
 
@@ -134,6 +155,8 @@ export class Person extends THREE.Group {
   private mesh: THREE.SkinnedMesh | null = null;
   private bones: Record<string, THREE.Bone> = {};
   private hipHeight = 0.5;
+  private last = 0;
+  private readonly face = MORPHS.map(() => 0);
 
   constructor(name: AvatarName) {
     super();
@@ -173,13 +196,22 @@ export class Person extends THREE.Group {
     this.body.add(mesh);
   }
 
+  /** 慢慢轉向 */
+  turn(goal: number, dt: number): void {
+    const turn = Math.atan2(Math.sin(goal - this.rotation.y), Math.cos(goal - this.rotation.y));
+    this.rotation.y += turn * Math.min(1, dt * 12);
+  }
+
   animate(time: number, pose: Pose): void {
     const { mesh, bones } = this;
     if (!mesh) return;
     const t = time + this.phase;
     const step = Math.sin(t * 10);
     const swing = pose.walking ? step * 0.6 : 0;
-    this.body.position.y = pose.sitting ? SEAT_HEIGHT + 0.05 - this.hipHeight * SIZE : pose.walking ? Math.abs(step) * 0.05 : 0;
+    const { act } = pose;
+    const beat = Math.sin(t * 7);
+    const hop = act === 'cheer' ? Math.abs(Math.sin(t * 7)) * 0.12 : act === 'dance' ? Math.abs(beat) * 0.05 : 0;
+    this.body.position.y = pose.sitting ? SEAT_HEIGHT + 0.05 - this.hipHeight * SIZE : pose.walking ? Math.abs(step) * 0.05 : hop;
 
     for (const [side, sign] of [['left', 1], ['right', -1]] as const) {
       const leg = bones[`${side}UpperLeg`]!;
@@ -190,24 +222,61 @@ export class Person extends THREE.Group {
       knee.rotation.x = pose.sitting ? 1.15 + Math.sin(t * 1.7 + sign) * 0.08 : pose.walking ? Math.max(0, -step * sign) * 0.7 : 0;
       arm.rotation.set(-swing * sign * 0.8, 0, sign * (0.06 + Math.sin(t * 2) * 0.015));
       elbow.rotation.set(pose.walking ? -0.35 : -0.08, 0, 0);
-      if (pose.carrying) {
-        arm.rotation.x = -0.5;
-        elbow.rotation.x = -1.1;
-      } else if (pose.working) {
-        arm.rotation.x = -0.75 + Math.sin(t * 12 + sign) * 0.22;
-        elbow.rotation.x = -0.8;
+      switch (act) {
+        case 'carry':
+          arm.rotation.x = -0.5;
+          elbow.rotation.x = -1.1;
+          break;
+        case 'work':
+          arm.rotation.x = -0.75 + Math.sin(t * 12 + sign) * 0.22;
+          elbow.rotation.x = -0.8;
+          break;
+        case 'cheer':
+          arm.rotation.set(0, 0, sign * (2.45 + Math.sin(t * 14) * 0.15));
+          elbow.rotation.set(0, 0, 0);
+          break;
+        case 'dance':
+          arm.rotation.set(-0.5 + beat * sign * 0.45, 0, sign * 0.35);
+          elbow.rotation.x = -1.2;
+          break;
       }
     }
-    if (pose.waving) {
+    if (act === 'wave') {
       bones.leftUpperArm!.rotation.set(0, 0, 2.5);
       bones.leftLowerArm!.rotation.set(0, 0, Math.sin(t * 9) * 0.35);
+    } else if (act === 'think') {
+      bones.rightUpperArm!.rotation.set(-0.75, 0, 0.25);
+      bones.rightLowerArm!.rotation.set(-2, 0, 0);
+    } else if (act === 'pat') {
+      bones.rightUpperArm!.rotation.set(-0.9 + Math.sin(t * 8) * 0.12, 0, 0);
+      bones.rightLowerArm!.rotation.set(-0.15, 0, 0);
     }
-    bones.spine!.rotation.set(pose.working ? 0.1 : Math.sin(t * 2) * 0.012, 0, pose.walking ? step * 0.03 : 0);
-    bones.head!.rotation.set(pose.sitting ? 0.02 : 0, pose.headTurn ?? 0, Math.sin(t * 1.3) * 0.04);
+    const lean = act === 'pat' ? 0.4 : act === 'work' ? 0.1 : Math.sin(t * 2) * 0.012;
+    bones.spine!.rotation.set(lean, 0, pose.walking ? step * 0.03 : act === 'dance' ? beat * 0.09 : 0);
 
+    // 沒事做時，每隔幾秒換個表情、看看旁邊。
+    const turnNo = Math.floor(t / 3.4);
+    const idle = (pose.mood ?? 'calm') === 'calm' && t % 3.4 < 1.7;
+    const glance = idle && !pose.walking ? Math.sin(turnNo * 12.9) * 0.4 : 0;
+    const nod = act === 'think' ? 0.12 : pose.sitting ? 0.02 : 0;
+    bones.head!.rotation.set(nod, (pose.headTurn ?? 0) + glance, pose.sway || act === 'dance' ? beat * 0.14 : act === 'think' ? 0.15 : Math.sin(t * 1.3) * 0.04);
+    this.setFace(mesh, idle ? IDLE_FACES[turnNo % IDLE_FACES.length]! : (pose.mood ?? 'calm'), pose.talk === true, t, Math.min(0.1, Math.max(0, time - this.last)));
+    this.last = time;
+  }
+
+  /** 表情慢慢變過去，不會一下子跳掉。 */
+  private setFace(mesh: THREE.SkinnedMesh, mood: Mood, talk: boolean, t: number, dt: number): void {
+    const target = FACES[mood];
+    const ease = Math.min(1, dt * 11);
     const face = mesh.morphTargetInfluences!;
-    face[0] = pose.mood === 'happy' ? 1 : 0;
-    face[1] = pose.mood === 'angry' ? 1 : 0;
-    face[2] = pose.mood !== 'happy' && t % 3.7 < 0.13 ? 1 : 0;
+    MORPHS.forEach((name, i) => {
+      let goal = target[name] ?? 0;
+      if (name === 'talk' && talk) goal = Math.max(0, Math.sin(t * 13)) * 0.7;
+      this.face[i]! += (goal - this.face[i]!) * (name === 'talk' ? Math.min(1, dt * 25) : ease);
+      face[i] = this.face[i]!;
+    });
+    // 眼睛本來就瞇著的表情不用眨眼。
+    const blink = mood !== 'happy' && mood !== 'wink' && mood !== 'wow' && t % 3.7 < 0.13;
+    if (blink) face[MORPHS.indexOf('blink')] = 1;
   }
 }

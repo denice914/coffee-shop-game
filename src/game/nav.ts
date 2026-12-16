@@ -88,8 +88,8 @@ function* neighbours({ cols, rows, blocked }: Nav, cell: number): Generator<[num
   }
 }
 
-/** 從 start 出發，回傳「這個點走不走得到」的函式。 */
-export function isReachable(nav: Nav, start: Point): (point: Point) => boolean {
+/** 從 start 出發走得到的格子都標成 1 */
+function flood(nav: Nav, start: Point): Uint8Array {
   const seen = new Uint8Array(nav.blocked.length);
   const first = cellNear(nav, start);
   const stack = first < 0 ? [] : [first];
@@ -101,6 +101,29 @@ export function isReachable(nav: Nav, start: Point): (point: Point) => boolean {
       stack.push(next);
     }
   }
+  return seen;
+}
+
+/** 從 start 走得到的每一格的中心點 */
+export function reachableCells(nav: Nav, start: Point): Point[] {
+  return Array.from(flood(nav, start)).flatMap((seen, i) => (seen ? [center(nav, i)] : []));
+}
+
+/** 走得到的地方裡，離 to 最近的一點 */
+export function nearestReachable(nav: Nav, start: Point, to: Point): Point {
+  if (isReachable(nav, start)(to)) return to;
+  let best = start;
+  let bestDistance = Infinity;
+  for (const cell of reachableCells(nav, start)) {
+    const distance = Math.hypot(cell.x - to.x, cell.y - to.y);
+    if (distance < bestDistance) [best, bestDistance] = [cell, distance];
+  }
+  return best;
+}
+
+/** 從 start 出發，回傳「這個點走不走得到」的函式。 */
+export function isReachable(nav: Nav, start: Point): (point: Point) => boolean {
+  const seen = flood(nav, start);
   return (point) => {
     if (!isFree(nav, point)) return false;
     const cell = cellNear(nav, point);

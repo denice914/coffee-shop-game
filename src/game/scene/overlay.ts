@@ -1,6 +1,7 @@
 // 2D 資訊層：訂單泡泡、耐心條、待辦順序、金額。畫在 3D 畫面上面，文字永遠清楚。
+import { KINDS } from '../furniture.ts';
 import { GOODS } from '../goods.ts';
-import { COUNTER_Y, type Layout, type Point } from '../layout.ts';
+import { COUNTER_Y, boxOf, type Layout, type Point } from '../layout.ts';
 import { MENU, type StationId } from '../menu.ts';
 import { layoutOf } from '../shop.ts';
 import { HELPER, cookSeconds, type Action, type Customer, type GameEvent, type GameState, type Player } from '../sim.ts';
@@ -9,6 +10,8 @@ interface Floater extends Point {
   text: string;
   color: string;
   age: number;
+  height: number;
+  size: number;
 }
 
 type Project = (point: Point, height: number) => Point;
@@ -41,21 +44,31 @@ export class Overlay {
   }
 
   addEvents(events: GameEvent[]): void {
-    const add = (at: Point, text: string, color: string) => this.floaters.push({ x: at.x, y: at.y, text, color, age: 0 });
+    const add = (at: Point, text: string, color: string) => this.say(at, text, color);
     for (const e of events) {
       if (e.kind === 'paid') add(e, `+${e.amount}${e.tip > 0 ? ' 💛' : ''}`, '#e0620d');
       else if (e.kind === 'sold') add(e, `${GOODS[e.id].icon} +${e.amount}`, '#1d8f80');
       else if (e.kind === 'tooDear') add(e, '太貴了…', '#6b5a8a');
       else if (e.kind === 'angry') add(e, '💢', '#e02d3c');
+      else if (e.kind === 'play' && e.cheered) add(e, '客人心情變好了 💗', '#d6336c');
       else if (e.kind === 'blocked') add(e, e.text, '#4a2a3a');
     }
+  }
+
+  say(at: Point, text: string, color = '#8a3d62'): void {
+    this.floaters.push({ x: at.x, y: at.y, text, color, age: 0, height: 2.1, size: 17 });
+  }
+
+  /** 頭上冒出一個小圖示 */
+  emote(at: Point, height: number, icon: string): void {
+    this.floaters.push({ x: at.x, y: at.y, text: icon, color: '#d6336c', age: 0, height, size: 22 });
   }
 
   draw(state: GameState, dt: number): void {
     this.time += dt;
     this.ctx.clearRect(0, 0, this.width, this.height);
+    const layout = layoutOf(state.shop);
     if (state.phase === 'open') {
-      const layout = layoutOf(state.shop);
       for (const id of Object.keys(layout.stations) as StationId[]) this.station(state, id, layout);
       state.dirty.forEach((dirty, seat) => {
         if (!dirty) return;
@@ -68,7 +81,7 @@ export class Overlay {
         if (p.id === HELPER) this.tag('店員', this.project(p, 2.05), 'rgba(34, 140, 110, .85)');
         else this.tasks(p, layout);
       }
-    }
+    } else for (const p of state.players) this.tasks(p, layout);
     this.drawFloaters(dt);
   }
 
@@ -107,14 +120,15 @@ export class Overlay {
     const { ctx } = this;
     p.tasks.forEach((task, i) => {
       const at = this.project(...markerPoint(layout, task));
-      ctx.fillStyle = '#4d7cff';
+      const idle = task.kind === 'walk' || task.kind === 'play';
+      ctx.fillStyle = idle ? 'rgba(53, 201, 181, .9)' : '#4d7cff';
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(at.x, at.y, 9, 0, Math.PI * 2);
+      ctx.arc(at.x, at.y, idle ? 6 : 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      this.text(String(i + 1), at.x, at.y + 0.5, 12, '#fff', true);
+      if (!idle) this.text(String(i + 1), at.x, at.y + 0.5, 12, '#fff', true);
     });
   }
 
@@ -122,16 +136,18 @@ export class Overlay {
     const { ctx } = this;
     for (const f of this.floaters) {
       f.age += dt;
-      const p = this.project(f, 2.1 + f.age * 0.5);
+      const p = this.project(f, f.height + f.age * 0.5);
+      // 剛冒出來時彈一下
+      const size = f.size * (f.age < 0.25 ? 0.5 + Math.sin((f.age / 0.25) * 2.2) * 0.65 : 1);
       ctx.globalAlpha = Math.max(0, Math.min(1, (FLOATER_SECONDS - f.age) * 2));
-      ctx.font = `bold 17px ${FONT}`;
+      ctx.font = `bold ${size}px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 5;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = '#fff';
-      ctx.strokeText(f.text, p.x, p.y);
-      this.text(f.text, p.x, p.y, 17, f.color, true);
+      if (f.size < 20) ctx.strokeText(f.text, p.x, p.y);
+      this.text(f.text, p.x, p.y, size, f.color, true);
     }
     ctx.globalAlpha = 1;
     this.floaters = this.floaters.filter((f) => f.age < FLOATER_SECONDS);
@@ -214,7 +230,7 @@ export function bubbleAt(project: Project, state: GameState, at: Point): { seat:
   return null;
 }
 
-function markerPoint({ tables, stations, trash }: Layout, task: Action): [Point, number] {
+function markerPoint({ tables, stations, trash, items }: Layout, task: Action): [Point, number] {
   switch (task.kind) {
     case 'table':
       return [{ x: tables[task.seat]!.x + 0.4, y: tables[task.seat]!.y + 0.6 }, 0.75];
@@ -224,5 +240,12 @@ function markerPoint({ tables, stations, trash }: Layout, task: Action): [Point,
       return [{ x: stations[task.station].slots[task.slot]! - 0.35, y: COUNTER_Y + 0.4 }, 1.1];
     case 'trash':
       return [trash, 1];
+    case 'walk':
+      return [task, 0.05];
+    case 'play': {
+      const item = items[task.item]!;
+      const [x0, y0, x1, y1] = boxOf(item);
+      return [{ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, KINDS[item.kind].height + 0.15];
+    }
   }
 }

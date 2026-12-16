@@ -2,7 +2,7 @@ import './style.css';
 import { MENU, itemsFor, type StationId } from './game/menu.ts';
 import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, buyChance, highestPrice, shelfRoom, type GoodsId, type Stock } from './game/goods.ts';
 import { loadSave, newSave, writeSave, type Owned, type Save } from './game/save.ts';
-import { LEVELS, PLACES, PLACE_IDS, comfortStars, expanded, layoutOf } from './game/shop.ts';
+import { LEVELS, PLACES, PLACE_IDS, comfortStars, expanded, layoutOf, petComfort } from './game/shop.ts';
 import {
   CATEGORIES,
   COMFORT_REPEAT,
@@ -24,15 +24,19 @@ import { ROOMS, findSpot, flipped, isShelfBlocked, problem, resetItems, seatLimi
 import {
   DAY_SECONDS,
   LAST_ENTRY_SECONDS,
+  HELPER,
   act,
   createDay,
   missingItems,
   step,
   type Action,
+  type GameEvent,
   type GameState,
 } from './game/sim.ts';
+import { PETS, PET_COMFORT, PET_IDS, petLimit, type PetId } from './game/pets.ts';
 import { loadAvatars } from './game/scene/people.ts';
 import { View } from './game/view.ts';
+import { isSoundOn, playEffect, playSong, setSound, unlockSound } from './sound.ts';
 
 const STEP = 1 / 30;
 const ME = 'solo';
@@ -85,6 +89,7 @@ function go(next: Screen): void {
   // 商店的說明會用到左上角的位置。
   $('day').hidden = $('clock').hidden = next === 'store' || next === 'goods';
   $('pause').hidden = next !== 'playing';
+  $('sound').hidden = next !== 'playing' && next !== 'evening';
   $('dock').hidden = next !== 'playing';
   closePicker();
   if (next === 'title') showTitle();
@@ -219,7 +224,7 @@ function card(title: string, lines: string[], action?: { label: string; price: n
 // ---------- 家具商店 ----------
 
 let style: StyleId = 'sweets';
-let category: Category = 'seat';
+let category: Category | 'pet' = 'seat';
 /** 剛買到的家具，按「去擺放」就直接擺出來 */
 let bought: SaleKind | null = null;
 
@@ -260,10 +265,14 @@ function comfortText(comfort: number): string {
 
 function showStore(message?: string): void {
   const { comfort } = layoutOf(save.shop);
+  const pets = save.shop.pets?.length ?? 0;
+  const inPets = category === 'pet';
   const stars = starsOf(comfort);
   const percent = (per: number) => Math.round(stars * per * 100);
   const bonus = stars > 0 ? `客人耐心 +${percent(STAR_PATIENCE)}%、消費 +${percent(STAR_SPENDING)}%` : `滿 ${STARS[0]} 有第一顆星，客人會更有耐心`;
-  $('store-info').textContent = message ?? `${comfortText(comfort)}｜${bonus}`;
+  const petText = `寵物 ${pets}/${petLimit(save.shop.level)} 隻｜${save.shop.level < LEVELS.length - 1 ? '每擴建一次可以多養 1 隻' : '已經是最多的了'}｜每隻舒適度 +${PET_COMFORT}`;
+  $('store-info').textContent = message ?? (inPets ? petText : `${comfortText(comfort)}｜${bonus}`);
+  $('store-style').hidden = inPets;
   $('store-place').hidden = bought === null;
   $('store-style').replaceChildren(
     ...(Object.keys(STYLES) as StyleId[]).map((id) => {
@@ -273,9 +282,9 @@ function showStore(message?: string): void {
   );
   const kinds = STYLES[style].kinds;
   $('store-tabs').replaceChildren(
-    ...(Object.keys(CATEGORIES) as Category[]).map((id) => {
+    ...([...Object.keys(CATEGORIES), 'pet'] as (Category | 'pet')[]).map((id) => {
       const gift = kinds.some((kind) => KINDS[kind].sale!.category === id && canClaim(kind));
-      const button = Object.assign(document.createElement('button'), { textContent: CATEGORIES[id] + (gift ? ' 🎁' : ''), className: id === category ? 'on' : '' });
+      const button = Object.assign(document.createElement('button'), { textContent: (id === 'pet' ? '🐾 寵物' : CATEGORIES[id]) + (gift ? ' 🎁' : ''), className: id === category ? 'on' : '' });
       button.addEventListener('click', () => {
         category = id;
         showStore();
@@ -284,15 +293,40 @@ function showStore(message?: string): void {
       return button;
     }),
   );
-  $('store-cards').replaceChildren(...kinds.filter((kind) => KINDS[kind].sale!.category === category).map(furnitureCard));
+  $('store-cards').replaceChildren(...(inPets ? PET_IDS.map(petCard) : kinds.filter((kind) => KINDS[kind].sale!.category === category).map(furnitureCard)));
   go('store');
 }
 
+function petCard(id: PetId): HTMLElement {
+  const { name, about, price } = PETS[id];
+  const { shop } = save;
+  const pets = shop.pets ?? [];
+  const full = pets.length >= petLimit(shop.level);
+  const box = pets.includes(id)
+    ? card(name, [about, '已經是店裡的一份子了'])
+    : card(name, full ? [about, '養滿了，擴建後才能再養'] : [about], {
+        label: '帶回家',
+        price,
+        blocked: full,
+        run: () => {
+          if (!confirm(`要花 ${price} 金幣帶「${name}」回家嗎？`)) return;
+          if (!pay(price, { shop: { ...shop, pets: [...pets, id] } })) return showStore();
+          state = closedShop();
+          bought = null;
+          playEffect(PETS[id].kind);
+          showStore(`${name}來店裡了！點牠，牠就會跑過來撒嬌`);
+        },
+      });
+  box.prepend(Object.assign(document.createElement('img'), { src: view.petPhoto(id), alt: '' }));
+  return box;
+}
+
 function furnitureCard(kind: SaleKind): HTMLElement {
-  const { name, comfort, sale, racks } = KINDS[kind];
+  const { name, comfort, sale, racks, play } = KINDS[kind];
   const { price, goal } = sale!;
   const owned = ownedOf(kind).length;
   const notes = [`舒適度 +${comfort}${owned > 0 ? `｜已有 ${owned} 件` : ''}`];
+  if (play) notes.push('✨ 點了會動的互動家具');
   if (racks) notes.push(`可以賣 ${racks.length} 種商品`);
   let box: HTMLElement;
   if (owned >= mostOf(kind)) {
@@ -437,7 +471,7 @@ function showArrange(message?: string): void {
   if (drag) $('arrange-info').textContent = trouble ?? '放開就會擺在這裡';
   $('arrange-flip').hidden = !item;
   $('arrange-store').hidden = !item;
-  $('arrange-comfort').textContent = comfortText(comfortOf(draft));
+  $('arrange-comfort').textContent = comfortText(comfortOf(draft) + petComfort(save.shop));
   if (drag) return;
   // 倉庫裡同款的放在同一顆按鈕。
   const stored = draft.filter((i) => i.away);
@@ -553,20 +587,28 @@ function openPicker(station: StationId): void {
     }),
   );
   picker.hidden = false;
-  // 放在右下角按鈕上方，不管從按鈕或吧台打開，位置都固定。
+  // 放在下方按鈕的上面，不管從按鈕或吧台打開，位置都固定。
   picker.style.bottom = `${innerHeight - $('dock').getBoundingClientRect().top + 8}px`;
 }
 
-/** 製作按鈕放右下角；會蓋到桌子就換左下角，兩邊都會蓋到才把店面往上縮。 */
-function placeDock(): void {
-  const dock = $('dock');
-  const tryLeft = (left: boolean) => {
-    dock.classList.toggle('left', left);
-    $('picker').classList.toggle('left', left);
-    return dock.getBoundingClientRect();
-  };
-  if (view.clearOf(tryLeft(false), false) || view.clearOf(tryLeft(true), false)) return;
-  view.clearOf(tryLeft(false), true);
+/** 店裡發生的事：畫面上的反應，加上互動家具的聲音。 */
+function showEvents(events: GameEvent[]): void {
+  view.addEvents(events);
+  for (const e of events) {
+    if (e.kind !== 'play') continue;
+    const play = KINDS[layoutOf(state.shop).items[e.item]!.kind].play;
+    if (play === 'piano' || play === 'jukebox' || play === 'musicBox') playSong(play);
+    else if (play === 'spin') playSong('musicBox');
+    else if (play === 'hop') playEffect('boing');
+    else if (play === 'launch') playEffect('launch');
+    else if (play === 'float') playEffect('hover');
+    else playEffect('sparkle');
+  }
+}
+
+function showSound(): void {
+  $('sound').textContent = isSoundOn() ? '🔊' : '🔇';
+  $('sound').ariaLabel = isSoundOn() ? '關掉聲音' : '打開聲音';
 }
 
 function closePicker(): void {
@@ -576,15 +618,28 @@ function closePicker(): void {
 
 $('shop').addEventListener('pointerdown', (event) => {
   if (screen === 'arrange') return dragStart(event);
-  if (screen !== 'playing') return;
+  if (screen !== 'playing' && screen !== 'evening') return;
   const hit = view.hitTest(state, ME, event.clientX, event.clientY);
   if (hit?.kind === 'menu') {
     openPicker(hit.station);
     return;
   }
   closePicker();
-  if (hit) doAction(hit);
+  if (hit?.kind === 'pet') {
+    const pet = view.callPet(hit.pet, state.players.find((p) => p.id !== HELPER)!);
+    if (pet) playEffect(PETS[pet].kind);
+  } else if (hit?.kind === 'staff') {
+    view.greet(hit.staff);
+    playEffect('hello');
+  } else if (hit) doAction(hit);
 });
+// 手機只准在點擊的當下打開聲音。
+for (const type of ['pointerdown', 'pointerup'] as const) document.addEventListener(type, unlockSound, true);
+$('sound').addEventListener('click', () => {
+  setSound(!isSoundOn());
+  showSound();
+});
+showSound();
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('#dock button')) {
   button.addEventListener('click', () => openPicker(button.dataset.station as StationId));
@@ -704,28 +759,33 @@ let dockFor = '';
 let dockShop: GameState['shop'] | null = null;
 
 function frame(now: number): void {
-  const dt = Math.min((now - last) / 1000, 0.1);
+  // 剛開始的那一格，瀏覽器給的時間可能比 last 還早。
+  const dt = Math.min(Math.max(0, now - last) / 1000, 0.1);
   last = now;
   if (screen === 'playing' && !portrait.matches) {
     pending += dt;
     while (pending >= STEP && state.phase === 'open') {
       pending -= STEP;
-      view.addEvents(step(state, STEP));
+      showEvents(step(state, STEP));
     }
     if (state.phase === 'closed') {
       pending = 0;
       finishDay();
     }
+  } else if (screen === 'evening' && !portrait.matches) {
+    // 打烊後玩家可以在店裡走走、玩家具。
+    for (pending += dt; pending >= STEP; pending -= STEP) showEvents(step(state, STEP));
   }
   updateHud();
-  view.draw(state, dt);
+  view.draw(state, dt, screen !== 'paused');
   // 按鈕要不要讓位，和螢幕大小、桌子位置有關；有變才重算。
-  const size = `${innerWidth}x${innerHeight}`;
-  if (screen === 'playing' && (dockFor !== size || dockShop !== state.shop)) {
-    dockFor = size;
+  const bar = screen === 'playing' ? 'dock' : screen === 'evening' ? 'evening' : '';
+  const size = bar && `${bar} ${innerWidth}x${innerHeight}`;
+  if (bar && (dockFor !== size || dockShop !== state.shop)) {
     dockShop = state.shop;
-    placeDock();
+    view.clearOf($(bar).getBoundingClientRect());
   }
+  dockFor = size;
   requestAnimationFrame(frame);
 }
 

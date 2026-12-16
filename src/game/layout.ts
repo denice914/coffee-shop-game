@@ -2,7 +2,7 @@
 // 房間大小和吧台看擴建等級（ROOMS），家具看玩家的擺法（Item[]）。
 import { KINDS, comfortOf, isBase, type ItemKind } from './furniture.ts';
 import type { StationId } from './menu.ts';
-import { buildNav, isReachable, findPath, type Box, type Nav } from './nav.ts';
+import { buildNav, isReachable, findPath, nearestReachable, type Box, type Nav } from './nav.ts';
 
 export interface Point {
   x: number;
@@ -302,6 +302,9 @@ export const atCounter = (x: number): Point => ({ x, y: COUNTER_AISLE_Y });
 
 export const pathToTable = ({ nav }: Layout, from: Point, table: Item): Point[] => findPath(nav, from, standsAt(table));
 export const pathTo = ({ nav }: Layout, from: Point, to: Point): Point[] => findPath(nav, from, [to]);
+
+/** 走到離 to 最近、走得到的地方 */
+export const pathToNear = ({ nav }: Layout, from: Point, to: Point): Point[] => findPath(nav, from, [nearestReachable(nav, from, to)]);
 
 /** 還在門外的客人要先走進門，店裡的格子圖才找得到路。 */
 const enter = (from: Point): Point[] => (from.x < INSIDE.x ? [INSIDE] : []);

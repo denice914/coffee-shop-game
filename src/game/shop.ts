@@ -2,6 +2,7 @@
 import { STAR_PATIENCE, STAR_SPENDING, starsOf } from './furniture.ts';
 import { ROOMS, buildLayout, growItems, type Item, type Layout } from './layout.ts';
 import type { StationId } from './menu.ts';
+import { PET_COMFORT, type PetId } from './pets.ts';
 
 export type PlaceId = 'city' | 'seaside';
 
@@ -11,6 +12,7 @@ export interface Shop {
   level: number;
   /** 玩家自己的擺法；沒有就用這個等級的預設擺法 */
   items?: Item[];
+  pets?: PetId[];
 }
 
 export interface Level {
@@ -67,15 +69,18 @@ export function layoutOf(shop: Shop): Layout {
   let layout = layouts.get(shop);
   if (!layout) {
     layout = buildLayout(ROOMS[shop.level]!, shop.items);
+    layout.comfort += petComfort(shop);
     layouts.set(shop, layout);
   }
   return layout;
 }
 
+export const petComfort = ({ pets }: Shop): number => (pets?.length ?? 0) * PET_COMFORT;
+
 /** 擴建一級；玩家自己擺過的話盡量保留。 */
-export function expanded({ place, level, items }: Shop): Shop {
+export function expanded({ items, level, ...rest }: Shop): Shop {
   const grown = items && growItems(ROOMS[level]!, ROOMS[level + 1]!, items);
-  return { place, level: level + 1, ...(grown && { items: grown }) };
+  return { ...rest, level: level + 1, ...(grown && { items: grown }) };
 }
 
 /** 舒適度幾顆星，以及客人的耐心和消費要乘上多少 */

@@ -2,27 +2,56 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { COUNTER_HEIGHT, COUNTER_Y, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
-import { KINDS, type ItemKind } from './furniture.ts';
+import { KINDS, type ItemKind, type PlayKind } from './furniture.ts';
 import { shelved, type GoodsId } from './goods.ts';
 import type { StationId } from './menu.ts';
+import { isReachable } from './nav.ts';
+import type { PetId } from './pets.ts';
+import { Crew, type StaffId } from './scene/crew.ts';
 import { FoodSpot, dirtyDishes } from './scene/food.ts';
 import { ShelfGoods } from './scene/goods.ts';
 import { Overlay, bubbleAt } from './scene/overlay.ts';
-import { BAKER_LOOK, BARISTA_LOOK, CUSTOMER_LOOKS, HELPER_LOOK, Person, STAFF_LOOK } from './scene/people.ts';
+import { BAKER_LOOK, BARISTA_LOOK, CUSTOMER_LOOKS, HELPER_LOOK, Person, STAFF_LOOK, type Act, type Mood, type Pose } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildRoom, itemObject, type ItemObject, type Room } from './scene/room.ts';
 import { solid } from './scene/shape.ts';
-import { photoOf, photoOfGoods } from './scene/thumbs.ts';
+import { photoOf, photoOfGoods, photoOfPet } from './scene/thumbs.ts';
 import { layoutOf, type Shop } from './shop.ts';
-import { HELPER, cookSeconds, customerAt, isUseful, type Action, type Customer, type GameEvent, type GameState } from './sim.ts';
+import { HELPER, cookSeconds, customerAt, isUseful, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
 
-export type Hit = { kind: 'menu'; station: StationId } | Action;
+export type Hit = { kind: 'menu'; station: StationId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | Action;
 
 interface Actor {
   person: Person;
   x: number;
   y: number;
   seen: boolean;
+  /** 上一格的狀態和耐心，用來發現變化 */
+  state: string;
+  patience: number;
+  /** 下次隨便冒個小圖示的時間 */
+  chat: number;
+  /** 暫時蓋過平常的表情 */
+  flash: { mood: Mood; act: Act | undefined; until: number } | null;
+}
+
+/** 互動家具怎麼動：幾秒、冒出哪些圖示、多久冒一個 */
+const SHOWS: Record<PlayKind, { seconds: number; icons: string[]; every: number }> = {
+  piano: { seconds: 12, icons: ['🎵', '🎶'], every: 0.8 },
+  jukebox: { seconds: 12, icons: ['🎵', '🎶', '✨'], every: 0.7 },
+  musicBox: { seconds: 12, icons: ['🎵', '🌙', '🎶'], every: 0.9 },
+  spin: { seconds: 8, icons: ['✨', '🎠', '🎵'], every: 0.9 },
+  hop: { seconds: 1.8, icons: ['💗', '✨'], every: 0.6 },
+  launch: { seconds: 3.4, icons: ['💨', '💨', '⭐'], every: 0.4 },
+  float: { seconds: 5, icons: ['✨', '👽', '⭐'], every: 0.8 },
+  stargaze: { seconds: 4, icons: ['🌟', '⭐', '✨'], every: 0.5 },
+};
+
+interface Show {
+  index: number;
+  kind: PlayKind;
+  age: number;
+  icon: number;
 }
 
 const YAW = 0.42;
@@ -71,6 +100,8 @@ export class View {
   private ratio = Math.min(window.devicePixelRatio || 1, 2);
   private slow = 0;
   private arranging = false;
+  private readonly crew: Crew;
+  private shows: Show[] = [];
   /** 畫面下方多留的空間（佔畫面一半的比例），讓按鈕不會蓋到桌子 */
   private raise = 0;
   private readonly outline = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#35c25c', transparent: true, opacity: 0.55, depthWrite: false }));
@@ -99,7 +130,14 @@ export class View {
     this.outline.rotation.x = -Math.PI / 2;
     this.outline.visible = false;
     this.scene.add(this.outline);
+    this.crew = new Crew(this.scene, this.helpers, {
+      emote: (at, height, icon) => this.overlay.emote(at, height, icon),
+      say: (at, text) => this.overlay.say(at, text),
+      play: (item) => this.play(item),
+      isMusicOn: () => this.isMusicOn(),
+    });
     this.stage = this.buildStage(shop);
+    this.crew.reset(this.stage.layout, shop.pets ?? []);
   }
 
   // ---------- 店型和地點 ----------
@@ -116,7 +154,9 @@ export class View {
       material.map?.dispose();
       material.dispose();
     });
+    this.shows = [];
     this.stage = this.buildStage(shop);
+    this.crew.reset(this.stage.layout, shop.pets ?? []);
     this.frameRoom();
   }
 
@@ -177,9 +217,6 @@ export class View {
     camera.updateProjectionMatrix();
     const spots = [[0.25 * width, 2.4], [0.64 * width, 2.4], [0.45 * width, 0.67 * depth], [0.82 * width, 0.67 * depth]];
     spots.forEach(([x, z], i) => this.lamps[i]!.position.set(x!, 2.6, z!));
-    this.helpers.drink.position.set(stations.drink.left + 1.95, 0.12, 0.52);
-    this.helpers.dessert.position.set(stations.dessert.left + 2.15, 0.12, 0.52);
-
     return {
       shop,
       layout,
@@ -197,6 +234,82 @@ export class View {
 
   addEvents(events: GameEvent[]): void {
     this.overlay.addEvents(events);
+    for (const e of events) {
+      const guest = 'x' in e ? this.guestNear(e) : undefined;
+      switch (e.kind) {
+        case 'paid':
+          this.flashStaff('happy', 1.6, 'cheer');
+          break;
+        case 'angry':
+          this.flashStaff('sad', 1.8);
+          break;
+        case 'blocked':
+          this.flashStaff('worried', 1.2);
+          break;
+        case 'sold':
+          if (guest) guest.flash = { mood: 'happy', act: undefined, until: this.time + 3 };
+          break;
+        case 'tooDear':
+          if (guest) guest.flash = { mood: 'sad', act: undefined, until: this.time + 2 };
+          break;
+        case 'play':
+          this.play(e.item);
+          break;
+      }
+    }
+  }
+
+  private guestNear({ x, y }: Point): Actor | undefined {
+    for (const [key, actor] of this.people) if (key.startsWith('c') && Math.hypot(actor.x - x, actor.y - y) < 0.4) return actor;
+    return undefined;
+  }
+
+  private flashStaff(mood: Mood, seconds: number, act?: Act): void {
+    for (const [key, actor] of this.people) if (key.startsWith('p-')) actor.flash = { mood, act, until: this.time + seconds };
+  }
+
+  // ---------- 互動 ----------
+
+  /** 讓一件互動家具動起來；正在動的就從頭開始。 */
+  private play(index: number): void {
+    const item = this.stage.layout.items[index];
+    const kind = item && KINDS[item.kind].play;
+    if (!kind) return;
+    this.shows = this.shows.filter((s) => s.index !== index);
+    this.shows.push({ index, kind, age: 0, icon: 0 });
+  }
+
+  private isMusicOn(): boolean {
+    return this.shows.some(({ kind }) => kind === 'piano' || kind === 'jukebox' || kind === 'musicBox');
+  }
+
+  /** 叫寵物過來；回傳是哪一隻。 */
+  callPet(index: number, player: Point): PetId | null {
+    return this.crew.callPet(index, player);
+  }
+
+  greet(staff: StaffId): void {
+    this.crew.greet(staff);
+  }
+
+  private updateShows(dt: number): void {
+    const { layout, furniture } = this.stage;
+    for (const show of this.shows) {
+      const item = layout.items[show.index]!;
+      const object = furniture[show.index]!;
+      const { seconds, icons, every } = SHOWS[show.kind];
+      show.age += dt;
+      putItem(object, item);
+      if (show.age >= seconds) continue;
+      moveShow(object.root, item, show.kind, show.age / seconds, show.age);
+      show.icon -= dt;
+      if (show.icon > 0) continue;
+      show.icon = every;
+      const [x0, y0, x1, y1] = boxOf(item);
+      const at = { x: x0 + Math.random() * (x1 - x0), y: (y0 + y1) / 2 };
+      this.overlay.emote(at, KINDS[item.kind].height + object.root.position.y, icons[Math.floor(Math.random() * icons.length)]!);
+    }
+    this.shows = this.shows.filter((s) => s.age < SHOWS[s.kind].seconds);
   }
 
   /** 店內座標加高度，換成螢幕座標（CSS 像素）。 */
@@ -205,13 +318,18 @@ export class View {
     return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height };
   }
 
-  draw(state: GameState, dt: number): void {
+  /** live 是 false 時（暫停），店裡的角色和家具都停住。 */
+  draw(state: GameState, dt: number, live = true): void {
     if (this.stage.shop !== state.shop) this.setShop(state.shop);
     this.time += dt;
     this.adapt(dt);
     this.resize();
     // 布置時用白天的光，才看得清楚。
     this.lighting(state.phase === 'closed' && !this.arranging);
+    if (live && !this.arranging) {
+      this.crew.update(state, dt, this.time);
+      this.updateShows(dt);
+    }
     this.updatePeople(state, dt);
     this.updateThings(state);
     this.renderer.render(this.scene, this.camera);
@@ -275,28 +393,33 @@ export class View {
     }
   }
 
-  /** 讓每張桌子都不會被這塊螢幕區域蓋到；必要時把店面往上縮一點。回傳不用縮就放得下嗎。 */
-  clearOf(rect: DOMRect, allowShrink: boolean): boolean {
+  /** 讓桌子和可以玩的家具都不會被這塊螢幕區域蓋到；必要時把店面往上縮一點。 */
+  clearOf(rect: DOMRect): void {
+    const { tables, items } = this.stage.layout;
+    const spots = [
+      ...tables.flatMap((t) => [-1, 0, 0.6].map((dx) => ({ x: t.x + (t.flip ? -dx : dx), y: t.y + 0.3 }))),
+      ...items.filter((i) => !i.away && KINDS[i.kind].play).map((i) => ({ x: i.x, y: i.y })),
+    ];
     const free = () =>
-      this.stage.layout.tables.every((t) =>
-        [-1, 0, 0.6].every((dx) => {
-          const p = this.toScreen({ x: t.x + (t.flip ? -dx : dx), y: t.y + 0.3 }, 0.6);
-          return p.x < rect.left - 10 || p.x > rect.right + 10 || p.y < rect.top - 10;
-        }),
-      );
+      spots.every((spot) => {
+        const p = this.toScreen(spot, 0.6);
+        return p.x < rect.left - 10 || p.x > rect.right + 10 || p.y < rect.top - 10;
+      });
     this.raise = 0;
     this.frameRoom();
-    const fits = free();
-    while (allowShrink && !free() && this.raise < 0.6) {
+    while (!free() && this.raise < 0.6) {
       this.raise += 0.05;
       this.frameRoom();
     }
-    return fits;
   }
 
   /** 家具商店的商品圖 */
   photo(kind: ItemKind): string {
     return photoOf(kind, this.stage.place.theme);
+  }
+
+  petPhoto(id: PetId): string {
+    return photoOfPet(id);
   }
 
   goodsPhoto(id: GoodsId): string {
@@ -310,6 +433,10 @@ export class View {
     if (this.stage.shop !== shop) this.setShop(shop);
     this.arranging = on;
     this.raise = 0;
+    // 布置時寵物先躲起來、人員回吧台，才不會擋到家具。
+    this.shows = [];
+    this.crew.reset(this.stage.layout, shop.pets ?? []);
+    this.crew.show(!on);
     this.stage.zones.visible = on;
     this.outline.visible = false;
     this.frameRoom();
@@ -377,7 +504,7 @@ export class View {
   private actor(key: string, create: () => Person, at: Point): Actor {
     let actor = this.people.get(key);
     if (!actor) {
-      actor = { person: create(), x: at.x, y: at.y, seen: true };
+      actor = { person: create(), x: at.x, y: at.y, seen: true, state: '', patience: 1, chat: this.time + 2 + Math.random() * 6, flash: null };
       this.scene.add(actor.person);
       this.people.set(key, actor);
     }
@@ -399,21 +526,24 @@ export class View {
         walking,
         sitting,
         headTurn: sitting ? Math.max(-0.6, Math.min(0.6, YAW - angle)) : 0,
-        waving: c.state === 'ready',
-        working: c.state === 'eating',
-        mood: c.angry || c.patience < 0.25 ? 'angry' : c.state === 'eating' || c.state === 'shopping' ? 'happy' : 'calm',
+        ...this.guestPose(c, actor, walking),
       });
     }
 
     for (const p of state.players) {
       const actor = this.actor(`p-${p.id}`, () => new Person(p.id === HELPER ? HELPER_LOOK : STAFF_LOOK), p);
-      const task = p.tasks[0];
-      const table = task?.kind === 'table' ? this.stage.layout.tables[task.seat] : undefined;
-      const facing = p.busy > 0 && task ? (table && p.y < table.y ? 0 : Math.PI) : 0.3;
-      const walking = this.moveActor(actor, p, facing, dt);
+      // 打烊後的店員自己在店裡逛，位置由 crew 決定。
+      const stroll = p.id === HELPER && state.phase === 'closed' ? this.crew.staff.find((s) => s.id === 'helper' && s.out) : undefined;
+      const walking = this.moveActor(actor, stroll ?? p, stroll ? stroll.angle : this.playerAngle(p), dt);
       const carrying = p.hands.length > 0;
+      const task = p.busy > 0 ? p.tasks[0] : undefined;
+      const flash = actor.flash && actor.flash.until > this.time ? actor.flash : null;
+      const hello = stroll !== undefined && stroll.hello > 0;
+      const dance = !walking && !task && this.isMusicOn();
       actor.person.hands.forEach((hand, i) => hand.show(p.hands[i] ?? null));
-      actor.person.animate(this.time, { walking, carrying, working: p.busy > 0, mood: carrying ? 'happy' : 'calm' });
+      const act = carrying ? 'carry' : hello ? 'wave' : task?.kind === 'play' ? this.playAct(task.item) : task && task.kind !== 'walk' ? 'work' : walking ? undefined : (flash?.act ?? stroll?.act ?? (dance ? 'dance' : undefined));
+      const mood = flash?.mood ?? (task?.kind === 'play' ? 'happy' : hello || carrying || dance || (p.id !== HELPER && this.crew.isPetNear(p)) ? 'smile' : (stroll?.mood ?? 'calm'));
+      actor.person.animate(this.time, { walking, act, mood, talk: hello });
     }
 
     for (const [key, actor] of this.people) {
@@ -421,9 +551,65 @@ export class View {
       this.scene.remove(actor.person);
       this.people.delete(key);
     }
-    for (const id of STATION_IDS) {
-      const working = state.stations[id].some((slot) => slot && slot.left > 0);
-      this.helpers[id].animate(this.time, { working, mood: working ? 'happy' : 'calm' });
+  }
+
+  private playAct(item: number): Act {
+    const kind = KINDS[this.stage.layout.items[item]!.kind].play;
+    return kind === 'piano' || kind === 'jukebox' || kind === 'musicBox' ? 'work' : 'cheer';
+  }
+
+  private playerAngle(p: Player): number {
+    const task = p.tasks[0];
+    const { tables, items } = this.stage.layout;
+    if (p.busy <= 0 || !task || task.kind === 'walk') return 0.3;
+    if (task.kind === 'play') {
+      const [x0, y0, x1, y1] = boxOf(items[task.item]!);
+      return Math.atan2((x0 + x1) / 2 - p.x, (y0 + y1) / 2 - p.y);
+    }
+    return task.kind === 'table' && p.y < tables[task.seat]!.y ? 0 : Math.PI;
+  }
+
+  /** 客人的表情、手勢和頭上的小圖示：看現在的階段、剩下的耐心，還有店裡發生什麼事。 */
+  private guestPose(c: Customer, actor: Actor, walking: boolean): Pose {
+    const { time } = this;
+    const emote = (icon: string) => this.overlay.emote(c, c.state === 'queue' ? 2.2 : 2, icon);
+    if (actor.state !== c.state) {
+      if (c.state === 'eating') {
+        actor.flash = { mood: 'wow', act: undefined, until: time + 0.8 };
+        emote('😍');
+      } else if (c.state === 'leaving' && actor.state === 'eating') {
+        actor.flash = { mood: 'happy', act: 'wave', until: time + 1.6 };
+      } else if (c.state === 'waiting') actor.flash = { mood: 'smile', act: undefined, until: time + 1.5 };
+      actor.state = c.state;
+      actor.patience = c.patience;
+    }
+    const impatient = c.state === 'queue' || c.state === 'ready' || c.state === 'waiting';
+    if (impatient && actor.patience >= 0.5 && c.patience < 0.5) emote('💧');
+    if (impatient && actor.patience >= 0.25 && c.patience < 0.25) emote('💢');
+    actor.patience = c.patience;
+
+    const music = this.isMusicOn();
+    const pet = !walking && this.crew.isPetNear(c);
+    if (time > actor.chat && !walking) {
+      actor.chat = time + 6 + Math.random() * 7;
+      if (pet) emote('💗');
+      else if (music) emote('🎵');
+      else if (c.state === 'eating') emote(['😋', '💕', '🎵'][Math.floor(Math.random() * 3)]!);
+    }
+    const flash = actor.flash && actor.flash.until > time ? actor.flash : null;
+    if (c.angry) return { mood: 'angry' };
+    if (flash) return { mood: flash.mood, act: flash.act };
+    if (impatient && c.patience < 0.25) return { mood: 'angry', act: c.state === 'ready' ? 'wave' : undefined };
+    if (impatient && c.patience < 0.5) return { mood: 'worried', act: c.state === 'ready' ? 'wave' : undefined };
+    switch (c.state) {
+      case 'ready':
+        return { mood: 'smile', act: 'wave', talk: Math.sin(time * 1.5) > 0 };
+      case 'eating':
+        return { mood: Math.sin(time * 0.9 + c.id) > 0 ? 'happy' : 'smile', act: 'work', talk: true, sway: music };
+      case 'shopping':
+        return { mood: 'smile', act: walking ? undefined : 'think' };
+      default:
+        return { mood: pet || music ? 'smile' : 'calm', sway: music && !walking };
     }
   }
 
@@ -444,9 +630,7 @@ export class View {
     if (moved) person.movedAt = this.time;
     const walking = this.time - person.movedAt < 0.07;
     if (moved) person.heading = Math.atan2(dx, dy);
-    const goal = walking ? person.heading : restAngle;
-    const turn = Math.atan2(Math.sin(goal - person.rotation.y), Math.cos(goal - person.rotation.y));
-    person.rotation.y += turn * Math.min(1, dt * 12);
+    person.turn(walking ? person.heading : restAngle, dt);
     person.position.set(at.x, 0.03, at.y);
     actor.x = at.x;
     actor.y = at.y;
@@ -484,6 +668,7 @@ export class View {
   /** 點到什麼。用看不見的方塊判定，範圍比模型大，手指才好點。 */
   hitTest(state: GameState, playerId: string, clientX: number, clientY: number): Hit | null {
     const { tables, stations, trash } = this.stage.layout;
+    if (state.phase === 'closed') return this.funTest(state, clientX, clientY);
     const box = this.canvas.getBoundingClientRect();
     const at = { x: clientX - box.left, y: clientY - box.top };
     const bubble = bubbleAt((p, h) => this.toScreen(p, h), state, at);
@@ -526,12 +711,84 @@ export class View {
     }
     test({ kind: 'trash' }, trash.x - 0.45, trash.x + 0.5, trash.y - 0.45, trash.y + 0.5, 1.1);
     found.sort((a, b) => a.distance - b.distance);
-    return found[0]?.hit ?? null;
+    const first = found[0]?.hit;
+    // 正事優先；點到沒事做的桌子或空地時，才看是不是想找寵物、家具或走過去。
+    if (first && (first.kind !== 'table' || isUseful(state, playerId, first.seat))) return first;
+    const fun = this.funTest(state, clientX, clientY);
+    return fun && fun.kind !== 'walk' ? fun : (first ?? fun);
+  }
+
+  /** 和營業無關的：寵物、走出吧台的人員、互動家具，都沒有就是走過去。 */
+  private funTest(state: GameState, clientX: number, clientY: number): Hit | null {
+    const { items, nav, width, depth } = this.stage.layout;
+    const { ray } = this.aim(clientX, clientY);
+    let best: Hit | null = null;
+    let nearest = Infinity;
+    const test = (hit: Hit, x0: number, x1: number, y0: number, y1: number, top: number, favour = 0) => {
+      const at = ray.intersectBox(new THREE.Box3(new THREE.Vector3(x0, 0, y0), new THREE.Vector3(x1, top, y1)), new THREE.Vector3());
+      const distance = at ? Math.hypot(at.x - ray.origin.x, at.y - ray.origin.y, at.z - ray.origin.z) - favour : Infinity;
+      if (distance < nearest) [best, nearest] = [hit, distance];
+    };
+    // 寵物很小，判定範圍放大一點，也優先一點。
+    this.crew.pets.forEach((p, pet) => test({ kind: 'pet', pet }, p.x - 0.4, p.x + 0.4, p.y - 0.4, p.y + 0.4, 0.85, 1.5));
+    for (const s of this.crew.staff) {
+      if (s.id === 'helper' ? state.phase === 'closed' && s.out : true) test({ kind: 'staff', staff: s.id }, s.x - 0.35, s.x + 0.35, s.y - 0.35, s.y + 0.35, 1.8);
+    }
+    items.forEach((item, index) => {
+      const { play, height } = KINDS[item.kind];
+      if (item.away || !play) return;
+      const [x0, y0, x1, y1] = boxOf(item);
+      test({ kind: 'play', item: index }, x0, x1, y0, y1, height);
+    });
+    if (best) return best;
+    const { x, y } = this.floorAt(clientX, clientY);
+    if (x < 0 || y < 0 || x > width || y > depth) return null;
+    return isReachable(nav, state.players[0]!)({ x, y }) || state.phase === 'closed' ? { kind: 'walk', x, y } : null;
+  }
+}
+
+/** 互動家具的動作；k 是進度 0 到 1，age 是秒數。每一格都從原本的樣子開始算。 */
+function moveShow(root: THREE.Group, { x, flip }: Item, kind: PlayKind, k: number, age: number): void {
+  const ease = k * k * (3 - 2 * k);
+  const side = flip ? -1 : 1;
+  const stretch = (tall: number) => root.scale.set(side * (2 - tall), tall, 2 - tall);
+  switch (kind) {
+    case 'spin':
+      root.rotation.y = ease * Math.PI * 6;
+      break;
+    case 'musicBox':
+      root.rotation.y = k * Math.PI * 4;
+      break;
+    case 'piano':
+      stretch(1 + Math.sin(age * 9) * 0.012);
+      break;
+    case 'jukebox':
+      stretch(1 + Math.abs(Math.sin(age * 6)) * 0.06);
+      root.rotation.z = Math.sin(age * 6) * 0.03;
+      break;
+    case 'hop':
+      root.position.y = Math.abs(Math.sin(k * Math.PI * 4)) * 0.45;
+      stretch(1 + Math.sin(k * Math.PI * 8) * 0.09);
+      break;
+    case 'launch': {
+      // 先抖動，再衝上去，最後慢慢降落
+      if (k < 0.2) root.position.x = x + Math.sin(age * 60) * 0.02;
+      else root.position.y = k < 0.55 ? ((k - 0.2) / 0.35) ** 2 * 1.7 : 1.7 * (1 - ((k - 0.55) / 0.45) ** 1.5);
+      break;
+    }
+    case 'float':
+      root.position.y = Math.sin(k * Math.PI) * 0.75;
+      root.rotation.set(Math.sin(age * 3) * 0.06, ease * Math.PI * 2, Math.cos(age * 3) * 0.06);
+      break;
+    case 'stargaze':
+      root.rotation.y = Math.sin(k * Math.PI * 2) * 0.35;
+      break;
   }
 }
 
 function putItem({ root }: ItemObject, { x, y, flip, away }: Item): void {
   root.position.set(x, 0, y);
+  root.rotation.set(0, 0, 0);
   root.scale.set(flip ? -1 : 1, 1, 1);
   root.visible = !away;
 }
