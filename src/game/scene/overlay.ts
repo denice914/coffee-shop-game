@@ -1,0 +1,211 @@
+// 2D 資訊層：訂單泡泡、耐心條、待辦順序、金額。畫在 3D 畫面上面，文字永遠清楚。
+import { COUNTER_Y, STATIONS, TABLES, TRASH, type Point } from '../layout.ts';
+import { MENU, type StationId } from '../menu.ts';
+import type { Action, Customer, GameEvent, GameState, Player } from '../sim.ts';
+
+interface Floater extends Point {
+  text: string;
+  color: string;
+  age: number;
+}
+
+type Project = (point: Point, height: number) => Point;
+
+const FLOATER_SECONDS = 1.6;
+const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+
+export class Overlay {
+  private readonly ctx: CanvasRenderingContext2D;
+  private floaters: Floater[] = [];
+  private time = 0;
+  private width = 0;
+  private height = 0;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly project: Project;
+
+  constructor(canvas: HTMLCanvasElement, project: Project) {
+    this.canvas = canvas;
+    this.project = project;
+    this.ctx = canvas.getContext('2d')!;
+  }
+
+  resize(width: number, height: number): void {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    this.width = width;
+    this.height = height;
+    this.canvas.width = Math.round(width * ratio);
+    this.canvas.height = Math.round(height * ratio);
+    this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  }
+
+  addEvents(events: GameEvent[]): void {
+    const add = (at: Point, text: string, color: string) => this.floaters.push({ x: at.x, y: at.y, text, color, age: 0 });
+    for (const e of events) {
+      if (e.kind === 'paid') add(e, `+${e.amount}${e.tip > 0 ? ' 💛' : ''}`, '#e0620d');
+      else if (e.kind === 'angry') add(e, '💢', '#e02d3c');
+      else if (e.kind === 'blocked') add(e, e.text, '#4a2a3a');
+    }
+  }
+
+  draw(state: GameState, dt: number): void {
+    this.time += dt;
+    this.ctx.clearRect(0, 0, this.width, this.height);
+    if (state.phase === 'open') {
+      for (const id of Object.keys(STATIONS) as StationId[]) this.station(state, id);
+      state.dirty.forEach((dirty, seat) => {
+        if (!dirty) return;
+        const p = this.project(TABLES[seat]!, 1.2 + Math.sin(this.time * 4) * 0.05);
+        this.bubble(p, 34, '#4fb6ff');
+        this.text('🧹', p.x, p.y - 20, 19);
+      });
+      state.customers.forEach((c) => this.customer(c));
+      state.players.forEach((p) => this.tasks(p));
+    }
+    this.drawFloaters(dt);
+  }
+
+  private station(state: GameState, id: StationId): void {
+    state.stations[id].forEach((slot, i) => {
+      if (!slot) return;
+      const p = this.project({ x: STATIONS[id].slots[i]!, y: COUNTER_Y + 0.5 }, 0.62);
+      if (slot.left > 0) this.bar(p.x - 22, p.y - 4, 44, 1 - slot.left / MENU[slot.item].time, '#ffd23f');
+      else this.tag('完成', p, '#ff4d6d');
+    });
+  }
+
+  private customer(c: Customer): void {
+    const color = c.patience > 0.5 ? '#35c25c' : c.patience > 0.25 ? '#ffab1f' : '#ff3b4e';
+    if (c.state === 'queue') {
+      const p = this.project(c, 1.95);
+      this.bar(p.x - 18, p.y, 36, c.patience, color);
+      return;
+    }
+    if (c.state !== 'ready' && c.state !== 'waiting') return;
+    const p = bubblePoint(this.project, c);
+    const icons = c.state === 'ready' ? ['🙋'] : c.order.filter((line) => !line.served).map((line) => MENU[line.item].icon);
+    const width = bubbleWidth(icons.length);
+    this.bubble(p, width, color);
+    icons.forEach((icon, i) => this.text(icon, p.x + (i - (icons.length - 1) / 2) * 25, p.y - 24, 20));
+    this.bar(p.x - width / 2 + 7, p.y - 10, width - 14, c.patience, color);
+  }
+
+  private tasks(p: Player): void {
+    const { ctx } = this;
+    p.tasks.forEach((task, i) => {
+      const at = this.project(...markerPoint(task));
+      ctx.fillStyle = '#4d7cff';
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(at.x, at.y, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      this.text(String(i + 1), at.x, at.y + 0.5, 12, '#fff', true);
+    });
+  }
+
+  private drawFloaters(dt: number): void {
+    const { ctx } = this;
+    for (const f of this.floaters) {
+      f.age += dt;
+      const p = this.project(f, 2.1 + f.age * 0.5);
+      ctx.globalAlpha = Math.max(0, Math.min(1, (FLOATER_SECONDS - f.age) * 2));
+      ctx.font = `bold 17px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 5;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#fff';
+      ctx.strokeText(f.text, p.x, p.y);
+      this.text(f.text, p.x, p.y, 17, f.color, true);
+    }
+    ctx.globalAlpha = 1;
+    this.floaters = this.floaters.filter((f) => f.age < FLOATER_SECONDS);
+  }
+
+  // ---------- 基本圖形 ----------
+
+  /** 白色對話泡泡，point 是下方尖角的位置。 */
+  private bubble({ x, y }: Point, width: number, stroke: string): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.shadowColor = 'rgba(60, 20, 50, .35)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.roundRect(x - width / 2, y - 38, width, 35, 12);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = stroke;
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y - 4);
+    ctx.lineTo(x, y + 4);
+    ctx.lineTo(x + 6, y - 4);
+    ctx.fill();
+  }
+
+  private tag(text: string, { x, y }: Point, fill = 'rgba(58, 30, 48, .78)'): void {
+    const { ctx } = this;
+    ctx.font = `bold 12px ${FONT}`;
+    const w = ctx.measureText(text).width + 16;
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - 10, w, 20, 10);
+    ctx.fill();
+    this.text(text, x, y + 0.5, 12, '#fff', true);
+  }
+
+  private bar(x: number, y: number, width: number, value: number, color: string): void {
+    const { ctx } = this;
+    ctx.fillStyle = 'rgba(58, 30, 48, .55)';
+    ctx.beginPath();
+    ctx.roundRect(x - 1, y - 1, width + 2, 7, 3.5);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x, y, Math.max(5, width * value), 5, 2.5);
+    ctx.fill();
+  }
+
+  private text(text: string, x: number, y: number, size: number, color = '#000', bold = false): void {
+    const { ctx } = this;
+    ctx.font = `${bold ? 'bold ' : ''}${size}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+  }
+}
+
+const bubbleWidth = (icons: number) => icons * 25 + 13;
+
+function bubblePoint(project: Project, c: Customer): Point {
+  return project(c, 1.88);
+}
+
+/** 點到哪位客人頭上的泡泡；泡泡大小是螢幕像素，所以在這裡判定。 */
+export function bubbleAt(project: Project, state: GameState, at: Point): Customer | undefined {
+  return state.customers.find((c) => {
+    if (c.state !== 'ready' && c.state !== 'waiting') return false;
+    const p = bubblePoint(project, c);
+    const icons = c.state === 'ready' ? 1 : c.order.filter((line) => !line.served).length;
+    return Math.abs(at.x - p.x) <= bubbleWidth(icons) / 2 + 4 && at.y >= p.y - 42 && at.y <= p.y + 4;
+  });
+}
+
+function markerPoint(task: Action): [Point, number] {
+  switch (task.kind) {
+    case 'table':
+      return [{ x: TABLES[task.seat]!.x + 0.4, y: TABLES[task.seat]!.y + 0.6 }, 0.75];
+    case 'make':
+      return [{ x: STATIONS[MENU[task.item].station].center - 0.7, y: COUNTER_Y + 0.5 }, 0.75];
+    case 'pickup':
+      return [{ x: STATIONS[task.station].slots[task.slot]! - 0.35, y: COUNTER_Y + 0.4 }, 1.1];
+    case 'trash':
+      return [TRASH, 1];
+  }
+}

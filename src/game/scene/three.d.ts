@@ -1,0 +1,110 @@
+// three.js 沒有附型別，這裡只宣告用到的部分。
+declare module 'three' {
+  export class Vector3 {
+    constructor(x?: number, y?: number, z?: number);
+    x: number; y: number; z: number;
+    set(x: number, y: number, z: number): this;
+    copy(v: Vector3): this;
+    clone(): Vector3;
+    add(v: Vector3): this;
+    addScaledVector(v: Vector3, s: number): this;
+    setScalar(s: number): this;
+    normalize(): this;
+    crossVectors(a: Vector3, b: Vector3): this;
+    project(camera: Camera): this;
+  }
+  export class Vector2 { constructor(x?: number, y?: number); x: number; y: number }
+  export class Euler { constructor(x?: number, y?: number, z?: number); x: number; y: number; z: number; set(x: number, y: number, z: number): this }
+  export class Quaternion { setFromEuler(e: Euler): this }
+  export class Matrix4 { compose(p: Vector3, q: Quaternion, s: Vector3): this }
+  export class Color { constructor(c?: string | number); r: number; g: number; b: number; set(c: string | number): this }
+  export class Box3 { constructor(min?: Vector3, max?: Vector3) }
+  export class Ray { intersectBox(box: Box3, target: Vector3): Vector3 | null; origin: Vector3 }
+  export class Raycaster { ray: Ray; setFromCamera(p: Vector2, camera: Camera): void }
+
+  export class BufferAttribute { count: number; getY(i: number): number }
+  export class Float32BufferAttribute extends BufferAttribute { constructor(a: ArrayLike<number>, size: number) }
+  export class BufferGeometry {
+    index: unknown;
+    attributes: Record<string, BufferAttribute>;
+    toNonIndexed(): BufferGeometry;
+    clone(): BufferGeometry;
+    deleteAttribute(name: string): this;
+    setAttribute(name: string, a: BufferAttribute): this;
+    applyMatrix4(m: Matrix4): this;
+    translate(x: number, y: number, z: number): this;
+  }
+  export class BoxGeometry extends BufferGeometry { constructor(w: number, h: number, d: number) }
+  export class PlaneGeometry extends BufferGeometry { constructor(w: number, h: number) }
+  export class CircleGeometry extends BufferGeometry { constructor(r: number, seg?: number) }
+  export class SphereGeometry extends BufferGeometry {
+    constructor(r?: number, w?: number, h?: number, phiStart?: number, phiLength?: number, thetaStart?: number, thetaLength?: number);
+  }
+  export class CylinderGeometry extends BufferGeometry { constructor(top: number, bottom: number, h: number, seg?: number) }
+  export class CapsuleGeometry extends BufferGeometry { constructor(r: number, length: number, capSeg?: number, seg?: number) }
+  export class TorusGeometry extends BufferGeometry { constructor(r: number, tube: number, a?: number, b?: number, arc?: number) }
+
+  export class Texture { colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean }
+  export class CanvasTexture extends Texture { constructor(c: HTMLCanvasElement) }
+  export class Material { onBeforeCompile: (shader: { vertexShader: string }) => void; opacity: number; emissiveIntensity: number }
+  type Params = Record<string, unknown>;
+  export class MeshBasicMaterial extends Material { constructor(p?: Params) }
+  export class MeshStandardMaterial extends Material { constructor(p?: Params) }
+  export class MeshToonMaterial extends Material { constructor(p?: Params) }
+
+  export class Object3D {
+    position: Vector3; rotation: Euler; scale: Vector3; visible: boolean; children: Object3D[];
+    castShadow: boolean; receiveShadow: boolean;
+    add(...o: Object3D[]): this;
+    remove(...o: Object3D[]): this;
+    updateMatrixWorld(force?: boolean): void;
+    lookAt(v: Vector3): void;
+  }
+  export class Group extends Object3D {}
+  export class Mesh extends Object3D { constructor(g: BufferGeometry, m: Material); geometry: BufferGeometry; material: Material }
+  export class Scene extends Object3D { background: Color | Texture | null; environment: Texture | null; environmentIntensity: number }
+  export class Camera extends Object3D {}
+  export class PerspectiveCamera extends Camera {
+    constructor(fov: number, aspect: number, near: number, far: number);
+    aspect: number;
+    updateProjectionMatrix(): void;
+  }
+  export class Light extends Object3D { intensity: number; color: Color }
+  export class HemisphereLight extends Light { constructor(sky: string, ground: string, i: number) }
+  export class PointLight extends Light { constructor(c: string, i: number, distance?: number, decay?: number) }
+  export class DirectionalLight extends Light {
+    constructor(c: string, i: number);
+    target: Object3D;
+    shadow: {
+      mapSize: { set(w: number, h: number): void }; bias: number; normalBias: number; radius: number;
+      camera: { left: number; right: number; top: number; bottom: number; near: number; far: number };
+    };
+  }
+  export class WebGLRenderer {
+    constructor(p: Params);
+    shadowMap: { enabled: boolean; type: number };
+    info: { render: { calls: number; triangles: number } };
+    setPixelRatio(r: number): void;
+    setSize(w: number, h: number, style?: boolean): void;
+    render(s: Scene, c: Camera): void;
+  }
+  export class PMREMGenerator { constructor(r: WebGLRenderer); fromScene(s: Scene, sigma?: number): { texture: Texture }; dispose(): void }
+  export const SRGBColorSpace: string;
+  export const NearestFilter: number;
+  export const BackSide: number;
+  export const DoubleSide: number;
+  export const PCFSoftShadowMap: number;
+  export const PCFShadowMap: number;
+}
+declare module 'three/addons/geometries/RoundedBoxGeometry.js' {
+  import { BufferGeometry } from 'three';
+  export class RoundedBoxGeometry extends BufferGeometry { constructor(w: number, h: number, d: number, seg: number, r: number) }
+}
+declare module 'three/addons/utils/BufferGeometryUtils.js' {
+  import { BufferGeometry } from 'three';
+  export function mergeGeometries(g: BufferGeometry[]): BufferGeometry;
+}
+declare module 'three/addons/environments/RoomEnvironment.js' {
+  import { Scene } from 'three';
+  export class RoomEnvironment extends Scene {}
+}

@@ -4,7 +4,7 @@
 // state 是純資料，可以直接轉成 JSON。P2 由店長的手機執行這個檔案，店員只送 Action。
 
 import { ITEM_IDS, MENU, type ItemId, type StationId } from './menu.ts';
-import { DOOR, QUEUE, STAFF_Y, STATIONS, TABLES, TRASH, pathOut, pathToSeat, type Point } from './layout.ts';
+import { DOOR, QUEUE, START, STATIONS, TABLES, TRASH, atCounter, atTable, pathOut, pathToSeat, type Point } from './layout.ts';
 
 export const DAY_SECONDS = 180;
 /** 打烊前這段時間不再有新客人 */
@@ -12,8 +12,8 @@ export const LAST_ENTRY_SECONDS = 15;
 export const MAX_HANDS = 2;
 export const LOOKS = 6;
 
-const PLAYER_SPEED = 330;
-const CUSTOMER_SPEED = 170;
+const PLAYER_SPEED = 5.5;
+const CUSTOMER_SPEED = 2.8;
 const MAX_TASKS = 6;
 const EAT_SECONDS = 6;
 const TWO_ITEMS_CHANCE = 0.35;
@@ -89,7 +89,7 @@ export function createDay(day: number, seed: number, playerIds: string[] = ['sol
     rng: seed >>> 0,
     nextId: 1,
     nextArrival: 1,
-    players: playerIds.map((id, i) => ({ id, x: 470 + i * 60, y: STAFF_Y, hands: [], tasks: [], busy: 0 })),
+    players: playerIds.map((id, i) => ({ id, x: START.x + i, y: START.y, hands: [], tasks: [], busy: 0 })),
     customers: [],
     dirty: TABLES.map(() => false),
     stations: {
@@ -132,13 +132,13 @@ export function act(state: GameState, playerId: string, action: Action): boolean
 export function standPoint(action: Action): Point {
   switch (action.kind) {
     case 'table':
-      return { x: TABLES[action.seat]!.x, y: STAFF_Y };
+      return atTable(action.seat);
     case 'make':
-      return { x: STATIONS[MENU[action.item].station].center, y: STAFF_Y };
+      return atCounter(STATIONS[MENU[action.item].station].center);
     case 'pickup':
-      return { x: STATIONS[action.station].slots[action.slot]!, y: STAFF_Y };
+      return atCounter(STATIONS[action.station].slots[action.slot]!);
     case 'trash':
-      return { x: TRASH.x, y: STAFF_Y };
+      return atCounter(TRASH.x);
   }
 }
 
@@ -323,8 +323,8 @@ function pay(state: GameState, customer: Customer, events: GameEvent[]): void {
 }
 
 function leave(customer: Customer): void {
+  customer.path = pathOut(customer, customer.state === 'ready' || customer.state === 'waiting' || customer.state === 'eating');
   customer.state = 'leaving';
-  customer.path = pathOut(customer);
 }
 
 function seatQueue(state: GameState): void {
@@ -360,10 +360,14 @@ function arrivals(state: GameState, dt: number): void {
     const other = ITEM_IDS.filter((id) => MENU[id].station !== MENU[order[0]!.item].station);
     order.push({ item: pick(state, other), served: false });
   }
+  // 同時在店裡的客人盡量長得不一樣。
+  const used = new Set(state.customers.map((c) => c.look));
+  const looks = Array.from({ length: LOOKS }, (_, i) => i);
+  const fresh = looks.filter((look) => !used.has(look));
   state.customers.push({
     ...DOOR,
     id: state.nextId++,
-    look: Math.floor(random(state) * LOOKS),
+    look: pick(state, fresh.length > 0 ? fresh : looks),
     state: 'queue',
     path: [],
     seat: null,

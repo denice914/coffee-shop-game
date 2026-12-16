@@ -1,6 +1,5 @@
 import './style.css';
 import { MENU, itemsFor, type StationId } from './game/menu.ts';
-import { STATIONS } from './game/layout.ts';
 import { loadSave, newSave, writeSave, type Save } from './game/save.ts';
 import {
   DAY_SECONDS,
@@ -13,13 +12,13 @@ import {
   type Action,
   type GameState,
 } from './game/sim.ts';
-import { View, hitTest } from './game/view.ts';
+import { View } from './game/view.ts';
 
 const STEP = 1 / 30;
 const ME = 'solo';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const view = new View($<HTMLCanvasElement>('shop'));
+const view = createView();
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 
 type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening';
@@ -33,6 +32,16 @@ function newDay(): GameState {
   return createDay(save.day, crypto.getRandomValues(new Uint32Array(1))[0]!, [ME]);
 }
 
+function createView(): View {
+  try {
+    return new View($<HTMLCanvasElement>('shop'), $<HTMLCanvasElement>('overlay'));
+  } catch (error) {
+    $('title-info').textContent = '這個瀏覽器不能顯示 3D 畫面，請更新瀏覽器或換一支手機';
+    $('play').hidden = true;
+    throw error;
+  }
+}
+
 // ---------- 畫面切換 ----------
 
 function go(next: Screen): void {
@@ -40,6 +49,7 @@ function go(next: Screen): void {
   for (const name of ['title', 'paused', 'result', 'evening'] as const) $(name).hidden = name !== next;
   $('hud').hidden = next === 'title';
   $('pause').hidden = next !== 'playing';
+  $('dock').hidden = next !== 'playing';
   closePicker();
   if (next === 'title') showTitle();
 }
@@ -117,10 +127,8 @@ function openPicker(station: StationId): void {
     }),
   );
   picker.hidden = false;
-  const at = view.toScreen({ x: STATIONS[station].center, y: 205 });
-  const half = picker.offsetWidth / 2 + 8;
-  picker.style.left = `${Math.min(Math.max(at.x, half), innerWidth - half)}px`;
-  picker.style.top = `${Math.min(at.y, innerHeight - picker.offsetHeight - 8)}px`;
+  // 放在右下角按鈕上方，不管從按鈕或吧台打開，位置都固定。
+  picker.style.bottom = `${innerHeight - $('dock').getBoundingClientRect().top + 8}px`;
 }
 
 function closePicker(): void {
@@ -130,7 +138,7 @@ function closePicker(): void {
 
 $('shop').addEventListener('pointerdown', (event) => {
   if (screen !== 'playing') return;
-  const hit = hitTest(state, view.toWorld(event.clientX, event.clientY));
+  const hit = view.hitTest(state, event.clientX, event.clientY);
   if (hit?.kind === 'menu') {
     openPicker(hit.station);
     return;
@@ -139,6 +147,9 @@ $('shop').addEventListener('pointerdown', (event) => {
   if (hit) doAction(hit);
 });
 
+for (const button of document.querySelectorAll<HTMLButtonElement>('#dock button')) {
+  button.addEventListener('click', () => openPicker(button.dataset.station as StationId));
+}
 $('play').addEventListener('click', startDay);
 $('next-day').addEventListener('click', startDay);
 $('to-evening').addEventListener('click', showEvening);
@@ -195,7 +206,7 @@ function hintText(): string {
   if (slots.some((slot) => slot && slot.left <= 0)) return '點做好的餐點，拿到手上（最多兩份）';
   if (state.customers.some((c) => c.state === 'ready')) return '點舉手的客人，幫他點單';
   const missing = [...missingItems(state)].find(([, count]) => count > 0);
-  if (missing) return `點「${MENU[missing[0]].station === 'drink' ? '飲品吧台' : '甜點櫃'}」，做 ${MENU[missing[0]].icon} ${MENU[missing[0]].name}`;
+  if (missing) return `點「${MENU[missing[0]].station === 'drink' ? '飲品製作' : '甜點製作'}」，做 ${MENU[missing[0]].icon} ${MENU[missing[0]].name}`;
   if (state.dirty.includes(true)) return '點有髒盤子的桌子，收乾淨才能坐下一位';
   return '';
 }
@@ -226,3 +237,6 @@ function frame(now: number): void {
 
 go('title');
 requestAnimationFrame(frame);
+
+// 只有 `vite build --mode test` 會留下，正式版會整段移除。
+if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, missing: missingItems } });

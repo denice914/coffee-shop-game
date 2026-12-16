@@ -1,362 +1,312 @@
-// 店面畫面（canvas）。只讀 state，不改遊戲內容。目前全部是程式畫的暫代美術。
-
+// 3D 店面：鏡頭、燈光、人物和餐點。只讀 state，不改遊戲內容。
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { COUNTER_HEIGHT, COUNTER_Y, ROOM, STATIONS, TABLES, TRASH, type Point } from './layout.ts';
 import { MENU, type StationId } from './menu.ts';
-import { DOOR, STATIONS, TABLES, TRASH, WORLD, chair, type Point } from './layout.ts';
-import { customerAt, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
+import { FoodSpot, dirtyDishes } from './scene/food.ts';
+import { Overlay, bubbleAt } from './scene/overlay.ts';
+import { BAKER_LOOK, BARISTA_LOOK, CUSTOMER_LOOKS, Person, STAFF_LOOK } from './scene/people.ts';
+import { buildRoom, type Room } from './scene/room.ts';
+import { customerAt, type Action, type GameEvent, type GameState } from './sim.ts';
 
 export type Hit = { kind: 'menu'; station: StationId } | Action;
 
-interface Floater extends Point {
-  text: string;
-  color: string;
-  age: number;
+interface Actor {
+  person: Person;
+  x: number;
+  y: number;
+  seen: boolean;
 }
 
-const FLOATER_SECONDS = 1.6;
-const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
-const INK = '#5b3a26';
-const LOOKS = [
-  { body: '#f4b6a6', ear: 'cat' },
-  { body: '#c99b6d', ear: 'bear' },
-  { body: '#f7f1ea', ear: 'bunny' },
-  { body: '#f2c14e', ear: 'chick' },
-  { body: '#a9c6a0', ear: 'frog' },
-  { body: '#b7b3d8', ear: 'cat' },
-] as const;
+const YAW = 0.42;
+const PITCH = 0.66;
+const FOV = 24;
+/** 坐下時面向桌子，身體略轉向鏡頭才看得到臉 */
+const SIT_ANGLE = 1.25;
+const STATION_IDS = Object.keys(STATIONS) as StationId[];
 
 export class View {
-  private readonly ctx: CanvasRenderingContext2D;
-  private scale = 1;
-  private offset: Point = { x: 0, y: 0 };
-  private floaters: Floater[] = [];
-  private time = 0;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(FOV, 2, 1, 120);
+  private readonly background = new THREE.Color();
+  private readonly sun = new THREE.DirectionalLight('#ffe9c4', 2.35);
+  private readonly sky = new THREE.HemisphereLight('#f4ecff', '#ff9f7a', 0.8);
+  private readonly lamps: THREE.PointLight[];
+  private readonly room: Room;
+  private readonly overlay: Overlay;
+  private readonly people = new Map<string, Actor>();
+  private readonly helpers: Record<StationId, Person>;
+  private readonly slots: Record<StationId, FoodSpot[]>;
+  private readonly served: FoodSpot[][];
+  private readonly dishes: THREE.Mesh[];
+  private readonly ray = new THREE.Raycaster();
   private readonly canvas: HTMLCanvasElement;
+  private time = 0;
+  private width = 0;
+  private height = 0;
+  private ratio = Math.min(window.devicePixelRatio || 1, 2);
+  private slow = 0;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d')!;
-  }
+    this.overlay = new Overlay(overlay, (point, height) => this.toScreen(point, height));
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  /** 螢幕座標（CSS 像素）換成店內座標。 */
-  toWorld(clientX: number, clientY: number): Point {
-    const box = this.canvas.getBoundingClientRect();
-    return {
-      x: (clientX - box.left - this.offset.x) / this.scale,
-      y: (clientY - box.top - this.offset.y) / this.scale,
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    this.scene.background = this.background;
+
+    this.sun.position.set(13, 13, 11);
+    this.sun.target.position.set(7, 0, 3);
+    this.sun.castShadow = true;
+    const { shadow } = this.sun;
+    shadow.mapSize.set(2048, 2048);
+    shadow.bias = -0.0004;
+    shadow.normalBias = 0.03;
+    shadow.radius = 4;
+    Object.assign(shadow.camera, { left: -11, right: 11, top: 8, bottom: -8, near: 2, far: 34 });
+    this.lamps = [[3.5, 2.4], [9, 2.4], [6.3, 5], [11.5, 5]].map(([x, z]) => {
+      const lamp = new THREE.PointLight('#ffb55a', 0, 9, 1.6);
+      lamp.position.set(x!, 2.6, z!);
+      return lamp;
+    });
+    this.room = buildRoom();
+    this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, this.room.root);
+
+    this.helpers = { drink: new Person(BARISTA_LOOK), dessert: new Person(BAKER_LOOK) };
+    this.helpers.drink.position.set(4.35, 0.12, 0.52);
+    this.helpers.dessert.position.set(9.45, 0.12, 0.52);
+    this.scene.add(this.helpers.drink, this.helpers.dessert);
+
+    const spot = (x: number, height: number, y: number, size: number): FoodSpot => {
+      const s = new FoodSpot();
+      s.position.set(x, height, y);
+      s.scale.setScalar(size);
+      this.scene.add(s);
+      return s;
     };
-  }
-
-  toScreen(point: Point): Point {
-    return { x: point.x * this.scale + this.offset.x, y: point.y * this.scale + this.offset.y };
+    const counterSpots = (id: StationId) => STATIONS[id].slots.map((x) => spot(x, COUNTER_HEIGHT + 0.04, COUNTER_Y + 0.1, 1));
+    this.slots = { drink: counterSpots('drink'), dessert: counterSpots('dessert') };
+    this.served = TABLES.map((t) => [0.3, -0.12].map((dz) => spot(t.x - 0.12, 0.69, t.y + dz, 1.15)));
+    const dirty = dirtyDishes();
+    this.dishes = TABLES.map((t) => {
+      const mesh = dirty.mesh();
+      mesh.position.set(t.x, 0.69, t.y + 0.1);
+      this.scene.add(mesh);
+      return mesh;
+    });
   }
 
   addEvents(events: GameEvent[]): void {
-    for (const e of events) {
-      if (e.kind === 'paid') this.float(e, `+${e.amount}${e.tip > 0 ? ' 💛' : ''}`, '#b5651d');
-      else if (e.kind === 'angry') this.float(e, '💢', '#c0392b');
-      else if (e.kind === 'blocked') this.float(e, e.text, INK);
-    }
+    this.overlay.addEvents(events);
   }
 
-  private float(at: Point, text: string, color: string): void {
-    this.floaters.push({ x: at.x, y: at.y - 75, text, color, age: 0 });
+  /** 店內座標加高度，換成螢幕座標（CSS 像素）。 */
+  toScreen({ x, y }: Point, height = 0): Point {
+    const v = new THREE.Vector3(x, height, y).project(this.camera);
+    return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height };
   }
 
   draw(state: GameState, dt: number): void {
     this.time += dt;
+    this.adapt(dt);
     this.resize();
-    const { ctx } = this;
-    ctx.save();
-    ctx.translate(this.offset.x, this.offset.y);
-    ctx.scale(this.scale, this.scale);
-
-    this.room();
-    this.station(state, 'drink');
-    this.station(state, 'dessert');
-    this.emoji('🗑️', TRASH.x, TRASH.y - 8, 44);
-
-    const things: { y: number; draw: () => void }[] = [
-      ...TABLES.map((t, seat) => ({ y: t.y + 10, draw: () => this.table(state, seat) })),
-      ...state.customers.map((c) => ({ y: c.y, draw: () => this.customer(c) })),
-      ...state.players.map((p) => ({ y: p.y, draw: () => this.player(p) })),
-    ];
-    things.sort((a, b) => a.y - b.y).forEach((thing) => thing.draw());
-
-    state.players.forEach((p) => this.taskMarkers(p));
-    state.customers.forEach((c) => this.bubble(c));
-    this.drawFloaters(dt);
-    ctx.restore();
-
-    if (state.phase === 'closed') {
-      ctx.fillStyle = 'rgba(48, 40, 84, .38)';
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    }
+    this.lighting(state.phase === 'closed');
+    this.updatePeople(state, dt);
+    this.updateThings(state);
+    this.renderer.render(this.scene, this.camera);
+    this.overlay.draw(state, dt);
   }
+
+  // ---------- 鏡頭與效能 ----------
 
   private resize(): void {
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    if (this.canvas.width !== Math.round(w * ratio) || this.canvas.height !== Math.round(h * ratio)) {
-      this.canvas.width = Math.round(w * ratio);
-      this.canvas.height = Math.round(h * ratio);
-    }
-    this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    this.scale = Math.min(w / WORLD.width, h / WORLD.height);
-    this.offset = { x: (w - WORLD.width * this.scale) / 2, y: h - WORLD.height * this.scale };
+    if ((w === this.width && h === this.height) || !w || !h) return;
+    this.width = w;
+    this.height = h;
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(w, h, false);
+    this.overlay.resize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.frameRoom();
   }
 
-  // ---------- 場景 ----------
-
-  private room(): void {
-    const { ctx } = this;
-    // 往外多畫一些，比例不同的螢幕才不會露出空白。
-    const left = -800;
-    const width = WORLD.width + 1600;
-    ctx.fillStyle = '#fbe3c8';
-    ctx.fillRect(left, -800, width, 905);
-    ctx.fillStyle = '#f3cfa8';
-    for (let x = left; x < left + width; x += 48) ctx.fillRect(x, -800, 20, 905);
-    ctx.fillStyle = '#b98257';
-    ctx.fillRect(left, 99, width, 8);
-    ctx.fillStyle = '#e9c9a1';
-    ctx.fillRect(left, 107, width, WORLD.height);
-    ctx.strokeStyle = 'rgba(138, 90, 59, .16)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let y = 155; y < WORLD.height; y += 48) {
-      ctx.moveTo(left, y);
-      ctx.lineTo(left + width, y);
-    }
-    ctx.stroke();
-    // 門口地墊
-    this.box(DOOR.x - 10, DOOR.y - 22, 70, 30, 8, '#c46f5a');
+  /** 手機跑不動時，自動降低 3D 的解析度（文字和泡泡不受影響）。 */
+  private adapt(dt: number): void {
+    this.slow = dt > 1 / 34 && dt < 0.1 ? this.slow + dt : Math.max(0, this.slow - dt * 0.5);
+    if (this.slow < 2 || this.ratio <= 1) return;
+    this.slow = 0;
+    this.ratio = Math.max(1, this.ratio - 0.35);
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(this.width, this.height, false);
   }
 
-  private station(state: GameState, id: StationId): void {
-    const { left, right, slots, center } = STATIONS[id];
-    const drink = id === 'drink';
-    this.box(left, 138, right - left, 62, 10, drink ? '#9c6644' : '#d98c8c');
-    this.box(left - 6, 116, right - left + 12, 34, 10, drink ? '#ddb892' : '#f7d6d0');
-    this.emoji(drink ? '🫖' : '🧁', center, 112, 50);
-    this.label(drink ? '飲品吧台' : '甜點櫃', center, 176, 19, '#fff');
+  /** 調整鏡頭距離和位置，讓能互動的東西都留在畫面內。 */
+  private frameRoom(): void {
+    const away = new THREE.Vector3(Math.sin(YAW) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(YAW) * Math.cos(PITCH));
+    const right = new THREE.Vector3(Math.cos(YAW), 0, -Math.sin(YAW));
+    const up = new THREE.Vector3().crossVectors(away, right);
+    const mustSee = [
+      [0.2, 1.9, 1.4], [0.2, 0, 6.8], [2.4, 2.5, 0], [12.6, 1.9, 0], [13.1, 0.7, 1.3], [12.3, 0, 5.6], [9, 0, 6.9],
+    ] as const;
+    const target = new THREE.Vector3(ROOM.width / 2, 0.5, ROOM.depth / 2);
+    let distance = 26;
+    for (let i = 0; i < 24; i++) {
+      this.camera.position.copy(target).addScaledVector(away, distance);
+      this.camera.lookAt(target);
+      this.camera.updateMatrixWorld(true);
+      const points = mustSee.map((p) => new THREE.Vector3(...p).project(this.camera));
+      const xs = points.map((p) => p.x);
+      const ys = points.map((p) => p.y);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const halfHeight = Math.tan((FOV * Math.PI) / 360) * distance;
+      target.addScaledVector(right, ((x0 + x1) / 2) * halfHeight * this.camera.aspect);
+      target.addScaledVector(up, ((y0 + y1) / 2 + 0.02) * halfHeight);
+      distance *= Math.max((x1 - x0) / 1.94, (y1 - y0) / 1.86) * 0.5 + 0.5;
+    }
+  }
 
-    slots.forEach((x, i) => {
-      const { ctx } = this;
-      ctx.fillStyle = '#fffaf3';
-      ctx.beginPath();
-      ctx.ellipse(x, 132, 32, 12, 0, 0, Math.PI * 2);
-      ctx.fill();
-      const slot = state.stations[id][i];
-      if (!slot) return;
-      const ready = slot.left <= 0;
-      ctx.globalAlpha = ready ? 1 : 0.4;
-      this.emoji(MENU[slot.item].icon, x, (ready ? 112 - Math.abs(Math.sin(this.time * 4)) * 6 : 112), 40);
-      ctx.globalAlpha = 1;
-      if (ready) this.label('可以拿', x, 176, 16, '#fff');
-      else this.bar(x - 28, 168, 56, 1 - slot.left / MENU[slot.item].time, '#fff3b0');
+  private lighting(night: boolean): void {
+    this.background.set(night ? '#2b2a5e' : '#8fdcff');
+    this.sun.color.set(night ? '#8a90ff' : '#ffe9c4');
+    this.sun.intensity = night ? 0.7 : 2.35;
+    this.sky.intensity = night ? 0.45 : 0.8;
+    this.scene.environmentIntensity = night ? 0.12 : 0.28;
+    for (const lamp of this.lamps) lamp.intensity = night ? 16 : 0;
+    this.room.glow.emissiveIntensity = night ? 2.2 : 0.6;
+    this.room.ember.emissiveIntensity = 1.3 + Math.sin(this.time * 7) * 0.25;
+  }
+
+  // ---------- 人物與餐點 ----------
+
+  private actor(key: string, create: () => Person, at: Point): Actor {
+    let actor = this.people.get(key);
+    if (!actor) {
+      actor = { person: create(), x: at.x, y: at.y, seen: true };
+      this.scene.add(actor.person);
+      this.people.set(key, actor);
+    }
+    actor.seen = true;
+    return actor;
+  }
+
+  private updatePeople(state: GameState, dt: number): void {
+    for (const actor of this.people.values()) actor.seen = false;
+
+    for (const c of state.customers) {
+      // 每天的客人編號會重來，所以連同日期一起當名字。
+      const look = CUSTOMER_LOOKS[c.look % CUSTOMER_LOOKS.length]!;
+      const actor = this.actor(`c${state.day}-${c.id}`, () => new Person(look), c);
+      const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving';
+      const walking = this.place(actor, c, sitting ? SIT_ANGLE : 0.5, dt);
+      actor.person.animate(this.time, {
+        walking,
+        sitting,
+        headTurn: sitting ? YAW - SIT_ANGLE + 0.25 : 0,
+        waving: c.state === 'ready',
+        working: c.state === 'eating',
+        mood: c.angry || c.patience < 0.25 ? 'angry' : c.state === 'eating' ? 'happy' : 'calm',
+      });
+    }
+
+    for (const p of state.players) {
+      const actor = this.actor(`p-${p.id}`, () => new Person(STAFF_LOOK), p);
+      const task = p.tasks[0];
+      const facing = p.busy > 0 && task ? (task.kind === 'table' ? 0 : Math.PI) : 0.3;
+      const walking = this.place(actor, p, facing, dt);
+      const carrying = p.hands.length > 0;
+      actor.person.hands.forEach((hand, i) => hand.show(p.hands[i] ?? null));
+      actor.person.animate(this.time, { walking, carrying, working: p.busy > 0, mood: carrying ? 'happy' : 'calm' });
+    }
+
+    for (const [key, actor] of this.people) {
+      if (actor.seen) continue;
+      this.scene.remove(actor.person);
+      this.people.delete(key);
+    }
+    for (const id of STATION_IDS) {
+      const working = state.stations[id].some((slot) => slot && slot.left > 0);
+      this.helpers[id].animate(this.time, { working, mood: working ? 'happy' : 'calm' });
+    }
+  }
+
+  /** 移到新位置並慢慢轉向；回傳是否正在走路。 */
+  private place(actor: Actor, at: Point, restAngle: number, dt: number): boolean {
+    const dx = at.x - actor.x;
+    const dy = at.y - actor.y;
+    // 遊戲每秒算 30 次、畫面可能更快，沒有新位置的那幾格沿用上次的走路狀態。
+    const moved = Math.hypot(dx, dy) > 0.001;
+    const { person } = actor;
+    if (moved) person.movedAt = this.time;
+    const walking = this.time - person.movedAt < 0.07;
+    if (moved) person.heading = Math.atan2(dx, dy);
+    const goal = walking ? person.heading : restAngle;
+    const turn = Math.atan2(Math.sin(goal - person.rotation.y), Math.cos(goal - person.rotation.y));
+    person.rotation.y += turn * Math.min(1, dt * 12);
+    person.position.set(at.x, 0.03, at.y);
+    actor.x = at.x;
+    actor.y = at.y;
+    return walking;
+  }
+
+  private updateThings(state: GameState): void {
+    for (const id of STATION_IDS) {
+      this.slots[id].forEach((spot, i) => {
+        const slot = state.stations[id][i];
+        spot.show(slot?.item ?? null);
+        if (!slot) return;
+        const done = 1 - slot.left / MENU[slot.item].time;
+        const ready = slot.left <= 0;
+        spot.scale.setScalar(ready ? 1.45 : 0.45 + done * 0.6);
+        spot.position.y = COUNTER_HEIGHT + 0.04 + (ready ? Math.abs(Math.sin(this.time * 4)) * 0.1 : 0);
+        spot.rotation.y = ready ? this.time * 1.5 : 0;
+      });
+    }
+    TABLES.forEach((_, seat) => {
+      const served = customerAt(state, seat)?.order.filter((line) => line.served) ?? [];
+      this.served[seat]!.forEach((spot, i) => spot.show(served[i]?.item ?? null));
+      this.dishes[seat]!.visible = state.dirty[seat]!;
     });
   }
 
-  private table(state: GameState, seat: number): void {
-    const { ctx } = this;
-    const { x, y } = TABLES[seat]!;
-    const c = chair(seat);
-    this.shadow(x, y + 34, 44);
-    this.box(c.x - 20, c.y - 8, 40, 14, 6, '#8a5a3b');
-    this.box(c.x - 15, c.y + 4, 6, 24, 2, '#8a5a3b');
-    this.box(c.x + 9, c.y + 4, 6, 24, 2, '#8a5a3b');
-    this.box(x - 5, y, 10, 34, 3, '#8a5a3b');
-    ctx.fillStyle = '#fff6e9';
-    ctx.strokeStyle = '#c99b6d';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.ellipse(x, y - 4, 42, 20, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+  // ---------- 點擊 ----------
 
-    if (state.dirty[seat]) {
-      this.emoji('🍽️', x, y - 12, 30);
-      this.emoji('✨', x + 24, y - 34 + Math.sin(this.time * 4) * 3, 20);
-      return;
-    }
-    const served = customerAt(state, seat)?.order.filter((line) => line.served) ?? [];
-    served.forEach((line, i) => this.emoji(MENU[line.item].icon, x + (i - (served.length - 1) / 2) * 32, y - 14, 30));
-  }
-
-  // ---------- 人物 ----------
-
-  private customer(c: Customer): void {
-    const look = LOOKS[c.look % LOOKS.length]!;
-    const bob = c.path.length > 0 ? Math.abs(Math.sin(this.time * 9 + c.id)) * 5 : 0;
-    this.character(c.x, c.y - bob, look.body, look.ear, c.angry ? 'angry' : c.state === 'eating' ? 'happy' : 'calm');
-  }
-
-  private player(p: Player): void {
-    const walking = p.tasks.length > 0 && p.busy <= 0;
-    const y = p.y - (walking ? Math.abs(Math.sin(this.time * 11)) * 5 : 0);
-    this.character(p.x, y, '#ffdfc4', 'staff', 'happy');
-    p.hands.forEach((item, i) => this.emoji(MENU[item].icon, p.x + (i - (p.hands.length - 1) / 2) * 34, y - 90, 32));
-    if (p.busy > 0) this.emoji('💨', p.x + 34, y - 30, 20);
-  }
-
-  private character(x: number, y: number, color: string, ear: string, mood: 'calm' | 'happy' | 'angry'): void {
-    const { ctx } = this;
-    this.shadow(x, y, 22);
-    this.box(x - 17, y - 34, 34, 34, 14, ear === 'staff' ? '#6f9ceb' : color);
-    if (ear === 'staff') this.box(x - 11, y - 26, 22, 24, 6, '#fff');
-
-    const circle = (cx: number, cy: number, r: number, fill: string) => {
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fill();
+  /** 點到什麼。用看不見的方塊判定，範圍比模型大，手指才好點。 */
+  hitTest(state: GameState, clientX: number, clientY: number): Hit | null {
+    const box = this.canvas.getBoundingClientRect();
+    const bubble = bubbleAt((p, h) => this.toScreen(p, h), state, { x: clientX - box.left, y: clientY - box.top });
+    if (bubble) return { kind: 'table', seat: bubble.seat! };
+    this.ray.setFromCamera(
+      new THREE.Vector2(((clientX - box.left) / box.width) * 2 - 1, 1 - ((clientY - box.top) / box.height) * 2),
+      this.camera,
+    );
+    const { ray } = this.ray;
+    const found: { hit: Hit; distance: number }[] = [];
+    /** 方塊從地板開始，以 (x, y) 為中心附近。 */
+    const test = (hit: Hit, x0: number, x1: number, y0: number, y1: number, top: number) => {
+      const bounds = new THREE.Box3(new THREE.Vector3(x0, 0, y0), new THREE.Vector3(x1, top, y1));
+      const at = ray.intersectBox(bounds, new THREE.Vector3());
+      if (at) found.push({ hit, distance: Math.hypot(at.x - ray.origin.x, at.y - ray.origin.y, at.z - ray.origin.z) });
     };
-    if (ear === 'bear') [-17, 17].forEach((dx) => circle(x + dx, y - 68, 8, color));
-    if (ear === 'frog') [-12, 12].forEach((dx) => circle(x + dx, y - 72, 9, color));
-    if (ear === 'bunny') [-10, 10].forEach((dx) => this.box(x + dx - 5, y - 94, 10, 34, 5, color));
-    if (ear === 'cat') {
-      ctx.fillStyle = color;
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(x + side * 22, y - 56);
-        ctx.lineTo(x + side * 20, y - 82);
-        ctx.lineTo(x + side * 4, y - 70);
-        ctx.fill();
-      }
-    }
-    if (ear === 'staff') circle(x, y - 55, 26, '#7a4a2b');
-    circle(x, y - 52, 23, color);
-    if (ear === 'staff') this.box(x - 20, y - 78, 40, 13, 6, '#6f9ceb');
-    if (ear === 'chick') this.box(x - 3, y - 82, 6, 12, 3, '#e07a3f');
-
-    circle(x - 8, y - 53, 2.8, INK);
-    circle(x + 8, y - 53, 2.8, INK);
-    circle(x - 14, y - 46, 4, 'rgba(240, 120, 110, .45)');
-    circle(x + 14, y - 46, 4, 'rgba(240, 120, 110, .45)');
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    if (mood === 'angry') ctx.arc(x, y - 39, 4, Math.PI * 1.15, Math.PI * 1.85);
-    else ctx.arc(x, y - 47, mood === 'happy' ? 5 : 3, Math.PI * 0.15, Math.PI * 0.85);
-    ctx.stroke();
-  }
-
-  private bubble(c: Customer): void {
-    if (c.path.length > 0 && c.state !== 'queue') return;
-    if (c.state !== 'queue' && c.state !== 'ready' && c.state !== 'waiting') return;
-    const { ctx } = this;
-    const color = c.patience > 0.5 ? '#7fb77e' : c.patience > 0.25 ? '#f0a93b' : '#d9534f';
-    if (c.state === 'queue') {
-      this.bar(c.x - 24, c.y - 98, 48, c.patience, color);
-      return;
-    }
-    const icons = c.state === 'ready' ? ['🙋'] : c.order.filter((line) => !line.served).map((line) => MENU[line.item].icon);
-    const width = icons.length * 36 + 14;
-    const x = c.x + 4;
-    const y = c.y - 92;
-    this.box(x - width / 2, y - 44, width, 52, 14, '#fff', color);
-    ctx.fillStyle = '#fff';
-    icons.forEach((icon, i) => this.emoji(icon, x + (i - (icons.length - 1) / 2) * 36, y - 24, 29));
-    this.bar(x - width / 2 + 8, y - 6, width - 16, c.patience, color);
-  }
-
-  private taskMarkers(p: Player): void {
-    const { ctx } = this;
-    p.tasks.forEach((task, i) => {
-      const at = markerPoint(task);
-      ctx.fillStyle = '#6f9ceb';
-      ctx.beginPath();
-      ctx.arc(at.x, at.y, 11, 0, Math.PI * 2);
-      ctx.fill();
-      this.label(String(i + 1), at.x, at.y, 14, '#fff');
+    TABLES.forEach((t, seat) => {
+      test({ kind: 'table', seat }, t.x - 1.6, t.x + 0.95, t.y - 0.95, t.y + 1, 0.9);
+      if (customerAt(state, seat)) test({ kind: 'table', seat }, t.x - 1.5, t.x - 0.45, t.y - 0.4, t.y + 0.45, 1.75);
     });
-  }
-
-  private drawFloaters(dt: number): void {
-    for (const f of this.floaters) {
-      f.age += dt;
-      this.ctx.globalAlpha = Math.max(0, Math.min(1, (FLOATER_SECONDS - f.age) * 2));
-      this.ctx.lineWidth = 5;
-      this.ctx.strokeStyle = '#fff';
-      this.ctx.font = `bold 20px ${FONT}`;
-      this.ctx.textAlign = 'center';
-      this.ctx.textBaseline = 'middle';
-      this.ctx.strokeText(f.text, f.x, f.y - f.age * 22);
-      this.label(f.text, f.x, f.y - f.age * 22, 20, f.color);
-    }
-    this.ctx.globalAlpha = 1;
-    this.floaters = this.floaters.filter((f) => f.age < FLOATER_SECONDS);
-  }
-
-  // ---------- 基本圖形 ----------
-
-  private box(x: number, y: number, w: number, h: number, r: number, fill: string, stroke?: string): void {
-    const { ctx } = this;
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-    ctx.fill();
-    if (!stroke) return;
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-  }
-
-  private bar(x: number, y: number, width: number, value: number, color: string): void {
-    this.box(x, y, width, 8, 4, 'rgba(91, 58, 38, .25)');
-    if (value > 0) this.box(x, y, Math.max(8, width * value), 8, 4, color);
-  }
-
-  private shadow(x: number, y: number, r: number): void {
-    this.ctx.fillStyle = 'rgba(91, 58, 38, .18)';
-    this.ctx.beginPath();
-    this.ctx.ellipse(x, y, r, r * 0.35, 0, 0, Math.PI * 2);
-    this.ctx.fill();
-  }
-
-  private emoji(text: string, x: number, y: number, size: number): void {
-    this.label(text, x, y, size, '#000', false);
-  }
-
-  private label(text: string, x: number, y: number, size: number, color: string, bold = true): void {
-    const { ctx } = this;
-    ctx.font = `${bold ? 'bold ' : ''}${size}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = color;
-    ctx.fillText(text, x, y);
-  }
-}
-
-function markerPoint(task: Action): Point {
-  switch (task.kind) {
-    case 'table':
-      return { x: TABLES[task.seat]!.x - 40, y: TABLES[task.seat]!.y - 28 };
-    case 'make':
-      return { x: STATIONS[MENU[task.item].station].center - 46, y: 120 };
-    case 'pickup':
-      return { x: STATIONS[task.station].slots[task.slot]! - 30, y: 112 };
-    case 'trash':
-      return { x: TRASH.x - 28, y: TRASH.y - 26 };
-  }
-}
-
-/** 點到什麼。範圍刻意比圖大，手指才好點。 */
-export function hitTest(state: GameState, { x, y }: Point): Hit | null {
-  if (y >= 70 && y < 212) {
-    for (const id of Object.keys(STATIONS) as StationId[]) {
+    for (const id of STATION_IDS) {
       const { left, right, slots } = STATIONS[id];
-      if (x < left - 10 || x > right + 10) continue;
-      const slot = slots.findIndex((sx, i) => Math.abs(x - sx) <= 40 && state.stations[id][i]);
-      return slot >= 0 ? { kind: 'pickup', station: id, slot } : { kind: 'menu', station: id };
+      test({ kind: 'menu', station: id }, left, right, COUNTER_Y - 0.5, COUNTER_Y + 0.5, 1.9);
+      slots.forEach((x, slot) => {
+        if (state.stations[id][slot]) test({ kind: 'pickup', station: id, slot }, x - 0.5, x + 0.5, COUNTER_Y - 0.5, COUNTER_Y + 0.55, 1.95);
+      });
     }
-    if (Math.abs(x - TRASH.x) <= 50) return { kind: 'trash' };
+    test({ kind: 'trash' }, TRASH.x - 0.45, TRASH.x + 0.5, TRASH.y - 0.45, TRASH.y + 0.5, 1.1);
+    found.sort((a, b) => a.distance - b.distance);
+    return found[0]?.hit ?? null;
   }
-  if (y >= 205) {
-    // 每桌的範圍包含桌子、椅子和客人頭上的泡泡。
-    const seat = TABLES.findIndex((t) => x >= t.x - 60 && x < t.x + 118);
-    if (seat >= 0) return { kind: 'table', seat };
-  }
-  return null;
 }
