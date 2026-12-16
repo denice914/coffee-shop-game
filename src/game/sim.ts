@@ -4,8 +4,9 @@
 // state 是純資料，可以直接轉成 JSON。P2 由店長的手機執行這個檔案，店員只送 Action。
 
 import { ITEM_IDS, MENU, type ItemId, type StationId } from './menu.ts';
-import { DOOR, QUEUE, START, atCounter, pathOut, pathTo, pathToQueue, pathToSeat, pathToTable, type Layout, type Point } from './layout.ts';
-import { LEVELS, layoutOf, newShop, patienceOf, spendingOf, type Shop } from './shop.ts';
+import { GOODS, buyChance, shelfRoom, shelved, visitChance, type GoodsId, type Stock } from './goods.ts';
+import { DOOR, QUEUE, START, atCounter, pathOut, pathTo, pathToQueue, pathToSeat, pathToShelf, pathToTable, type Layout, type Point } from './layout.ts';
+import { LEVELS, comfortStars, layoutOf, newShop, patienceOf, spendingOf, type Shop } from './shop.ts';
 
 export const DAY_SECONDS = 180;
 /** 打烊前這段時間不再有新客人 */
@@ -19,6 +20,8 @@ const HELPER_SPEED = 4;
 const CUSTOMER_SPEED = 2.8;
 const MAX_TASKS = 6;
 const EAT_SECONDS = 6;
+/** 站在貨架前看多久 */
+const LOOK_SECONDS = 2.2;
 const TWO_ITEMS_CHANCE = 0.35;
 
 export type Action =
@@ -37,7 +40,7 @@ export interface Player extends Point {
   busy: number;
 }
 
-export type CustomerState = 'queue' | 'entering' | 'ready' | 'waiting' | 'eating' | 'leaving';
+export type CustomerState = 'queue' | 'entering' | 'ready' | 'waiting' | 'eating' | 'shopping' | 'leaving';
 
 export interface Customer extends Point {
   id: number;
@@ -51,6 +54,8 @@ export interface Customer extends Point {
   scores: number[];
   order: { item: ItemId; served: boolean }[];
   eating: number;
+  /** 正在逛哪一座貨架（layout.shelves 的編號）、站哪裡、看上哪種商品、還要看幾秒 */
+  looking: { shelf: number; spot: number; id: GoodsId; left: number } | null;
   angry: boolean;
 }
 
@@ -64,6 +69,9 @@ export interface DayStats {
   tips: number;
   served: number;
   lost: number;
+  /** 貨架商品的收入和賣出幾件 */
+  goods: number;
+  sold: number;
 }
 
 export interface GameState {
@@ -78,17 +86,22 @@ export interface GameState {
   customers: Customer[];
   dirty: boolean[];
   stations: Record<StationId, (Slot | null)[]>;
+  /** 貨架上的商品，賣掉就變少 */
+  goods: Stock[];
   stats: DayStats;
 }
 
 export type GameEvent =
   | { kind: 'paid'; amount: number; tip: number; x: number; y: number }
+  | { kind: 'sold'; id: GoodsId; amount: number; x: number; y: number }
+  | { kind: 'tooDear'; x: number; y: number }
   | { kind: 'angry'; x: number; y: number }
   | { kind: 'blocked'; text: string; x: number; y: number }
   | { kind: 'closed' };
 
-export function createDay(day: number, seed: number, shop: Shop = newShop(), playerIds: string[] = ['solo']): GameState {
-  const { tables, stations } = layoutOf(shop);
+export function createDay(day: number, seed: number, shop: Shop = newShop(), playerIds: string[] = ['solo'], goods: Stock[] = []): GameState {
+  const layout = layoutOf(shop);
+  const { tables, stations } = layout;
   const staff = LEVELS[shop.level]!.helper.length > 0 ? [...playerIds, HELPER] : playerIds;
   return {
     day,
@@ -105,7 +118,8 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
       drink: stations.drink.slots.map(() => null),
       dessert: stations.dessert.slots.map(() => null),
     },
-    stats: { sales: 0, tips: 0, served: 0, lost: 0 },
+    goods: goods.slice(0, shelfRoom(layout)).map((stock) => ({ ...stock })),
+    stats: { sales: 0, tips: 0, served: 0, lost: 0, goods: 0, sold: 0 },
   };
 }
 
@@ -351,8 +365,18 @@ function stepCustomer(state: GameState, customer: Customer, dt: number, events: 
     if (customer.eating <= 0) {
       pay(state, customer, events);
       state.dirty[customer.seat!] = true;
-      leave(state, customer);
+      if (!browse(state, customer)) leave(state, customer);
     }
+    return;
+  }
+
+  if (customer.state === 'shopping') {
+    const { looking } = customer;
+    if (customer.path.length > 0 || !looking) return;
+    looking.left -= dt;
+    if (looking.left > 0) return;
+    decide(state, customer, looking.id, events);
+    leave(state, customer);
     return;
   }
 
@@ -383,10 +407,41 @@ function pay(state: GameState, customer: Customer, events: GameEvent[]): void {
   events.push({ kind: 'paid', amount: price + tip, tip, x: customer.x, y: customer.y });
 }
 
+/** 吃完想不想去逛貨架；要逛就起身走過去。架上沒東西或沒地方站就不去。 */
+function browse(state: GameState, customer: Customer): boolean {
+  const layout = layoutOf(state.shop);
+  const choices = shelved(layout, state.goods).flatMap(({ shelf, stocks }, at) => {
+    const spot = shelf.spots.findIndex((_, i) => !state.customers.some((c) => c.state === 'shopping' && c.looking?.shelf === at && c.looking.spot === i));
+    return spot < 0 ? [] : stocks.filter((s) => s.count > 0).map(({ id }) => ({ shelf: at, spot, id }));
+  });
+  if (choices.length === 0 || random(state) >= visitChance(choices.length)) return false;
+  const choice = pick(state, choices);
+  customer.path = pathToShelf(layout, layout.tables[customer.seat!]!, layout.shelves[choice.shelf]!.spots[choice.spot]!);
+  customer.looking = { ...choice, left: LOOK_SECONDS };
+  customer.state = 'shopping';
+  customer.seat = null;
+  return true;
+}
+
+function decide(state: GameState, { x, y }: Customer, id: GoodsId, events: GameEvent[]): void {
+  const stock = state.goods.find((s) => s.id === id);
+  // 走過來的路上可能被別人買走了。
+  if (!stock || stock.count <= 0) return;
+  if (random(state) < buyChance(id, stock.price, comfortStars(state.shop))) {
+    stock.count--;
+    state.stats.goods += stock.price;
+    state.stats.sold++;
+    events.push({ kind: 'sold', id, amount: stock.price, x, y });
+  } else if (stock.price > GOODS[id].fair * 1.2) {
+    events.push({ kind: 'tooDear', x, y });
+  }
+}
+
 function leave(state: GameState, customer: Customer): void {
   const layout = layoutOf(state.shop);
   const seated = customer.state === 'ready' || customer.state === 'waiting' || customer.state === 'eating';
   customer.path = pathOut(layout, customer, seated ? layout.tables[customer.seat!]! : null);
+  customer.looking = null;
   customer.state = 'leaving';
 }
 
@@ -439,6 +494,7 @@ function arrivals(state: GameState, dt: number): void {
     scores: [],
     order,
     eating: 0,
+    looking: null,
     angry: false,
   });
 }

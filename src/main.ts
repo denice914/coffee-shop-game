@@ -1,6 +1,7 @@
 import './style.css';
 import { MENU, itemsFor, type StationId } from './game/menu.ts';
-import { loadSave, newSave, writeSave, type Save } from './game/save.ts';
+import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, buyChance, highestPrice, shelfRoom, type GoodsId, type Stock } from './game/goods.ts';
+import { loadSave, newSave, writeSave, type Owned, type Save } from './game/save.ts';
 import { LEVELS, PLACES, PLACE_IDS, comfortStars, expanded, layoutOf } from './game/shop.ts';
 import {
   CATEGORIES,
@@ -8,6 +9,7 @@ import {
   KINDS,
   SALE_KINDS,
   STARS,
+  STYLES,
   STAR_PATIENCE,
   STAR_SPENDING,
   comfortOf,
@@ -15,9 +17,10 @@ import {
   starsOf,
   type Category,
   type Goal,
-  type SweetKind,
+  type SaleKind,
+  type StyleId,
 } from './game/furniture.ts';
-import { ROOMS, findSpot, flipped, problem, resetItems, seatLimit, type Item } from './game/layout.ts';
+import { ROOMS, findSpot, flipped, isShelfBlocked, problem, resetItems, seatLimit, type Item } from './game/layout.ts';
 import {
   DAY_SECONDS,
   LAST_ENTRY_SECONDS,
@@ -37,7 +40,7 @@ const ME = 'solo';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 
-type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'arrange';
+type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'arrange';
 
 let save: Save = loadSave() ?? newSave();
 const view = createView();
@@ -47,12 +50,20 @@ let picking: StationId | null = null;
 let ready = false;
 
 function newDay(): GameState {
-  return createDay(save.day, crypto.getRandomValues(new Uint32Array(1))[0]!, save.shop, [ME]);
+  return createDay(save.day, crypto.getRandomValues(new Uint32Array(1))[0]!, save.shop, [ME], shelfStock());
+}
+
+/** 上架中的商品，照目錄順序；貨架放不下的，開店時會略過。 */
+function shelfStock(): Stock[] {
+  return GOODS_IDS.flatMap((id) => {
+    const owned = save.goods[id];
+    return owned?.out ? [{ id, count: owned.count, price: owned.price }] : [];
+  });
 }
 
 /** 打烊後的店：沒有客人，照目前的店型和地點顯示。 */
 function closedShop(): GameState {
-  return { ...createDay(Math.max(1, save.day - 1), 0, save.shop, [ME]), phase: 'closed', timeLeft: 0 };
+  return { ...createDay(Math.max(1, save.day - 1), 0, save.shop, [ME], shelfStock()), phase: 'closed', timeLeft: 0 };
 }
 
 function createView(): View {
@@ -69,10 +80,10 @@ function createView(): View {
 
 function go(next: Screen): void {
   screen = next;
-  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'store', 'arrange'] as const) $(name).hidden = name !== next;
+  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'store', 'goods', 'arrange'] as const) $(name).hidden = name !== next;
   $('hud').hidden = next === 'title' || next === 'arrange';
   // 商店的說明會用到左上角的位置。
-  $('day').hidden = $('clock').hidden = next === 'store';
+  $('day').hidden = $('clock').hidden = next === 'store' || next === 'goods';
   $('pause').hidden = next !== 'playing';
   $('dock').hidden = next !== 'playing';
   closePicker();
@@ -94,15 +105,18 @@ function startDay(): void {
 }
 
 function finishDay(): void {
-  const { sales, tips, served, lost } = state.stats;
-  save = { ...save, day: save.day + 1, coins: save.coins + sales + tips, served: save.served + served };
+  const { sales, tips, served, lost, goods: goodsSales, sold } = state.stats;
+  const goods = { ...save.goods };
+  for (const { id, count } of state.goods) goods[id] = { ...goods[id]!, count };
+  save = { ...save, day: save.day + 1, coins: save.coins + sales + tips + goodsSales, served: save.served + served, goods, sold: save.sold + sold };
   const saved = writeSave(save);
 
   $('result-title').textContent = `第 ${state.day} 天打烊`;
   const rows: [string, string][] = [
     ['餐點收入', `🪙 ${sales}`],
     ['小費', `🪙 ${tips}`],
-    ['今天營收', `🪙 ${sales + tips}`],
+    ...(state.goods.length > 0 ? ([[`貨架商品（賣出 ${sold} 件）`, `🪙 ${goodsSales}`]] as [string, string][]) : []),
+    ['今天營收', `🪙 ${sales + tips + goodsSales}`],
     ['服務客人', `${served} 位`],
     ['等太久離開', `${lost} 位`],
   ];
@@ -119,9 +133,10 @@ function finishDay(): void {
 
 function showEvening(): void {
   state = closedShop();
-  $('evening-text').textContent = `累計服務 ${save.served} 位客人`;
   $('next-day').textContent = `開始第 ${save.day} 天`;
   $('open-store').textContent = SALE_KINDS.some(canClaim) ? '家具商店 🎁' : '家具商店';
+  // 上架的商品賣完了，提醒去補貨。
+  $('open-goods').textContent = state.goods.some((s) => s.count === 0) ? '貨架商品 ❗' : '貨架商品';
   go('evening');
 }
 
@@ -203,11 +218,12 @@ function card(title: string, lines: string[], action?: { label: string; price: n
 
 // ---------- 家具商店 ----------
 
+let style: StyleId = 'sweets';
 let category: Category = 'seat';
 /** 剛買到的家具，按「去擺放」就直接擺出來 */
-let bought: SweetKind | null = null;
+let bought: SaleKind | null = null;
 
-const ownedOf = (kind: SweetKind) => layoutOf(save.shop).items.filter((i) => i.kind === kind);
+const ownedOf = (kind: SaleKind) => layoutOf(save.shop).items.filter((i) => i.kind === kind);
 
 function progressOf({ kind }: Goal): number {
   switch (kind) {
@@ -219,6 +235,8 @@ function progressOf({ kind }: Goal): number {
       return save.shop.level;
     case 'stars':
       return comfortStars(save.shop);
+    case 'sold':
+      return save.sold;
   }
 }
 
@@ -227,9 +245,10 @@ const GOAL_TEXT: Record<Goal['kind'], (count: number) => string> = {
   days: (n) => `營業滿 ${n} 天`,
   level: (n) => `擴建成「${LEVELS[n]!.name}」`,
   stars: (n) => `舒適度達到 ${n} 顆星`,
+  sold: (n) => `累計賣出 ${n} 件貨架商品`,
 };
 
-function canClaim(kind: SweetKind): boolean {
+function canClaim(kind: SaleKind): boolean {
   const { goal } = KINDS[kind].sale!;
   return goal !== undefined && ownedOf(kind).length === 0 && progressOf(goal) >= goal.count;
 }
@@ -246,9 +265,16 @@ function showStore(message?: string): void {
   const bonus = stars > 0 ? `客人耐心 +${percent(STAR_PATIENCE)}%、消費 +${percent(STAR_SPENDING)}%` : `滿 ${STARS[0]} 有第一顆星，客人會更有耐心`;
   $('store-info').textContent = message ?? `${comfortText(comfort)}｜${bonus}`;
   $('store-place').hidden = bought === null;
+  $('store-style').replaceChildren(
+    ...(Object.keys(STYLES) as StyleId[]).map((id) => {
+      const { name, kinds } = STYLES[id];
+      return Object.assign(document.createElement('option'), { value: id, textContent: name + (kinds.some(canClaim) ? ' 🎁' : ''), selected: id === style });
+    }),
+  );
+  const kinds = STYLES[style].kinds;
   $('store-tabs').replaceChildren(
     ...(Object.keys(CATEGORIES) as Category[]).map((id) => {
-      const gift = SALE_KINDS.some((kind) => KINDS[kind].sale!.category === id && canClaim(kind));
+      const gift = kinds.some((kind) => KINDS[kind].sale!.category === id && canClaim(kind));
       const button = Object.assign(document.createElement('button'), { textContent: CATEGORIES[id] + (gift ? ' 🎁' : ''), className: id === category ? 'on' : '' });
       button.addEventListener('click', () => {
         category = id;
@@ -258,15 +284,16 @@ function showStore(message?: string): void {
       return button;
     }),
   );
-  $('store-cards').replaceChildren(...SALE_KINDS.filter((kind) => KINDS[kind].sale!.category === category).map(furnitureCard));
+  $('store-cards').replaceChildren(...kinds.filter((kind) => KINDS[kind].sale!.category === category).map(furnitureCard));
   go('store');
 }
 
-function furnitureCard(kind: SweetKind): HTMLElement {
-  const { name, comfort, sale } = KINDS[kind];
+function furnitureCard(kind: SaleKind): HTMLElement {
+  const { name, comfort, sale, racks } = KINDS[kind];
   const { price, goal } = sale!;
   const owned = ownedOf(kind).length;
   const notes = [`舒適度 +${comfort}${owned > 0 ? `｜已有 ${owned} 件` : ''}`];
+  if (racks) notes.push(`可以賣 ${racks.length} 種商品`);
   let box: HTMLElement;
   if (owned >= mostOf(kind)) {
     box = card(name, [...notes, goal ? '已經領到了' : `同一款最多 ${mostOf(kind)} 件`]);
@@ -288,7 +315,7 @@ function furnitureCard(kind: SweetKind): HTMLElement {
 }
 
 /** 買到或領到的家具先進倉庫，再到布置畫面擺出來。 */
-function takeHome(kind: SweetKind, price: number): void {
+function takeHome(kind: SaleKind, price: number): void {
   const { width, depth } = ROOMS[save.shop.level]!;
   const item: Item = { kind, x: Math.round(width / 2), y: depth - 1.5, flip: false, away: true };
   const items = [...layoutOf(save.shop).items, item];
@@ -297,6 +324,90 @@ function takeHome(kind: SweetKind, price: number): void {
   bought = kind;
   showStore(`「${KINDS[kind].name}」放進倉庫了，擺出來才會加舒適度`);
   $('store-cards').scrollLeft = scrollLeft;
+}
+
+// ---------- 貨架商品 ----------
+
+/** 一次進幾個；「全部補貨」補到幾個 */
+const BATCH = 5;
+const REFILL = 10;
+
+const ownedGoods = (id: GoodsId): Owned => save.goods[id] ?? { count: 0, price: GOODS[id].fair, out: false };
+
+function changeGoods(changes: Partial<Record<GoodsId, Owned>>, cost = 0): void {
+  pay(cost, { goods: { ...save.goods, ...changes } });
+  state = closedShop();
+  showGoods();
+}
+
+function showGoods(): void {
+  const layout = layoutOf(save.shop);
+  const room = shelfRoom(layout);
+  const out = shelfStock();
+  const blocked = layout.blockedShelves > 0 ? `｜⚠️ 有 ${layout.blockedShelves} 座貨架客人走不到` : '';
+  $('goods-info').textContent =
+    (room > 0 ? `貨架用了 ${Math.min(out.length, room)}/${room} 格｜客人吃完會自己去逛｜累計賣出 ${save.sold} 件` : '要先有貨架：到家具商店的「櫃架」買一座，擺出來就能賣商品') + blocked;
+
+  const refill = $<HTMLButtonElement>('goods-refill');
+  const low = out.slice(0, room).filter((s) => s.count < REFILL);
+  const cost = low.reduce((sum, { id, count }) => sum + (REFILL - count) * GOODS[id].cost, 0);
+  refill.hidden = low.length === 0;
+  refill.disabled = cost > save.coins;
+  refill.textContent = `上架的都補到 ${REFILL} 個 🪙 ${cost}`;
+  refill.onclick = () => changeGoods(Object.fromEntries(low.map(({ id }) => [id, { ...ownedGoods(id), count: REFILL }])), cost);
+
+  const cards = $('goods-cards');
+  const { scrollLeft } = cards;
+  cards.replaceChildren(...GOODS_IDS.map((id) => goodsCard(id, out.findIndex((s) => s.id === id), out.length, room)));
+  go('goods');
+  cards.scrollLeft = scrollLeft;
+}
+
+/** at 是上架中的第幾種，-1 代表沒上架 */
+function goodsCard(id: GoodsId, at: number, shown: number, room: number): HTMLElement {
+  const { name, cost, fair } = GOODS[id];
+  const owned = ownedGoods(id);
+  const { count, price, out } = owned;
+  const box = document.createElement('section');
+  const make = (tag: string, text: string, className = '') => Object.assign(document.createElement(tag), { textContent: text, className });
+  const button = (text: string, className: string, disabled: boolean, run: () => void) => {
+    const b = make('button', text, className) as HTMLButtonElement;
+    b.disabled = disabled;
+    b.addEventListener('click', run);
+    return b;
+  };
+  const line = (className: string, ...parts: HTMLElement[]) => {
+    const row = make('div', '', className);
+    row.append(...parts);
+    return row;
+  };
+
+  const about = make('div', '');
+  about.append(make('h3', name), make('p', `進價 ${cost}｜行情 ${fair}`), make('p', `庫存 ${count} 個`, count === 0 && out ? 'bad' : ''));
+  const photo = Object.assign(document.createElement('img'), { src: view.goodsPhoto(id), alt: '' });
+
+  const setPrice = (value: number) => changeGoods({ [id]: { ...owned, price: value } });
+  const minus = button('−', 'step', price <= cost, () => setPrice(Math.max(cost, price - PRICE_STEP)));
+  const plus = button('＋', 'step', price >= highestPrice(id), () => setPrice(Math.min(highestPrice(id), price + PRICE_STEP)));
+  minus.ariaLabel = '降價';
+  plus.ariaLabel = '漲價';
+
+  const share = Math.round(buyChance(id, price, comfortStars(save.shop)) * 10);
+  const missing = out && at >= room;
+  const mood = missing ? '⚠️ 貨架不夠，擺不出來' : share === 0 ? '太貴了，沒有人會買' : `看到的客人約 ${share} 成會買`;
+
+  const batch = Math.min(BATCH, MOST_STOCK - count);
+  const total = batch * cost;
+  const stock = button(batch > 0 ? `進 ${batch} 個 🪙${total}` : '庫存滿了', 'buy', batch === 0 || total > save.coins, () =>
+    // 第一次進貨就順便上架。
+    changeGoods({ [id]: { ...owned, count: count + batch, out: out || (count === 0 && shown < room) } }, total),
+  );
+  const full = !out && shown >= room;
+  const shelve = button(out ? '下架' : full ? '沒空格' : '上架', out ? 'buy off' : 'buy on', full || (!out && count === 0), () => changeGoods({ [id]: { ...owned, out: !out } }));
+
+  if (out && !missing) box.className = 'out';
+  box.append(line('about', photo, about), line('price', minus, make('b', `賣 🪙 ${price}`), plus), make('p', mood, missing || share === 0 ? 'bad' : ''), line('act', stock, shelve));
+  return box;
 }
 
 // ---------- 布置店面 ----------
@@ -341,13 +452,17 @@ function showArrange(message?: string): void {
   );
 }
 
+/** 擺好之後的提示；貨架擺在客人走不到的地方要提醒。 */
+const placedText = (text: string) =>
+  selected !== null && isShelfBlocked(ROOMS[save.shop.level]!, draft, selected) ? '⚠️ 客人走不到這座貨架，商品會賣不掉；旁邊留一點空位' : text;
+
 /** 改一件家具；不能這樣放就還原。 */
 function tryItem(index: number, change: Partial<Item>, done: string): void {
   const before = draft[index]!;
   draft[index] = { ...before, ...change };
   const trouble = problem(ROOMS[save.shop.level]!, draft);
   if (trouble) draft[index] = before;
-  showArrange(trouble ?? done);
+  showArrange(trouble ?? placedText(done));
 }
 
 function bringOut(index: number): void {
@@ -361,7 +476,7 @@ function bringOut(index: number): void {
   if (!spot) return showArrange('店裡沒有空位了，先挪開一些家具');
   draft[index] = spot;
   selected = index;
-  showArrange('擺出來了，可以拖到喜歡的地方');
+  showArrange(placedText('擺出來了，可以拖到喜歡的地方'));
 }
 
 function endArrange(keep: boolean): void {
@@ -406,7 +521,7 @@ function dragEnd(event: PointerEvent): void {
   const trouble = event.type === 'pointercancel' ? '已取消這次移動' : problem(ROOMS[save.shop.level]!, draft);
   if (trouble) draft[selected] = from;
   drag = null;
-  showArrange(trouble ? `${trouble}，已放回原位` : '擺好了；可以翻轉，或繼續搬別的');
+  showArrange(trouble ? `${trouble}，已放回原位` : placedText('擺好了；可以翻轉，或繼續搬別的'));
 }
 
 // ---------- 操作 ----------
@@ -506,6 +621,13 @@ $('open-store').addEventListener('click', () => {
   showStore();
 });
 $('close-store').addEventListener('click', showEvening);
+$('store-style').addEventListener('change', () => {
+  style = $<HTMLSelectElement>('store-style').value as StyleId;
+  showStore();
+  $('store-cards').scrollLeft = 0;
+});
+$('open-goods').addEventListener('click', showGoods);
+$('close-goods').addEventListener('click', showEvening);
 $('store-place').addEventListener('click', () => {
   const kind = bought;
   startArrange();
@@ -544,7 +666,7 @@ function setText(id: string, text: string): void {
 function updateHud(): void {
   const open = state.phase === 'open';
   setText('day', `第 ${state.day} 天`);
-  setText('coins', `🪙 ${open ? save.coins + state.stats.sales + state.stats.tips : save.coins}`);
+  setText('coins', `🪙 ${open ? save.coins + state.stats.sales + state.stats.tips + state.stats.goods : save.coins}`);
   const left = Math.ceil(state.timeLeft);
   const last = open && left <= LAST_ENTRY_SECONDS;
   setText('clock-text', !open ? '已打烊' : `${last ? '快打烊 ' : ''}${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);

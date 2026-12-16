@@ -59,7 +59,7 @@
     </div>
 
     <div id="evening" hidden>
-      <span id="evening-text" class="pill"></span>
+      <button id="open-goods" class="big second">貨架商品</button>
       <button id="open-store" class="big second">家具商店</button>
       <button id="open-arrange" class="big second">布置店面</button>
       <button id="open-manage" class="big second">擴建和搬家</button>
@@ -75,8 +75,9 @@
       <div id="manage-cards"></div>
     </div>
 
-    <div id="store" hidden>
+    <div id="store" class="market" hidden>
       <div class="top">
+        <select id="store-style" aria-label="家具風格"></select>
         <span id="store-info" class="pill"></span>
         <button id="store-place" class="big second" hidden>去擺放</button>
       </div>
@@ -85,7 +86,21 @@
           <div id="store-tabs"></div>
           <button id="close-store" class="big">完成</button>
         </header>
-        <div id="store-cards"></div>
+        <div id="store-cards" class="cards"></div>
+      </div>
+    </div>
+
+    <div id="goods" class="market" hidden>
+      <div class="top">
+        <span id="goods-info" class="pill"></span>
+      </div>
+      <div class="panel">
+        <header>
+          <h2>貨架商品</h2>
+          <button id="goods-refill" class="big second" hidden></button>
+          <button id="close-goods" class="big">完成</button>
+        </header>
+        <div id="goods-cards" class="cards"></div>
       </div>
     </div>
 

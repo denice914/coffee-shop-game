@@ -50,6 +50,7 @@ declare module 'three' {
 
   export class Shape {
     moveTo(x: number, y: number): this;
+    lineTo(x: number, y: number): this;
     bezierCurveTo(ax: number, ay: number, bx: number, by: number, x: number, y: number): this;
   }
   export class ExtrudeGeometry extends BufferGeometry { constructor(shape: Shape, options: Params) }

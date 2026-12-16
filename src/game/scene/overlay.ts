@@ -1,4 +1,5 @@
 // 2D 資訊層：訂單泡泡、耐心條、待辦順序、金額。畫在 3D 畫面上面，文字永遠清楚。
+import { GOODS } from '../goods.ts';
 import { COUNTER_Y, type Layout, type Point } from '../layout.ts';
 import { MENU, type StationId } from '../menu.ts';
 import { layoutOf } from '../shop.ts';
@@ -43,6 +44,8 @@ export class Overlay {
     const add = (at: Point, text: string, color: string) => this.floaters.push({ x: at.x, y: at.y, text, color, age: 0 });
     for (const e of events) {
       if (e.kind === 'paid') add(e, `+${e.amount}${e.tip > 0 ? ' 💛' : ''}`, '#e0620d');
+      else if (e.kind === 'sold') add(e, `${GOODS[e.id].icon} +${e.amount}`, '#1d8f80');
+      else if (e.kind === 'tooDear') add(e, '太貴了…', '#6b5a8a');
       else if (e.kind === 'angry') add(e, '💢', '#e02d3c');
       else if (e.kind === 'blocked') add(e, e.text, '#4a2a3a');
     }
@@ -83,6 +86,12 @@ export class Overlay {
     if (c.state === 'queue') {
       const p = this.project(c, 1.95);
       this.bar(p.x - 18, p.y, 36, c.patience, color);
+      return;
+    }
+    if (c.state === 'shopping' && c.looking && c.path.length === 0) {
+      const p = bubblePoint(this.project, c);
+      this.bubble(p, 34, '#35c9b5');
+      this.text(GOODS[c.looking.id].icon, p.x, p.y - 20, 19);
       return;
     }
     if (c.state !== 'ready' && c.state !== 'waiting') return;

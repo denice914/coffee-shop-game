@@ -1,9 +1,17 @@
 // 單人模式的存檔。多人的店之後會用另一個 key，兩邊分開計算。
 import { KINDS } from './furniture.ts';
+import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, highestPrice, type GoodsId } from './goods.ts';
 import { ROOMS, repairItems, type Item } from './layout.ts';
 import { LEVELS, PLACES, newShop, type PlaceId, type Shop } from './shop.ts';
 
 const KEY = 'coffee-save-solo';
+
+/** 一種商品的庫存、定價，和有沒有上架 */
+export interface Owned {
+  count: number;
+  price: number;
+  out: boolean;
+}
 
 export interface Save {
   version: 1;
@@ -14,9 +22,12 @@ export interface Save {
   shop: Shop;
   /** 已經付過搬家費的地點 */
   places: PlaceId[];
+  goods: Partial<Record<GoodsId, Owned>>;
+  /** 累計賣出幾件貨架商品 */
+  sold: number;
 }
 
-export const newSave = (): Save => ({ version: 1, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'] });
+export const newSave = (): Save => ({ version: 1, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], goods: {}, sold: 0 });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
@@ -31,10 +42,23 @@ function checkItems(level: number, items: unknown): Item[] | undefined {
   return repairItems(ROOMS[level]!, clean);
 }
 
+const isCount = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+
+function checkGoods(goods: unknown): Save['goods'] {
+  const clean: Save['goods'] = {};
+  for (const id of GOODS_IDS) {
+    const saved = (goods as Record<string, Partial<Owned> | null> | null | undefined)?.[id];
+    if (!saved || !isCount(saved.count)) continue;
+    const price = isCount(saved.price) ? Math.round(saved.price / PRICE_STEP) * PRICE_STEP : GOODS[id].fair;
+    clean[id] = { count: Math.min(MOST_STOCK, saved.count), price: Math.max(GOODS[id].cost, Math.min(highestPrice(id), price)), out: saved.out === true };
+  }
+  return clean;
+}
+
 export function loadSave(): Save | null {
   try {
     const data = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Save> | null;
-    const ok = data?.version === 1 && [data.day, data.coins, data.served].every((n) => Number.isSafeInteger(n) && n! >= 0);
+    const ok = data?.version === 1 && [data.day, data.coins, data.served].every(isCount);
     if (!ok || data.day! < 1) return null;
     // 加入擴建之前的存檔沒有 shop 和 places，用開店時的樣子補上。
     const places = [...new Set<PlaceId>(['city', ...(Array.isArray(data.places) ? data.places.filter(isPlace) : [])])];
@@ -42,7 +66,8 @@ export function loadSave(): Save | null {
     const level = Number.isInteger(saved.level) && saved.level >= 0 && saved.level < LEVELS.length ? saved.level : 0;
     const items = checkItems(level, saved.items);
     const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(items && { items }) };
-    return { version: 1, day: data.day!, coins: data.coins!, served: data.served!, shop, places };
+    const sold = isCount(data.sold) ? data.sold : 0;
+    return { version: 1, day: data.day!, coins: data.coins!, served: data.served!, shop, places, goods: checkGoods(data.goods), sold };
   } catch {
     return null;
   }

@@ -23,7 +23,16 @@ export function buildNav(width: number, depth: number, boxes: Box[]): Nav {
   const rows = Math.floor(depth / CELL);
   const solids = boxes.map(([x0, y0, x1, y1]): Box => [x0 - BODY, y0 - BODY, x1 + BODY, y1 + BODY]);
   const nav: Nav = { width, depth, cols, rows, solids, blocked: new Uint8Array(cols * rows) };
-  for (let i = 0; i < nav.blocked.length; i++) nav.blocked[i] = isFree(nav, center(nav, i)) ? 0 : 1;
+  // 只標記家具蓋到的格子，比每一格都檢查所有家具快得多；擺放家具時會重算很多次。
+  const edge = BODY / 2;
+  for (const [x0, y0, x1, y1] of [...solids, [-9, -9, edge, depth + 9], [-9, -9, width + 9, edge], [width - edge, -9, width + 9, depth + 9], [-9, depth - edge, width + 9, depth + 9]] as Box[]) {
+    for (let j = Math.max(0, Math.floor(y0 / CELL - 0.5)); j < rows && (j + 0.5) * CELL < y1; j++) {
+      if ((j + 0.5) * CELL <= y0) continue;
+      for (let i = Math.max(0, Math.floor(x0 / CELL - 0.5)); i < cols && (i + 0.5) * CELL < x1; i++) {
+        if ((i + 0.5) * CELL > x0) nav.blocked[j * cols + i] = 1;
+      }
+    }
+  }
   return nav;
 }
 

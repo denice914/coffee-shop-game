@@ -1,12 +1,14 @@
-// 家具商店的商品圖：用同一個 3D 模型拍一張，拍過就留著。
+// 家具和貨架商品的圖：用同一個 3D 模型拍一張，拍過就留著。
 import * as THREE from 'three';
 import { KINDS, type ItemKind } from '../furniture.ts';
+import type { GoodsId } from '../goods.ts';
+import { goodsShape } from './goods.ts';
 import type { Theme } from './place.ts';
 import { itemObject } from './room.ts';
-import { solid } from './shape.ts';
+import { solid, type Vec } from './shape.ts';
 
 const SIZE = 220;
-const photos = new Map<ItemKind, string>();
+const photos = new Map<ItemKind | GoodsId, string>();
 let studio: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; glow: THREE.Material } | null = null;
 
 function openStudio() {
@@ -20,21 +22,12 @@ function openStudio() {
   return { renderer, scene, camera: new THREE.PerspectiveCamera(20, 1, 0.5, 60), glow };
 }
 
-/** 回傳可以放進 <img> 的圖；theme 只影響店裡原本就有的家具。 */
-export function photoOf(kind: ItemKind, theme: Theme): string {
-  const done = photos.get(kind);
-  if (done) return done;
-  studio ??= openStudio();
-  const { renderer, scene, camera, glow } = studio;
-  const { box, height, flat } = KINDS[kind];
-  const object = itemObject({ kind }, 0, theme, glow);
-  const [cx, cz] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
-  // 鏡頭角度和店裡差不多；地毯從比較高的地方拍才看得到圖案。
-  const pitch = flat ? 0.95 : 0.42;
-  const radius = Math.hypot(box[2] - box[0], box[3] - box[1], height) / 2;
+/** 把模型放進攝影棚拍一張；angle 越大，鏡頭越高。 */
+function shoot(object: THREE.Object3D, [cx, cy, cz]: Vec, radius: number, angle: number): string {
+  const { renderer, scene, camera, glow } = (studio ??= openStudio());
   const distance = (radius / Math.sin((10 * Math.PI) / 180)) * 1.02;
-  camera.position.set(cx + Math.sin(0.45) * Math.cos(pitch) * distance, height / 2 + Math.sin(pitch) * distance, cz + Math.cos(0.45) * Math.cos(pitch) * distance);
-  camera.lookAt(new THREE.Vector3(cx, height / 2, cz));
+  camera.position.set(cx + Math.sin(0.45) * Math.cos(angle) * distance, cy + Math.sin(angle) * distance, cz + Math.cos(0.45) * Math.cos(angle) * distance);
+  camera.lookAt(new THREE.Vector3(cx, cy, cz));
   scene.add(object);
   renderer.render(scene, camera);
   const photo = renderer.domElement.toDataURL();
@@ -44,6 +37,25 @@ export function photoOf(kind: ItemKind, theme: Theme): string {
     part.geometry.dispose();
     if (part.material !== solid && part.material !== glow) part.material.dispose();
   });
+  return photo;
+}
+
+export function photoOfGoods(id: GoodsId): string {
+  let photo = photos.get(id);
+  if (!photo) photos.set(id, (photo = shoot(goodsShape(id).mesh(), [0, 0.13, 0], 0.17, 0.35)));
+  return photo;
+}
+
+/** 回傳可以放進 <img> 的圖；theme 只影響店裡原本就有的家具。 */
+export function photoOf(kind: ItemKind, theme: Theme): string {
+  let photo = photos.get(kind);
+  if (photo) return photo;
+  studio ??= openStudio();
+  const { box, height, flat } = KINDS[kind];
+  const { root } = itemObject({ kind }, 0, theme, studio.glow);
+  const radius = Math.hypot(box[2] - box[0], box[3] - box[1], height) / 2;
+  // 鏡頭角度和店裡差不多；地毯從比較高的地方拍才看得到圖案。
+  photo = shoot(root, [(box[0] + box[2]) / 2, height / 2, (box[1] + box[3]) / 2], radius, flat ? 0.95 : 0.42);
   photos.set(kind, photo);
   return photo;
 }

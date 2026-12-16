@@ -37,12 +37,25 @@ export interface Room {
   items: Item[];
 }
 
+/** 一座擺出來、客人走得到的貨架 */
+export interface Shelf {
+  /** 是 items 裡的第幾件 */
+  index: number;
+  /** 可以擺幾種商品 */
+  slots: number;
+  /** 客人可以站在哪裡看 */
+  spots: Point[];
+}
+
 export interface Layout extends Room {
   /** 目前擺出來的桌子；順序就是座位編號 */
   tables: Item[];
   /** 擺出來的家具加起來的舒適度 */
   comfort: number;
   nav: Nav;
+  shelves: Shelf[];
+  /** 擺出來了，但客人走不到的貨架有幾座 */
+  blockedShelves: number;
 }
 
 export const WALL = 3;
@@ -108,7 +121,28 @@ const seatsOf = (items: Item[]) => items.filter((i) => KINDS[i.kind].seat && !i.
 export const seatLimit = (base: Room): number => seatsOf(base.items).length;
 
 export function buildLayout(base: Room, items: Item[] = base.items): Layout {
-  return { ...base, items, tables: seatsOf(items), comfort: comfortOf(items), nav: navFor(base, items) };
+  const nav = navFor(base, items);
+  const all = shelvesOf(items, nav);
+  const shelves = all.filter((s) => s.spots.length > 0);
+  return { ...base, items, tables: seatsOf(items), comfort: comfortOf(items), nav, shelves, blockedShelves: all.length - shelves.length };
+}
+
+/** 逛貨架時離貨架多遠 */
+const BROWSE = 0.35;
+
+function shelvesOf(items: Item[], nav: Nav): Shelf[] {
+  const racked = items.flatMap((item, index) => (KINDS[item.kind].racks && !item.away ? [{ item, index }] : []));
+  if (racked.length === 0) return [];
+  const reach = isReachable(nav, START);
+  return racked.map(({ item, index }) => {
+    const [x0, y0, x1, y1] = boxOf(item);
+    const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+    const front = [-0.3, 0.3].map((dx) => ({ x: cx + dx, y: y1 + BROWSE }));
+    const around = [{ x: x0 - BROWSE, y: cy }, { x: x1 + BROWSE, y: cy }, { x: cx, y: y0 - BROWSE }];
+    // 正面走得到就站正面，不然才從旁邊看。
+    const spots = [front, around].map((list) => list.filter(reach)).find((list) => list.length > 0) ?? [];
+    return { index, slots: KINDS[item.kind].racks!.length, spots };
+  });
 }
 
 function navFor({ width, depth, stations, trash }: Room, items: Item[]): Nav {
@@ -170,18 +204,36 @@ export function problem(base: Room, items: Item[]): string | null {
   return stuck || !reach(INSIDE) ? '這樣有座位會走不到' : null;
 }
 
-/** 幫一件家具找空位，先試它原本的位置，再從前面往後找。找不到回傳 null。 */
+/** 這件貨架擺在這裡，客人走不到（不是貨架就一定沒問題） */
+export function isShelfBlocked(base: Room, items: Item[], index: number): boolean {
+  return shelvesOf(items, navFor(base, items)).some((s) => s.index === index && s.spots.length === 0);
+}
+
+/** 找貨架的位置時，最多略過幾個客人走不到的空位 */
+const SHELF_TRIES = 40;
+
+/** 幫一件家具找空位，先試它原本的位置，再從前面往後找；貨架盡量找客人走得到的。找不到回傳 null。 */
 export function findSpot(base: Room, items: Item[], item: Item): Item | null {
   const fits = (spot: Item) => problem(base, [...items, spot]) === null;
+  const blocked = (spot: Item) => isShelfBlocked(base, [...items, spot], items.length);
   const { away: _, ...start } = item;
-  if (fits(start)) return start;
+  // 原本就擺著的不動它；從倉庫拿出來的才挑位置。
+  let spare: Item | null = null;
+  if (fits(start)) {
+    if (!item.away || !blocked(start)) return start;
+    spare = start;
+  }
+  let tries = 0;
   for (let y = base.depth - 0.2; y > 2.6; y -= 0.3) {
     for (let x = 0.3; x < base.width; x += 0.3) {
       const spot = { ...start, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
-      if (fits(spot)) return spot;
+      if (!fits(spot)) continue;
+      if (!blocked(spot)) return spot;
+      spare ??= spot;
+      if (++tries >= SHELF_TRIES) return spare;
     }
   }
-  return null;
+  return spare;
 }
 
 /** 一件一件擺進去：先試原本的位置，擺不下就找空位，再不行就收進倉庫。座位優先。 */
@@ -265,8 +317,14 @@ export function pathToSeat({ nav }: Layout, from: Point, table: Item): Point[] {
   return [...inside, ...findPath(nav, inside[0] ?? from, seatEntries(table)), { x: side(table, GAP), y: table.y }, chair(table)];
 }
 
+/** 吃完起身，走去貨架前 */
+export const pathToShelf = ({ nav }: Layout, table: Item, spot: Point): Point[] => [
+  { x: side(table, GAP), y: table.y },
+  ...[spot, ...findPath(nav, spot, seatEntries(table))].reverse(),
+];
+
 export function pathOut({ nav }: Layout, from: Point, table: Item | null): Point[] {
-  if (!table) return from.x < INSIDE.x ? [DOOR] : [...findPath(nav, from, [INSIDE]), DOOR];
+  if (!table) return from.x < 0 ? [DOOR] : [...findPath(nav, from, [INSIDE]), DOOR];
   // 從門口往座位找路再倒過來走，就會選離門口近的那一側。
   const back = [INSIDE, ...findPath(nav, INSIDE, seatEntries(table))].reverse();
   return [{ x: side(table, GAP), y: table.y }, ...back, DOOR];

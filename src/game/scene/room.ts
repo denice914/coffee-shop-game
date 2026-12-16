@@ -1,9 +1,11 @@
 // 店面場景：房間、吧台、家具。店外的景色在各個地點的檔案（例如 city.ts）。大小和桌數看 Layout，配色和擺設看 Theme。
 import * as THREE from 'three';
 import { COUNTER_HEIGHT, COUNTER_Y, DOOR, SOFA_OFFSET, WALL, type Item, type Layout, type Station } from '../layout.ts';
-import { isBase } from '../furniture.ts';
+import { isBase, type SaleKind } from '../furniture.ts';
 import { foodShape } from './food.ts';
+import type { Build } from './parts.ts';
 import type { Theme } from './place.ts';
+import { STAR_MODELS } from './stars.ts';
 import { SWEET_MODELS } from './sweets.ts';
 import { HAND, Shape, paint, picture, type Draw } from './shape.ts';
 
@@ -353,15 +355,27 @@ function seatSet(s: Shape, x: number, z: number, index: number, theme: Theme): v
 
 const POTS = ['#ffffff', '#ff5c74', '#ffd23f'];
 
+const MODELS: Record<SaleKind, Build> = { ...SWEET_MODELS, ...STAR_MODELS };
+
+export interface ItemObject {
+  root: THREE.Group;
+  /** 貨架上的裝飾；擺了商品就藏起來 */
+  deco: THREE.Object3D | null;
+}
+
 /** 一件家具的模型，中心在原點；index 是同類裡的第幾件，用來換顏色；glow 是晚上會亮的材質。 */
-export function itemObject({ kind }: Pick<Item, 'kind'>, index: number, theme: Theme, glow: THREE.Material): THREE.Object3D {
+export function itemObject({ kind }: Pick<Item, 'kind'>, index: number, theme: Theme, glow: THREE.Material): ItemObject {
   const s = new Shape();
   const group = new THREE.Group();
   if (!isBase(kind)) {
     const light = new Shape();
-    SWEET_MODELS[kind](s, light);
+    const extra = new Shape();
+    MODELS[kind](s, light, extra);
     if (!light.empty) group.add(new THREE.Mesh(light.geometry(), glow));
-    return group.add(s.mesh());
+    const deco = extra.empty ? null : extra.mesh();
+    if (deco) group.add(deco);
+    group.add(s.mesh());
+    return { root: group, deco };
   }
   if (kind === 'table') seatSet(s, 0, 0, index, theme);
   else if (kind === 'planter') planter(s, 0, 0);
@@ -373,7 +387,8 @@ export function itemObject({ kind }: Pick<Item, 'kind'>, index: number, theme: T
     s.box(0.72, 1.28, 0.05, WOOD, { at: [-0.01, 0, -0.04], rot: [-0.2, 0.25, 0] }, 0.03);
     group.add(picture(0.62, 0.8, [0, 0.42, 0], 186, 240, easelMenu, [-0.2, 0.25, 0]));
   }
-  return group.add(s.mesh());
+  group.add(s.mesh());
+  return { root: group, deco: null };
 }
 
 function pianoShape(s: Shape): void {

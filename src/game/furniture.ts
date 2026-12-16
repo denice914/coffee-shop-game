@@ -1,5 +1,6 @@
-// 家具目錄：名稱、佔地、價格、舒適度和解鎖條件。模型在 scene/room.ts（原本就有的）和 scene/sweets.ts（草莓甜點屋）。
-// 新增家具：在 SWEETS 加一筆，再到 sweets.ts 加同名的模型。
+// 家具目錄：名稱、佔地、價格、舒適度和解鎖條件。模型在 scene/room.ts（原本就有的）和 scene/ 底下各套風格的檔案。
+// 新增家具：在那一套（SWEETS、STARS_SET）加一筆，再到同一套的模型檔加同名的模型。
+// 新增風格：寫一套目錄加進 STYLES，再寫一個模型檔加進 room.ts 的 MODELS。
 import type { Box } from './nav.ts';
 
 /** 店裡原本就有的家具，件數看擴建等級 */
@@ -18,7 +19,15 @@ export const CATEGORIES: Record<Category, string> = {
 
 /** 達成目標才能免費領的家具 */
 export interface Goal {
-  kind: 'served' | 'days' | 'level' | 'stars';
+  kind: 'served' | 'days' | 'level' | 'stars' | 'sold';
+  count: number;
+}
+
+/** 貨架的一格：可以擺一種商品。y 是層板高度，商品排在左右 half 之間。 */
+export interface Rack {
+  y: number;
+  half: number;
+  /** 最多看得到幾個 */
   count: number;
 }
 
@@ -35,6 +44,8 @@ export interface Furniture {
   seat?: true;
   /** 鋪在地上，可以踩過去，上面也能放別的家具 */
   flat?: true;
+  /** 可以擺商品的貨架 */
+  racks?: Rack[];
   /** 有 sale 的才會出現在家具商店 */
   sale?: { category: Category; price: number; goal?: Goal };
 }
@@ -68,6 +79,12 @@ const thing = (category: Category, name: string, icon: string, [w, d, height]: [
   return { name, icon, box, solids: [box], height, comfort, sale: { category, price, ...(goal && { goal }) } };
 };
 
+/** 貨架：每層是 [高度, 左右各多寬, 看得到幾個]。 */
+const shelf = (name: string, icon: string, size: [number, number, number], price: number, comfort: number, racks: [number, number, number][]): Furniture => ({
+  ...thing('shelf', name, icon, size, price, comfort),
+  racks: racks.map(([y, half, count]) => ({ y, half, count })),
+});
+
 /** 第一套風格：草莓甜點屋，共 30 件。 */
 const SWEETS = {
   berrySeat: seat('草莓沙發座', '🍓', 900, 10),
@@ -88,11 +105,11 @@ const SWEETS = {
   coneLamp: thing('lamp', '霜淇淋立燈', '🍦', [0.55, 0.55, 1.6], 350, 6),
   candyLamp: thing('lamp', '拐杖糖燈', '🍭', [0.7, 0.45, 1.8], 420, 7),
 
-  jamShelf: thing('shelf', '果醬層架', '🍯', [1.3, 0.5, 1.6], 450, 8),
-  cakeCase: thing('shelf', '蛋糕展示櫃', '🍰', [1.4, 0.7, 1.4], 900, 13),
-  teaCart: thing('shelf', '下午茶推車', '🫖', [1.1, 0.65, 1.1], 520, 9),
-  giftTable: thing('shelf', '禮物小桌', '🎁', [0.9, 0.9, 1.1], 340, 6),
-  bookShelf: thing('shelf', '食譜書櫃', '📚', [1.1, 0.5, 1.5], 480, 8),
+  jamShelf: shelf('果醬層架', '🍯', [1.3, 0.5, 1.6], 450, 8, [[1.08, 0.44, 5], [0.61, 0.44, 5], [0.14, 0.44, 5]]),
+  cakeCase: shelf('蛋糕展示櫃', '🍰', [1.4, 0.7, 1.4], 900, 13, [[0.92, 0.48, 4], [0.54, 0.48, 4]]),
+  teaCart: shelf('下午茶推車', '🫖', [1.1, 0.65, 1.1], 520, 9, [[0.73, 0.3, 3], [0.27, 0.3, 3]]),
+  giftTable: shelf('禮物小桌', '🎁', [0.9, 0.9, 1.1], 340, 6, [[0.55, 0.25, 3]]),
+  bookShelf: shelf('食譜書櫃', '📚', [1.1, 0.5, 1.5], 480, 8, [[0.99, 0.34, 4], [0.55, 0.34, 4]]),
 
   jukebox: thing('toy', '點唱機', '🎵', [0.95, 0.65, 1.6], 1100, 15),
   gingerHouse: thing('toy', '薑餅屋', '🏠', [1.2, 1.1, 1.5], 800, 12),
@@ -107,11 +124,59 @@ const SWEETS = {
   carousel: thing('toy', '旋轉木馬', '🎠', [1.7, 1.7, 2.1], 0, 22, { kind: 'served', count: 600 }),
 } satisfies Record<string, Furniture>;
 
-export type SweetKind = keyof typeof SWEETS;
-export type ItemKind = BaseKind | SweetKind;
+/** 第二套風格：星空月夜，共 30 件，很多件晚上會亮。 */
+const STARS_SET = {
+  moonSeat: seat('彎月沙發座', '🌙', 950, 10),
+  cloudSeat: seat('雲朵沙發座', '☁️', 1250, 13),
+  galaxySeat: seat('銀河雙人座', '🌌', 0, 16, { kind: 'days', count: 20 }),
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS };
-export const SALE_KINDS = Object.keys(SWEETS) as SweetKind[];
+  starRug: rug('星星地毯', '⭐', 2, 2, 190, 4),
+  moonRug: rug('月亮地毯', '🌙', 1.9, 1.9, 220, 4),
+  cloudRug: rug('雲朵地毯', '☁️', 2.2, 1.5, 160, 3),
+  skyRug: rug('星座長毯', '✨', 2.7, 1.8, 280, 5),
+
+  bellPot: thing('plant', '夜光鈴蘭', '🪻', [0.6, 0.6, 1], 170, 4),
+  lavender: thing('plant', '薰衣草花箱', '💜', [1.1, 0.45, 0.9], 250, 5),
+  moonMush: thing('plant', '月光蘑菇', '🍄', [0.8, 0.8, 1], 330, 6),
+  starTree: thing('plant', '星星燈樹', '🌟', [1, 1, 2.2], 0, 12, { kind: 'sold', count: 30 }),
+
+  moonLamp: thing('lamp', '彎月立燈', '🌙', [0.6, 0.55, 1.8], 320, 6),
+  starLamp: thing('lamp', '星星立燈', '⭐', [0.6, 0.55, 1.7], 360, 6),
+  planetLamp: thing('lamp', '土星立燈', '🪐', [0.75, 0.6, 1.7], 430, 7),
+
+  moonShelf: shelf('彎月層架', '🌙', [1.3, 0.5, 1.9], 470, 8, [[1.1, 0.44, 5], [0.62, 0.44, 5], [0.14, 0.44, 5]]),
+  starCase: shelf('星空展示櫃', '🌌', [1.4, 0.7, 1.6], 950, 13, [[0.92, 0.48, 4], [0.54, 0.48, 4]]),
+  cometCart: shelf('流星推車', '🌠', [1.2, 0.65, 1.2], 540, 9, [[0.73, 0.3, 3], [0.27, 0.3, 3]]),
+  wishTable: shelf('許願瓶小桌', '🫙', [0.9, 0.9, 1], 350, 6, [[0.55, 0.25, 3]]),
+  starBooks: shelf('天文書櫃', '📚', [1.1, 0.5, 1.7], 500, 8, [[0.99, 0.34, 4], [0.55, 0.34, 4]]),
+
+  telescope: thing('toy', '天文望遠鏡', '🔭', [1.1, 1.1, 1.6], 1000, 14),
+  rocket: thing('toy', '玩具火箭', '🚀', [0.9, 0.9, 1.8], 820, 12),
+  globe: thing('toy', '星球儀', '🌏', [0.8, 0.7, 1.3], 420, 7),
+  sheep: thing('toy', '綿羊玩偶', '🐑', [1.1, 1, 1.2], 580, 9),
+  owl: thing('toy', '貓頭鷹玩偶', '🦉', [0.8, 0.75, 1.1], 400, 7),
+  pillows: thing('toy', '星月抱枕堆', '💤', [1, 0.9, 0.8], 180, 4),
+  musicBox: thing('toy', '月夜音樂盒', '🎶', [0.9, 0.9, 1.4], 680, 10),
+  saturn: thing('toy', '巨大土星', '🪐', [1.4, 1.2, 1.7], 0, 16, { kind: 'sold', count: 150 }),
+  ufo: thing('toy', '小飛碟', '🛸', [1.2, 1.2, 1.6], 0, 16, { kind: 'level', count: 3 }),
+  wishBall: thing('toy', '星願水晶球', '🔮', [0.9, 0.9, 1.5], 0, 18, { kind: 'stars', count: 5 }),
+  castle: thing('toy', '星空城堡', '🏰', [1.7, 1.5, 2.2], 0, 22, { kind: 'served', count: 1000 }),
+} satisfies Record<string, Furniture>;
+
+export type SweetKind = keyof typeof SWEETS;
+export type StarKind = keyof typeof STARS_SET;
+/** 商店裡的家具 */
+export type SaleKind = SweetKind | StarKind;
+export type ItemKind = BaseKind | SaleKind;
+
+export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET };
+
+export const STYLES = {
+  sweets: { name: '🍓 草莓甜點屋', kinds: Object.keys(SWEETS) as SaleKind[] },
+  stars: { name: '🌙 星空月夜', kinds: Object.keys(STARS_SET) as SaleKind[] },
+};
+export type StyleId = keyof typeof STYLES;
+export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);
 
 export const isBase = (kind: ItemKind): kind is BaseKind => Object.hasOwn(BASE, kind);
 /** 同一款最多買幾件；目標獎品只有一件 */

@@ -57,8 +57,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 #evening {
   position: absolute; left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom));
-  display: flex; gap: 16px; justify-content: center; align-items: center; flex-wrap: wrap;
+  display: flex; gap: 10px; justify-content: center; align-items: center;
 }
+#evening .big { font-size: clamp(14px, 2.2vw, 18px); padding: 10px clamp(10px, 2.2vw, 22px); white-space: nowrap; }
 
 .big.second { background: #2fa893; box-shadow: 0 4px 0 #1f7c6c; }
 
@@ -90,24 +91,40 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .buy { margin-top: auto; min-height: 38px; background: #e07a5f; color: #fff; font-weight: 700; border-radius: 99px; padding: 4px 12px; }
 .buy:disabled { background: #cdb9a5; }
 
-/* 家具商店 */
-#store { position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); }
-#store .top { display: flex; align-items: center; gap: 10px; min-height: 34px; margin-bottom: 5px; }
-#store-info { font-size: 14px; }
-#store .panel { background: rgba(255, 250, 243, .96); border-radius: 20px; padding: 8px 12px 10px; box-shadow: 0 4px 18px rgba(60, 30, 40, .4); }
-#store header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+/* 家具商店和貨架商品 */
+.market { position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); }
+.market .top { display: flex; align-items: center; gap: 10px; min-height: 34px; margin-bottom: 5px; }
+.market .pill { font-size: 14px; }
+#store-style { font: inherit; font-size: 14px; font-weight: 700; color: #8c2346; background: #fffaf3; border: 2px solid #ffc2d3; border-radius: 10px; min-height: 34px; padding: 2px 6px; }
+.market .panel { background: rgba(255, 250, 243, .96); border-radius: 20px; padding: 8px 12px 10px; box-shadow: 0 4px 18px rgba(60, 30, 40, .4); }
+.market header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 #store-tabs { display: flex; gap: 4px; margin-right: auto; overflow-x: auto; }
 #store-tabs button { white-space: nowrap; font-size: 14px; font-weight: 700; min-height: 36px; padding: 4px 11px; border-radius: 99px; }
 #store-tabs button.on { background: #ffc2d3; color: #8c2346; }
-#store .big { font-size: 15px; padding: 6px 16px; white-space: nowrap; }
-#store-cards { display: flex; gap: 8px; overflow-x: auto; }
-#store section { flex: 0 0 148px; display: flex; flex-direction: column; background: #ffeef2; border-radius: 14px; padding: 4px 8px 8px; text-align: center; }
+.market .big { font-size: 15px; padding: 6px 16px; white-space: nowrap; }
+.market .cards { display: flex; gap: 8px; overflow-x: auto; }
+.market section { flex: 0 0 148px; display: flex; flex-direction: column; background: #ffeef2; border-radius: 14px; padding: 4px 8px 8px; text-align: center; }
 #store img { width: 88px; height: 88px; margin: 0 auto; display: block; }
-#store h3 { margin: 0; font-size: 15px; line-height: 1.3; }
+.market h3 { margin: 0; font-size: 15px; line-height: 1.3; }
 #store ul { list-style: none; margin: 0 0 5px; padding: 0; font-size: 12px; line-height: 1.35; }
+
+#goods h2 { margin: 0 auto 0 0; font-size: 18px; }
+#goods section { flex-basis: 196px; background: #f1ece4; padding: 6px 8px 8px; }
+#goods section.out { background: #dcf5ee; }
+#goods p { margin: 0; font-size: 12px; line-height: 1.4; }
+#goods p.bad { color: #d3203f; font-weight: 700; }
+#goods .about { display: flex; align-items: center; gap: 6px; text-align: left; }
+#goods img { flex: none; width: 60px; height: 60px; }
+#goods .price { display: flex; align-items: center; justify-content: space-between; }
+#goods .step { width: 44px; height: 36px; border-radius: 12px; background: #fff; font-size: 20px; font-weight: 700; line-height: 1; }
+#goods .step:disabled { opacity: .35; }
+#goods .act { display: flex; gap: 6px; margin-top: 4px; }
+#goods .buy { flex: 1 1 auto; padding: 4px 8px; font-size: 14px; white-space: nowrap; }
+#goods .buy.on:enabled { background: #2fa893; }
+#goods .buy.off { background: #8a7466; }
 
 #rotate { display: none; position: fixed; inset: 0; z-index: 10; place-items: center; background: #8a5a3b; color: #fff; font-size: 28px; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
 
 /* 很矮的螢幕（小手機、有網址列時）縮小按鈕，才不會蓋到第四張桌子 */
-@media (max-height: 350px) { #dock { transform: scale(.76); transform-origin: right bottom; } #dock.left { transform-origin: left bottom; } #store img { width: 66px; height: 66px; } #evening { gap: 10px; } #evening .big { font-size: 16px; padding: 8px 18px; } }
+@media (max-height: 350px) { #dock { transform: scale(.76); transform-origin: right bottom; } #dock.left { transform-origin: left bottom; } #store img { width: 66px; height: 66px; } #goods img { width: 50px; height: 50px; } }

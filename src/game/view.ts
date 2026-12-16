@@ -3,16 +3,18 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { COUNTER_HEIGHT, COUNTER_Y, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
 import { KINDS, type ItemKind } from './furniture.ts';
+import { shelved, type GoodsId } from './goods.ts';
 import type { StationId } from './menu.ts';
 import { FoodSpot, dirtyDishes } from './scene/food.ts';
+import { ShelfGoods } from './scene/goods.ts';
 import { Overlay, bubbleAt } from './scene/overlay.ts';
 import { BAKER_LOOK, BARISTA_LOOK, CUSTOMER_LOOKS, HELPER_LOOK, Person, STAFF_LOOK } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
-import { buildRoom, itemObject, type Room } from './scene/room.ts';
+import { buildRoom, itemObject, type ItemObject, type Room } from './scene/room.ts';
 import { solid } from './scene/shape.ts';
-import { photoOf } from './scene/thumbs.ts';
+import { photoOf, photoOfGoods } from './scene/thumbs.ts';
 import { layoutOf, type Shop } from './shop.ts';
-import { HELPER, cookSeconds, customerAt, isUseful, type Action, type GameEvent, type GameState } from './sim.ts';
+import { HELPER, cookSeconds, customerAt, isUseful, type Action, type Customer, type GameEvent, type GameState } from './sim.ts';
 
 export type Hit = { kind: 'menu'; station: StationId } | Action;
 
@@ -42,7 +44,9 @@ interface Stage {
   served: FoodSpot[][];
   dishes: THREE.Object3D[];
   /** 可以搬的家具，順序和 layout.items 一樣 */
-  furniture: THREE.Object3D[];
+  furniture: ItemObject[];
+  /** 每座貨架上的商品，順序和 layout.shelves 一樣 */
+  goods: ShelfGoods[];
   /** 布置時才顯示：不能放東西的區域 */
   zones: THREE.Group;
 }
@@ -145,8 +149,13 @@ export class View {
       counts.set(item.kind, index + 1);
       const object = itemObject(item, index, place.theme, room.glow);
       putItem(object, item);
-      root.add(object);
+      root.add(object.root);
       return object;
+    });
+    const goods = layout.shelves.map(({ index }) => {
+      const group = new ShelfGoods();
+      furniture[index]!.root.add(group);
+      return group;
     });
     const zones = new THREE.Group();
     const red = new THREE.MeshBasicMaterial({ color: '#ff3b4e', transparent: true, opacity: 0.2, depthWrite: false });
@@ -181,6 +190,7 @@ export class View {
       served: tables.map((t) => [0.3, -0.12].map((dz) => spot(t.x + (t.flip ? 0.12 : -0.12), 0.69, t.y + dz, 1.15))),
       dishes,
       furniture,
+      goods,
       zones,
     };
   }
@@ -289,6 +299,10 @@ export class View {
     return photoOf(kind, this.stage.place.theme);
   }
 
+  goodsPhoto(id: GoodsId): string {
+    return photoOfGoods(id);
+  }
+
   // ---------- 布置 ----------
 
   startArranging(on: boolean, shop: Shop): void {
@@ -380,14 +394,14 @@ export class View {
       const actor = this.actor(`c${state.day}-${c.id}`, () => new Person(look), c);
       const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving';
       const angle = c.seat !== null && this.stage.layout.tables[c.seat]?.flip ? FLIPPED_ANGLE : SIT_ANGLE;
-      const walking = this.moveActor(actor, c, sitting ? angle : 0.5, dt);
+      const walking = this.moveActor(actor, c, sitting ? angle : c.state === 'shopping' ? this.shelfAngle(c) : 0.5, dt);
       actor.person.animate(this.time, {
         walking,
         sitting,
         headTurn: sitting ? Math.max(-0.6, Math.min(0.6, YAW - angle)) : 0,
         waving: c.state === 'ready',
         working: c.state === 'eating',
-        mood: c.angry || c.patience < 0.25 ? 'angry' : c.state === 'eating' ? 'happy' : 'calm',
+        mood: c.angry || c.patience < 0.25 ? 'angry' : c.state === 'eating' || c.state === 'shopping' ? 'happy' : 'calm',
       });
     }
 
@@ -413,6 +427,13 @@ export class View {
     }
   }
 
+  /** 逛貨架的客人面向貨架 */
+  private shelfAngle({ x, y, looking }: Customer): number {
+    const { shelves, items } = this.stage.layout;
+    const shelf = items[shelves[looking?.shelf ?? -1]?.index ?? -1];
+    return shelf ? Math.atan2(shelf.x - x, shelf.y - y) : 0.5;
+  }
+
   /** 移到新位置並慢慢轉向；回傳是否正在走路。 */
   private moveActor(actor: Actor, at: Point, restAngle: number, dt: number): boolean {
     const dx = at.x - actor.x;
@@ -433,7 +454,7 @@ export class View {
   }
 
   private updateThings(state: GameState): void {
-    const { slots, served: plates, dishes, layout } = this.stage;
+    const { slots, served: plates, dishes, layout, furniture, goods } = this.stage;
     for (const id of STATION_IDS) {
       slots[id].forEach((spot, i) => {
         const slot = state.stations[id][i];
@@ -446,6 +467,11 @@ export class View {
         spot.rotation.y = ready ? this.time * 1.5 : 0;
       });
     }
+    shelved(layout, state.goods).forEach(({ shelf, stocks }, i) => {
+      const { deco } = furniture[shelf.index]!;
+      if (deco) deco.visible = stocks.length === 0;
+      goods[i]!.show(KINDS[layout.items[shelf.index]!.kind].racks!, stocks);
+    });
     layout.tables.forEach((_, seat) => {
       const served = customerAt(state, seat)?.order.filter((line) => line.served) ?? [];
       plates[seat]!.forEach((spot, i) => spot.show(served[i]?.item ?? null));
@@ -504,8 +530,8 @@ export class View {
   }
 }
 
-function putItem(object: THREE.Object3D, { x, y, flip, away }: Item): void {
-  object.position.set(x, 0, y);
-  object.scale.set(flip ? -1 : 1, 1, 1);
-  object.visible = !away;
+function putItem({ root }: ItemObject, { x, y, flip, away }: Item): void {
+  root.position.set(x, 0, y);
+  root.scale.set(flip ? -1 : 1, 1, 1);
+  root.visible = !away;
 }
