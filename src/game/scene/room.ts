@@ -9,6 +9,7 @@ import { SEASIDE_DECOR } from './decor-seaside.ts';
 import { STARS_DECOR } from './decor-stars.ts';
 import { SWEETS_DECOR } from './decor-sweets.ts';
 import { TEA_DECOR } from './decor-tea.ts';
+import { WINTER_DECOR } from './decor-winter.ts';
 import { GARDEN_DECOR } from './decor-garden.ts';
 import { SKY_DECOR } from './decor-sky.ts';
 import type { Decor, WindowForm } from './decor.ts';
@@ -22,6 +23,7 @@ import type { Theme } from './place.ts';
 import { baseSeat } from './seats.ts';
 import { STAR_MODELS } from './stars.ts';
 import { SWEET_MODELS } from './sweets.ts';
+import { WINTER_MODELS } from './winter.ts';
 import { GARDEN_MODELS } from './garden.ts';
 import { SKY_MODELS } from './sky.ts';
 import { TEA_MODELS } from './tea.ts';
@@ -31,7 +33,7 @@ const WOOD = '#a65a2e';
 const WOOD_LIGHT = '#e0984f';
 const GOLD = '#ffc53d';
 
-const DECORS: Record<DecorId, Decor> = { city: CITY_DECOR, seaside: SEASIDE_DECOR, sweets: SWEETS_DECOR, stars: STARS_DECOR, forest: FOREST_DECOR, tea: TEA_DECOR, sky: SKY_DECOR , garden: GARDEN_DECOR };
+const DECORS: Record<DecorId, Decor> = { city: CITY_DECOR, seaside: SEASIDE_DECOR, sweets: SWEETS_DECOR, stars: STARS_DECOR, forest: FOREST_DECOR, tea: TEA_DECOR, sky: SKY_DECOR , garden: GARDEN_DECOR , winter: WINTER_DECOR };
 
 const lampsOf = ({ stations: { drink, dessert } }: Layout) => [drink.left - 0.45, drink.right + 0.4, dessert.right + 0.8];
 /** 窗戶開在甜點吧台後面，吧台越長窗戶越多。 */
@@ -245,7 +247,7 @@ function glassCase(x: number): THREE.Mesh {
 
 // ---------- 可以搬動的家具 ----------
 
-const MODELS: Record<SaleKind, Build> = { ...SWEET_MODELS, ...STAR_MODELS, ...FOREST_MODELS , ...TEA_MODELS , ...SKY_MODELS , ...GARDEN_MODELS };
+const MODELS: Record<SaleKind, Build> = { ...SWEET_MODELS, ...STAR_MODELS, ...FOREST_MODELS , ...TEA_MODELS , ...SKY_MODELS , ...GARDEN_MODELS , ...WINTER_MODELS };
 
 export interface ItemObject {
   root: THREE.Group;

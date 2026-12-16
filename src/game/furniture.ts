@@ -294,17 +294,47 @@ const GARDEN = {
   gazebo: thing('toy', '白色涼亭', '🏛️', [1.7, 1.7, 2.4], 0, 20, { kind: 'served', count: 1000 }),
 } satisfies Record<string, Furniture>;
 
+/** 第七套風格：冬日小屋，共 20 件。 */
+const WINTER = {
+  knitSeat: seat('毛線沙發座', '🧶', 960, 10),
+  sledSeat: seat('雪橇沙發座', '🛷', 1300, 13),
+  iglooSeat: seat('冰屋雙人座', '🧊', 0, 16, { kind: 'served', count: 600 }),
+
+  flakeRug: rug('雪花地毯', '❄️', 2, 2, 210, 4),
+  sheepRug: rug('綿羊毛毯', '🐑', 2.1, 1.6, 230, 5),
+  plaidRug: rug('紅格子毯', '🟥', 2.2, 1.6, 180, 4),
+
+  snowPine: thing('plant', '雪松盆栽', '🌲', [0.8, 0.8, 1.8], 270, 5),
+  holly: thing('plant', '冬青花環架', '🎄', [0.8, 0.5, 1.4], 240, 5),
+  xmasTree: thing('plant', '聖誕樹', '🎄', [1.2, 1.2, 2.4], 0, 13, { kind: 'days', count: 35 }),
+
+  candleLamp: thing('lamp', '蠟燭燭台', '🕯️', [0.6, 0.6, 1.6], 320, 6),
+  iceLamp: thing('lamp', '冰晶立燈', '💎', [0.6, 0.6, 1.7], 430, 7),
+
+  woodRack: shelf('柴火架', '🪵', [1.3, 0.55, 1.5], 450, 8, [[1.0, 0.45, 4], [0.5, 0.45, 4]]),
+  giftStack: shelf('禮物盒層架', '🎁', [1.2, 0.6, 1.6], 560, 9, [[1.12, 0.3, 3], [0.62, 0.42, 3]]),
+  cocoaCart: shelf('熱可可推車', '☕', [1.2, 0.6, 1.4], 620, 9, [[0.86, 0.4, 3], [0.32, 0.4, 3]]),
+
+  snowman: { ...thing('toy', '雪人', '⛄', [0.8, 0.8, 1.5], 380, 7), play: 'hop' },
+  penguin: { ...thing('toy', '企鵝搖搖', '🐧', [0.7, 1.1, 1.0], 620, 9), play: 'rock' },
+  snowGlobe: { ...thing('toy', '雪花水晶球', '🔮', [0.7, 0.7, 0.9], 700, 10), play: 'musicBox' },
+  fox: thing('toy', '北極狐玩偶', '🦊', [0.9, 0.7, 0.8], 450, 7),
+  iceCastle: thing('toy', '冰雪城堡', '🏰', [1.5, 1.3, 2.2], 0, 16, { kind: 'stars', count: 4 }),
+  sleigh: thing('toy', '麋鹿雪橇', '🛷', [1.8, 1.0, 1.6], 0, 20, { kind: 'served', count: 1500 }),
+} satisfies Record<string, Furniture>;
+
 export type SweetKind = keyof typeof SWEETS;
 export type StarKind = keyof typeof STARS_SET;
 export type ForestKind = keyof typeof FOREST;
 export type TeaKind = keyof typeof TEA;
 export type SkyKind = keyof typeof SKY;
 export type GardenKind = keyof typeof GARDEN;
+export type WinterKind = keyof typeof WINTER;
 /** 商店裡的家具 */
-export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind;
+export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind;
 export type ItemKind = BaseKind | SaleKind;
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN };
+export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER };
 
 export const STYLES = {
   sweets: { name: '🍓 草莓甜點屋', kinds: Object.keys(SWEETS) as SaleKind[] },
@@ -313,6 +343,7 @@ export const STYLES = {
   tea: { name: '🏯 和風茶屋', kinds: Object.keys(TEA) as SaleKind[] },
   sky: { name: '☁️ 天空雲朵', kinds: Object.keys(SKY) as SaleKind[] },
   garden: { name: '🌷 花園溫室', kinds: Object.keys(GARDEN) as SaleKind[] },
+  winter: { name: '❄️ 冬日小屋', kinds: Object.keys(WINTER) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);
