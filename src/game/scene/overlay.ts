@@ -188,13 +188,16 @@ function bubblePoint(project: Project, c: Customer): Point {
 }
 
 /** 點到哪位客人頭上的泡泡；泡泡大小是螢幕像素，所以在這裡判定。 */
-export function bubbleAt(project: Project, state: GameState, at: Point): Customer | undefined {
-  return state.customers.find((c) => {
-    if (c.state !== 'ready' && c.state !== 'waiting') return false;
+export function bubbleAt(project: Project, state: GameState, at: Point): { seat: number; center: Point } | null {
+  for (const c of state.customers) {
+    if (c.seat === null || (c.state !== 'ready' && c.state !== 'waiting')) continue;
     const p = bubblePoint(project, c);
     const icons = c.state === 'ready' ? 1 : c.order.filter((line) => !line.served).length;
-    return Math.abs(at.x - p.x) <= bubbleWidth(icons) / 2 + 4 && at.y >= p.y - 42 && at.y <= p.y + 4;
-  });
+    if (Math.abs(at.x - p.x) <= bubbleWidth(icons) / 2 + 4 && at.y >= p.y - 42 && at.y <= p.y + 4) {
+      return { seat: c.seat, center: { x: p.x, y: p.y - 22 } };
+    }
+  }
+  return null;
 }
 
 function markerPoint(task: Action): [Point, number] {

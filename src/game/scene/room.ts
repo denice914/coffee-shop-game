@@ -1,8 +1,8 @@
-// 店面場景：房間、吧台、家具、窗外庭院。目前是固定擺設，P3 改成玩家自己擺。
+// 店面場景：房間、吧台、家具。店外的景色在各個地點的檔案（例如 city.ts）。目前是固定擺設，P3 改成玩家自己擺。
 import * as THREE from 'three';
 import { COUNTER_HEIGHT, COUNTER_Y, DOOR, ROOM, SOFA_OFFSET, STATIONS, TABLES, TRASH } from '../layout.ts';
 import { foodShape } from './food.ts';
-import { Shape, paint, type Vec } from './shape.ts';
+import { HAND, Shape, paint, picture, type Draw } from './shape.ts';
 
 const WOOD = '#a65a2e';
 const WOOD_DARK = '#6b3420';
@@ -18,9 +18,12 @@ export interface Room {
   /** 晚上會亮起來的燈泡 */
   glow: THREE.Material;
   ember: THREE.Material;
+  /** 窗外的景色，白天和晚上各一組 */
+  views: { day: THREE.Group; night: THREE.Group };
 }
 
-export function buildRoom(): Room {
+/** view 是從店內窗戶看出去的景色，跟著地點換。 */
+export function buildRoom(view: (night: boolean) => Draw): Room {
   const root = new THREE.Group();
   const glow = new THREE.MeshStandardMaterial({ color: '#fff0b8', emissive: '#ffc45c', emissiveIntensity: 0.5 });
   const ember = new THREE.MeshStandardMaterial({ color: '#ff7a1a', emissive: '#ff5a0a', emissiveIntensity: 1.4 });
@@ -41,21 +44,23 @@ export function buildRoom(): Room {
     .ball(0.13, 0.22, 0.06, '#ffffff', { at: [0.72, 0.66, 2.24] })
     .ball(0.09, 0.16, 0.06, '#ffffff', { at: [0.95, 0.63, 2.25] });
 
+  const windows = (night: boolean) => new THREE.Group().add(...WINDOWS.map((x) => picture(1.85, 1.35, [x, 1.2, 0.06], 350, 270, view(night))));
+  const views = { day: windows(false), night: windows(true) };
   root.add(
+    views.day,
+    views.night,
     floor(),
-    garden(),
     fixed.mesh(),
     picture(2.1, 1.05, [3.75, 1.28, 0.2], 420, 210, chalkboard),
-    ...WINDOWS.map((x) => picture(1.85, 1.35, [x, 1.2, 0.06], 350, 270, windowView)),
     picture(0.62, 0.8, [2.0, 0.42, 7.18], 186, 240, easelMenu, [-0.2, 0.25, 0]),
     glassCase(),
     new THREE.Mesh(bulbs.geometry(), glow),
     new THREE.Mesh(fire.geometry(), ember),
   );
-  return { root, glow, ember };
+  return { root, glow, ember, views };
 }
 
-// ---------- 地板與外面 ----------
+// ---------- 地板 ----------
 
 function floor(): THREE.Mesh {
   const px = 128;
@@ -98,46 +103,6 @@ function floor(): THREE.Mesh {
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(ROOM.width / 2, 0, ROOM.depth / 2);
   mesh.receiveShadow = true;
-  return mesh;
-}
-
-function garden(): THREE.Mesh {
-  const s = new Shape();
-  s.box(60, 0.1, 50, '#4fb95c', { at: [7, -0.42, 4] }, 0);
-  // 店門前和右側的石板路
-  for (let i = 0; i < 22; i++) {
-    s.box(1.1, 0.06, 0.85, i % 2 ? '#ffe9c7' : '#ffdcae', { at: [-5 + i * 1.18, -0.33, 8.3 + (i % 3) * 0.06] }, 0.05);
-    s.box(0.85, 0.06, 1.1, i % 2 ? '#ffdcae' : '#ffe9c7', { at: [15.1 + (i % 3) * 0.06, -0.33, -5 + i * 1.18] }, 0.05);
-  }
-  // 地基
-  s.box(ROOM.width + 0.5, 0.3, ROOM.depth + 0.4, '#d98a5b', { at: [ROOM.width / 2, -0.33, ROOM.depth / 2] }, 0.05);
-  const bush = (x: number, z: number, k: number, color: string, flower: string) => {
-    s.ball(0.6 * k, 0.5 * k, 0.55 * k, color, { at: [x, 0, z] });
-    s.ball(0.42 * k, 0.4 * k, 0.42 * k, color, { at: [x + 0.45 * k, -0.05, z + 0.15] });
-    for (let i = 0; i < 6; i++) {
-      const a = i * 1.1 + x;
-      s.ball(0.07, 0.07, 0.07, flower, { at: [x + Math.cos(a) * 0.42 * k, 0.28 * k, z + Math.sin(a) * 0.4 * k] }, 8);
-    }
-  };
-  for (let i = 0; i < 9; i++) {
-    const green = i % 2 ? '#2fb457' : '#48c95f';
-    bush(16.6 + (i % 2) * 0.5, -2.5 + i * 1.45, 1.1, green, ['#ff6b9a', '#ffd23f', '#ffffff'][i % 3]!);
-    bush(-2 - (i % 2) * 0.4, 8.9 - i * 1.3, 0.9, green, ['#ffffff', '#ff6b9a', '#b98cff'][i % 3]!);
-  }
-  // 後院：樹籬、花叢、白色柵欄
-  for (let i = 0; i < 17; i++) {
-    const x = -3 + i * 1.35;
-    bush(x, -1.7 - (i % 2) * 0.35, 1.25, i % 2 ? '#1f9c4a' : '#2fb457', ['#ff6b9a', '#ffd23f', '#ffffff'][i % 3]!);
-    s.box(0.14, 1.5, 0.1, '#fff6e6', { at: [x, -0.4, -3.4] }, 0.02).box(0.14, 1.5, 0.1, '#fff6e6', { at: [x + 0.67, -0.4, -3.4] }, 0.02);
-  }
-  for (const y of [0.1, 0.7]) s.box(24, 0.12, 0.06, '#fff6e6', { at: [8, y, -3.35] }, 0.01);
-  s.box(60, 0.06, 2.4, '#e9c08a', { at: [7, -0.34, -5.2] }, 0.01);
-  for (const [x, z] of [[18.5, -1], [19, 4.2], [-4, 3], [-4.5, 7], [1.5, -7.6], [5.5, -7.2], [9.8, -7.7], [14, -7.1], [18, -6.4], [22, -5]] as const) {
-    s.tube(0.16, 0.24, 1.5, '#8a4b2a', { at: [x, -0.4, z] });
-    s.ball(1.1, 1.1, 1.1, '#37bd5c', { at: [x, 1.8, z] }).ball(0.8, 0.75, 0.8, '#5ad66e', { at: [x + 0.35, 2.5, z + 0.3] });
-  }
-  const mesh = s.mesh();
-  mesh.castShadow = false;
   return mesh;
 }
 
@@ -479,20 +444,6 @@ function extras(s: Shape): void {
 
 // ---------- 貼圖 ----------
 
-type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
-
-function picture(w: number, h: number, at: Vec, pw: number, ph: number, draw: Draw, rot: Vec = [0, 0, 0]): THREE.Mesh {
-  const map = paint(pw, ph, (ctx) => draw(ctx, pw, ph));
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0),
-    new THREE.MeshStandardMaterial({ map, roughness: 0.8 }),
-  );
-  mesh.position.set(...at);
-  mesh.rotation.set(...rot);
-  return mesh;
-}
-
-const HAND = '"PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif';
 
 const chalkboard: Draw = (ctx, w, h) => {
   ctx.fillStyle = '#2f5d50';
@@ -529,27 +480,3 @@ const easelMenu: Draw = (ctx, w, h) => {
   ctx.fillText('歡迎光臨', w / 2, 220);
 };
 
-const windowView: Draw = (ctx, w, h) => {
-  const sky = ctx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, '#4fc0ff');
-  sky.addColorStop(0.7, '#d4f4ff');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, w, h);
-  const ball = (x: number, y: number, r: number, color: string) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  for (const [x, y, r] of [[70, 70, 24], [100, 62, 30], [132, 74, 22], [250, 100, 20], [275, 92, 26], [300, 103, 18]] as const) {
-    ball(x, y, r, '#ffffff');
-  }
-  for (let i = 0; i < 8; i++) ball(i * 52, h - 20, 52, i % 2 ? '#3cc463' : '#62dc76');
-  ctx.fillStyle = 'rgba(255, 255, 255, .28)';
-  ctx.beginPath();
-  ctx.moveTo(30, h);
-  ctx.lineTo(120, 0);
-  ctx.lineTo(170, 0);
-  ctx.lineTo(80, h);
-  ctx.fill();
-};

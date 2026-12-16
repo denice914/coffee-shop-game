@@ -6,6 +6,7 @@ import { MENU, type StationId } from './menu.ts';
 import { FoodSpot, dirtyDishes } from './scene/food.ts';
 import { Overlay, bubbleAt } from './scene/overlay.ts';
 import { BAKER_LOOK, BARISTA_LOOK, CUSTOMER_LOOKS, Person, STAFF_LOOK } from './scene/people.ts';
+import { buildCity, type Place } from './scene/city.ts';
 import { buildRoom, type Room } from './scene/room.ts';
 import { customerAt, type Action, type GameEvent, type GameState } from './sim.ts';
 
@@ -19,7 +20,7 @@ interface Actor {
 }
 
 const YAW = 0.42;
-const PITCH = 0.66;
+const PITCH = 0.52;
 const FOV = 24;
 /** 坐下時面向桌子，身體略轉向鏡頭才看得到臉 */
 const SIT_ANGLE = 1.25;
@@ -33,6 +34,7 @@ export class View {
   private readonly sun = new THREE.DirectionalLight('#ffe9c4', 2.35);
   private readonly sky = new THREE.HemisphereLight('#f4ecff', '#ff9f7a', 0.8);
   private readonly lamps: THREE.PointLight[];
+  private readonly place: Place;
   private readonly room: Room;
   private readonly overlay: Overlay;
   private readonly people = new Map<string, Actor>();
@@ -74,8 +76,9 @@ export class View {
       lamp.position.set(x!, 2.6, z!);
       return lamp;
     });
-    this.room = buildRoom();
-    this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, this.room.root);
+    this.place = buildCity();
+    this.room = buildRoom(this.place.window);
+    this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, this.place.root, this.room.root);
 
     this.helpers = { drink: new Person(BARISTA_LOOK), dessert: new Person(BAKER_LOOK) };
     this.helpers.drink.position.set(4.35, 0.12, 0.52);
@@ -153,7 +156,7 @@ export class View {
     const right = new THREE.Vector3(Math.cos(YAW), 0, -Math.sin(YAW));
     const up = new THREE.Vector3().crossVectors(away, right);
     const mustSee = [
-      [0.2, 1.9, 1.4], [0.2, 0, 6.8], [2.4, 2.5, 0], [12.6, 1.9, 0], [13.1, 0.7, 1.3], [12.3, 0, 5.6], [9, 0, 6.9],
+      [0.2, 1.9, 1.4], [0.2, 0, 6.8], [2.4, 3.6, 0], [12.6, 3.4, 0], [13.1, 0.7, 1.3], [12.3, 0, 5.6], [9, 0, 6.9],
     ] as const;
     const target = new THREE.Vector3(ROOM.width / 2, 0.5, ROOM.depth / 2);
     let distance = 26;
@@ -173,12 +176,15 @@ export class View {
   }
 
   private lighting(night: boolean): void {
-    this.background.set(night ? '#2b2a5e' : '#8fdcff');
+    this.background.set(night ? this.place.night : this.place.day);
+    this.place.update(this.time, night);
+    this.room.views.day.visible = !night;
+    this.room.views.night.visible = night;
     this.sun.color.set(night ? '#8a90ff' : '#ffe9c4');
-    this.sun.intensity = night ? 0.7 : 2.35;
+    this.sun.intensity = night ? 0.85 : 2.35;
     this.sky.intensity = night ? 0.45 : 0.8;
     this.scene.environmentIntensity = night ? 0.12 : 0.28;
-    for (const lamp of this.lamps) lamp.intensity = night ? 16 : 0;
+    for (const lamp of this.lamps) lamp.intensity = night ? 8 : 0;
     this.room.glow.emissiveIntensity = night ? 2.2 : 0.6;
     this.room.ember.emissiveIntensity = 1.3 + Math.sin(this.time * 7) * 0.25;
   }
@@ -204,7 +210,7 @@ export class View {
       const look = CUSTOMER_LOOKS[c.look % CUSTOMER_LOOKS.length]!;
       const actor = this.actor(`c${state.day}-${c.id}`, () => new Person(look), c);
       const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving';
-      const walking = this.place(actor, c, sitting ? SIT_ANGLE : 0.5, dt);
+      const walking = this.moveActor(actor, c, sitting ? SIT_ANGLE : 0.5, dt);
       actor.person.animate(this.time, {
         walking,
         sitting,
@@ -219,7 +225,7 @@ export class View {
       const actor = this.actor(`p-${p.id}`, () => new Person(STAFF_LOOK), p);
       const task = p.tasks[0];
       const facing = p.busy > 0 && task ? (task.kind === 'table' ? 0 : Math.PI) : 0.3;
-      const walking = this.place(actor, p, facing, dt);
+      const walking = this.moveActor(actor, p, facing, dt);
       const carrying = p.hands.length > 0;
       actor.person.hands.forEach((hand, i) => hand.show(p.hands[i] ?? null));
       actor.person.animate(this.time, { walking, carrying, working: p.busy > 0, mood: carrying ? 'happy' : 'calm' });
@@ -237,7 +243,7 @@ export class View {
   }
 
   /** 移到新位置並慢慢轉向；回傳是否正在走路。 */
-  private place(actor: Actor, at: Point, restAngle: number, dt: number): boolean {
+  private moveActor(actor: Actor, at: Point, restAngle: number, dt: number): boolean {
     const dx = at.x - actor.x;
     const dy = at.y - actor.y;
     // 遊戲每秒算 30 次、畫面可能更快，沒有新位置的那幾格沿用上次的走路狀態。
@@ -280,8 +286,19 @@ export class View {
   /** 點到什麼。用看不見的方塊判定，範圍比模型大，手指才好點。 */
   hitTest(state: GameState, clientX: number, clientY: number): Hit | null {
     const box = this.canvas.getBoundingClientRect();
-    const bubble = bubbleAt((p, h) => this.toScreen(p, h), state, { x: clientX - box.left, y: clientY - box.top });
-    if (bubble) return { kind: 'table', seat: bubble.seat! };
+    const at = { x: clientX - box.left, y: clientY - box.top };
+    const bubble = bubbleAt((p, h) => this.toScreen(p, h), state, at);
+    if (bubble) {
+      // 小螢幕上泡泡會碰到吧台的餐點，這時算給比較近的那個。
+      const gap = (p: Point) => Math.hypot(p.x - at.x, p.y - at.y);
+      for (const id of STATION_IDS) {
+        for (const [slot, x] of STATIONS[id].slots.entries()) {
+          const dish = gap(this.toScreen({ x, y: COUNTER_Y }, COUNTER_HEIGHT + 0.1));
+          if (state.stations[id][slot] && dish < 18 && dish < gap(bubble.center)) return { kind: 'pickup', station: id, slot };
+        }
+      }
+      return { kind: 'table', seat: bubble.seat };
+    }
     this.ray.setFromCamera(
       new THREE.Vector2(((clientX - box.left) / box.width) * 2 - 1, 1 - ((clientY - box.top) / box.height) * 2),
       this.camera,

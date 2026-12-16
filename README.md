@@ -39,10 +39,20 @@ npm run dev
 | `src/game/menu.ts` | 餐點、價格、製作時間 |
 | `src/game/layout.ts` | 店內座標和走道 |
 | `src/game/view.ts` | 3D 鏡頭、燈光、人物動作和點擊判定（three.js） |
-| `src/game/scene/` | 店面、家具、人物、餐點的模型（全部用程式建，無外部素材），以及訂單泡泡 |
+| `src/game/scene/` | 店面、家具、餐點的模型（用程式建）、人物動作，以及訂單泡泡 |
+| `src/game/scene/city.ts` | 地點「城市街角」：店外的馬路、建築、車子、窗外景色；新地點照 `Place` 介面另寫一個檔案 |
+| `public/avatars/` | 人物模型（精簡格式），由 `tools/avatars/` 從 VRM 轉出 |
 | `src/game/save.ts` | 單人存檔（手機的 localStorage） |
 | `src/main.ts` | 遊戲畫面切換和主迴圈 |
 | `src/p0.ts`、`src/test/` | 連線測試頁 |
 | `src/net/`、`src/qr/` | WebRTC 直連、連線資訊壓縮、QR 碼 |
 
 連線測試的紀錄只寫位址種類，不寫完整 IP。QR 碼本身含有真實位址，請勿公開截圖。
+
+## 外部素材
+
+| 素材 | 來源 | 授權 | 用途與修改 |
+| --- | --- | --- | --- |
+| 九個人物：vivi、fumiriya、victoria、darkness、neko、boy、shibu、shino、vita | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/tree/master/vroid/beta)（VRoid 範例模型） | CC0（依各 VRM 檔內的授權欄位） | 店長、店員、客人；改成 Q 版比例、合併並縮小貼圖 |
+
+重新轉檔：`node tools/avatars/convert.mjs <放 .vrm 的資料夾>`，授權欄位不是 CC0 的檔案會被拒絕。

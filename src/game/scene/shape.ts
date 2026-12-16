@@ -67,6 +67,22 @@ export class Shape {
   }
 }
 
+export type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+
+/** 一張貼圖畫成的平面，at 是底邊中心。 */
+export function picture(w: number, h: number, at: Vec, pw: number, ph: number, draw: Draw, rot: Vec = [0, 0, 0]): THREE.Mesh {
+  const map = paint(pw, ph, (ctx) => draw(ctx, pw, ph));
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0),
+    new THREE.MeshStandardMaterial({ map, roughness: 0.8 }),
+  );
+  mesh.position.set(...at);
+  mesh.rotation.set(...rot);
+  return mesh;
+}
+
+export const HAND = '"PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+
 function matrix(at: Vec, rot: Vec, scale: Vec): THREE.Matrix4 {
   return new THREE.Matrix4().compose(
     new THREE.Vector3(...at),

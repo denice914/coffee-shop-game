@@ -12,6 +12,7 @@ import {
   type Action,
   type GameState,
 } from './game/sim.ts';
+import { loadAvatars } from './game/scene/people.ts';
 import { View } from './game/view.ts';
 
 const STEP = 1 / 30;
@@ -27,6 +28,7 @@ let save: Save = loadSave() ?? newSave();
 let state: GameState = newDay();
 let screen: Screen = 'title';
 let picking: StationId | null = null;
+let ready = false;
 
 function newDay(): GameState {
   return createDay(save.day, crypto.getRandomValues(new Uint32Array(1))[0]!, [ME]);
@@ -150,7 +152,7 @@ $('shop').addEventListener('pointerdown', (event) => {
 for (const button of document.querySelectorAll<HTMLButtonElement>('#dock button')) {
   button.addEventListener('click', () => openPicker(button.dataset.station as StationId));
 }
-$('play').addEventListener('click', startDay);
+$('play').addEventListener('click', () => (ready ? startDay() : location.reload()));
 $('next-day').addEventListener('click', startDay);
 $('to-evening').addEventListener('click', showEvening);
 $('pause').addEventListener('click', () => go('paused'));
@@ -235,7 +237,28 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
+/** 人物下載完才能開店；失敗時按鈕變成重試。 */
+async function prepare(): Promise<void> {
+  const play = $<HTMLButtonElement>('play');
+  play.disabled = true;
+  play.textContent = '準備中…';
+  let failed = false;
+  try {
+    await loadAvatars((ratio) => {
+      if (!failed) play.textContent = `準備中 ${Math.round(ratio * 100)}%`;
+    });
+    ready = true;
+    showTitle();
+  } catch {
+    failed = true;
+    $('title-info').textContent = '人物下載失敗，請確認網路後再試一次';
+    play.textContent = '重試';
+  }
+  play.disabled = false;
+}
+
 go('title');
+void prepare();
 requestAnimationFrame(frame);
 
 // 只有 `vite build --mode test` 會留下，正式版會整段移除。

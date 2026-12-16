@@ -1,0 +1,256 @@
+<!doctype html><meta charset="utf-8" />
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+// 把一個 VRM（正常身材）烘成遊戲用的 Q 版人物。由 convert.mjs 在無頭 Chrome 裡執行。
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const BONES = ['hips', 'spine', 'head', 'leftUpperArm', 'leftLowerArm', 'rightUpperArm', 'rightLowerArm', 'leftUpperLeg', 'leftLowerLeg', 'rightUpperLeg', 'rightLowerLeg'];
+const PARENT = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9];
+const HEIGHT = 1.62;
+const ATLAS = 1024;
+const MORPHS = ['joy', 'angry', 'blink'];
+
+window.convert = async (url) => {
+  const gltf = await new GLTFLoader().loadAsync(url);
+  const { json } = gltf.parser;
+  const vrm = json.extensions.VRM;
+  if (vrm.meta.licenseName !== 'CC0') throw new Error(`授權不是 CC0：${vrm.meta.licenseName}`);
+  const bone = {};
+  for (const b of vrm.humanoid.humanBones) bone[b.bone] = await gltf.parser.getDependency('node', b.node);
+  const root = new THREE.Group();
+  root.add(gltf.scene);
+  root.rotation.y = Math.PI; // VRM 0.x 面向 -Z
+
+  // 1. Q 版比例：腿和身體縮短、頭放大、手臂放下
+  root.updateMatrixWorld(true);
+  const pos = (b) => b.getWorldPosition(new THREE.Vector3());
+  const legLength = pos(bone.leftUpperLeg).y - pos(bone.leftFoot).y;
+  const LEG = 0.54, TORSO = 0.72, NECK = 0.6, HEAD = 2.6;
+  for (const s of ['left', 'right']) {
+    const d = s === 'left' ? 1 : -1;
+    bone[`${s}UpperArm`].rotation.z = d * 1.25;
+    bone[`${s}LowerArm`].rotation.z = d * 0.1;
+    bone[`${s}UpperArm`].scale.set(0.78, 1.2, 1.2);
+    bone[`${s}UpperLeg`].scale.set(1.15, LEG, 1.15);
+    bone[`${s}Foot`].scale.set(1.2, 0.95 / LEG, 1.2);
+  }
+  bone.hips.position.y -= legLength * (1 - LEG);
+  bone.spine.scale.set(1, TORSO, 1);
+  bone.neck.scale.set(1, NECK, 1);
+  bone.head.scale.set(HEAD, (HEAD * 0.93) / (TORSO * NECK), HEAD);
+  root.updateMatrixWorld(true);
+
+  // 2. 原本上百根骨頭歸到 11 根
+  const role = new Map();
+  const near = (o) => {
+    const x = pos(o).x;
+    return x > 0 ? 'leftUpperLeg' : 'rightUpperLeg';
+  };
+  const direct = new Map();
+  for (const [name, o] of Object.entries(bone)) {
+    let to = name;
+    if (/Hand|Thumb|Index|Middle|Ring|Little/.test(name)) to = name.startsWith('left') ? 'leftLowerArm' : 'rightLowerArm';
+    else if (/Foot|Toes/.test(name)) to = name.startsWith('left') ? 'leftLowerLeg' : 'rightLowerLeg';
+    else if (/chest|upperChest|neck|Shoulder/i.test(name)) to = 'spine';
+    else if (/Eye|jaw/.test(name)) to = 'head';
+    direct.set(o, to);
+  }
+  const assign = (o, inherited) => {
+    let r = direct.get(o) ?? inherited;
+    if (!direct.has(o) && /skirt/i.test(o.name) && inherited !== 'head') r = near(o);
+    role.set(o, r);
+    o.children.forEach((c) => assign(c, r));
+  };
+  assign(gltf.scene, 'hips');
+
+  // 3. 眼睛放大
+  const eyes = [pos(bone.leftEye), pos(bone.rightEye)];
+  const eyeGap = Math.abs(eyes[0].x - eyes[1].x);
+  const enlarge = (v) => {
+    for (const e of eyes) {
+      const dx = v.x - e.x, dy = v.y - (e.y - eyeGap * 0.02);
+      const t = Math.hypot(dx / (eyeGap * 0.56), dy / (eyeGap * 0.75));
+      if (t >= 1) continue;
+      const k = 0.36 * (1 - t * t) ** 2;
+      v.x += dx * k;
+      v.y += dy * k;
+    }
+    return v;
+  };
+
+  // 4. 收集三角形，只留用到的頂點
+  const meshes = [];
+  root.traverse((o) => o.isMesh && meshes.push(o));
+  const materials = [];
+  const out = { p: [], n: [], uv: [], j: [], w: [], mat: [], index: [] };
+  const sparse = MORPHS.map(() => []);
+  const shapeOf = {};
+  for (const g of vrm.blendShapeMaster?.blendShapeGroups ?? []) shapeOf[g.presetName] = g.binds ?? [];
+
+  for (const mesh of meshes) {
+    const g = mesh.geometry;
+    const material = mesh.material;
+    if (!material.map && material.transparent) continue;
+    let m = materials.indexOf(material);
+    if (m < 0) m = materials.push(material) - 1;
+    const meshIndex = gltf.parser.associations.get(mesh)?.meshes;
+    const face = /face/i.test(mesh.name) || /face|eye|brow|mouth/i.test(material.name);
+    const hair = /hair/i.test(material.name) || /hair/i.test(mesh.name);
+    const original = g.attributes.position;
+    const shifted = original.clone();
+    const eps = 0.002;
+    for (let i = 0; i < shifted.count; i++) {
+      shifted.setXYZ(i, original.getX(i) + g.attributes.normal.getX(i) * eps, original.getY(i) + g.attributes.normal.getY(i) * eps, original.getZ(i) + g.attributes.normal.getZ(i) * eps);
+    }
+    const remap = new Map();
+    const at = (i) => mesh.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
+    const binds = MORPHS.map((name) => (shapeOf[name] ?? []).filter((b) => b.mesh === meshIndex));
+    const influences = mesh.morphTargetInfluences;
+    influences?.fill(0);
+    const list = g.index ? g.index.array : Array.from({ length: original.count }, (_, i) => i);
+    for (const i of list) {
+      let k = remap.get(i);
+      if (k === undefined) {
+        k = out.p.length / 3;
+        remap.set(i, k);
+        const p = at(i);
+        g.attributes.position = shifted;
+        const q = at(i);
+        g.attributes.position = original;
+        const n = q.sub(p).normalize();
+        if (face) n.multiplyScalar(0.35).add(new THREE.Vector3(0, 0.35, 1)).normalize();
+        const p0 = face && !hair ? enlarge(p.clone()) : p.clone();
+        out.p.push(p0.x, p0.y, p0.z);
+        out.n.push(n.x || 0, n.y || 0, n.z || 1);
+        out.uv.push(g.attributes.uv.getX(i), g.attributes.uv.getY(i));
+        out.mat.push(m);
+        const sum = new Map();
+        if (mesh.isSkinnedMesh) {
+          for (let c = 0; c < 4; c++) {
+            const w = g.attributes.skinWeight.getComponent(i, c);
+            if (w > 0) {
+              const r = BONES.indexOf(role.get(mesh.skeleton.bones[g.attributes.skinIndex.getComponent(i, c)]));
+              sum.set(r, (sum.get(r) ?? 0) + w);
+            }
+          }
+        } else sum.set(BONES.indexOf(role.get(mesh) ?? 'head'), 1);
+        const top = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4);
+        const total = top.reduce((s, [, w]) => s + w, 0);
+        for (let c = 0; c < 4; c++) {
+          out.j.push(top[c]?.[0] ?? 0);
+          out.w.push(top[c] ? top[c][1] / total : 0);
+        }
+        binds.forEach((list, mi) => {
+          if (!list.length || !influences) return;
+          for (const b of list) influences[b.index] = b.weight / 100;
+          const moved = at(i);
+          influences.fill(0);
+          const d = (face && !hair ? enlarge(moved) : moved).sub(p0);
+          if (d.length() > 0.0008) sparse[mi].push([k, d.x, d.y, d.z]);
+        });
+      }
+      out.index.push(k);
+    }
+  }
+
+  // 5. 貼圖合併成一張
+  const area = materials.map(() => 0);
+  for (let t = 0; t < out.index.length; t += 3) area[out.mat[out.index[t]]]++;
+  const order = materials.map((_, i) => i).sort((a, b) => area[b] - area[a]);
+  const isFace = (i) => /face/i.test(materials[i].name) && !/eye|brow|mouth|lash/i.test(materials[i].name);
+  const important = [...order.filter(isFace), ...order.filter((i) => /cloth|tops|bottoms|onepiece|body|outfit/i.test(materials[i].name))];
+  const rank = [...new Set([...important, ...order])];
+  const size = {};
+  rank.forEach((m, i) => (size[m] = i < 2 ? 512 : i < 6 ? 256 : 128));
+  let canvas, cells, free;
+  for (;;) {
+    cells = {};
+    free = [[0, 0, ATLAS]];
+    let ok = true;
+    for (const m of [...rank].sort((a, b) => size[b] - size[a])) {
+      free.sort((a, b) => a[2] - b[2]);
+      let i = free.findIndex((f) => f[2] >= size[m]);
+      if (i < 0) { ok = false; break; }
+      let [x, y, s] = free.splice(i, 1)[0];
+      while (s > size[m]) { s /= 2; free.push([x + s, y, s], [x, y + s, s], [x + s, y + s, s]); }
+      cells[m] = [x, y, s];
+    }
+    if (ok) break;
+    const big = rank.filter((m) => size[m] > 64).pop();
+    if (big === undefined) throw new Error('貼圖放不下');
+    size[big] /= 2;
+  }
+  canvas = document.createElement('canvas');
+  canvas.width = canvas.height = ATLAS;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  for (const m of rank) {
+    const [x, y, s] = cells[m];
+    const { map, color, alphaTest, transparent } = materials[m];
+    const t = document.createElement('canvas');
+    t.width = t.height = s;
+    const c = t.getContext('2d', { willReadFrequently: true });
+    c.imageSmoothingQuality = 'high';
+    if (map) {
+      // 分段縮小，細線才不會斷掉
+      let src = map.image, w = src.width;
+      while (w > s * 2) {
+        const h = document.createElement('canvas');
+        h.width = h.height = w / 2;
+        const hc = h.getContext('2d');
+        hc.imageSmoothingQuality = 'high';
+        hc.drawImage(src, 0, 0, w / 2, w / 2);
+        src = h;
+        w /= 2;
+      }
+      c.drawImage(src, 0, 0, s, s);
+    } else { c.fillStyle = '#fff'; c.fillRect(0, 0, s, s); }
+    const tint = color.clone().convertLinearToSRGB();
+    const data = c.getImageData(0, 0, s, s);
+    for (let i = 0; i < data.data.length; i += 4) {
+      data.data[i] *= tint.r; data.data[i + 1] *= tint.g; data.data[i + 2] *= tint.b;
+      if (!transparent && !alphaTest) data.data[i + 3] = 255;
+    }
+    ctx.putImageData(data, x, y);
+  }
+  const wrap = (v) => (v >= 0 && v <= 1 ? v : v - Math.floor(v));
+  for (let i = 0; i < out.mat.length; i++) {
+    const [x, y, s] = cells[out.mat[i]];
+    out.uv[i * 2] = (x + 1 + wrap(out.uv[i * 2]) * (s - 2)) / ATLAS;
+    out.uv[i * 2 + 1] = (y + 1 + wrap(out.uv[i * 2 + 1]) * (s - 2)) / ATLAS;
+  }
+
+  // 6. 統一身高，腳底放在 0
+  let min = Infinity, max = -Infinity;
+  for (let i = 1; i < out.p.length; i += 3) { min = Math.min(min, out.p[i]); max = Math.max(max, out.p[i]); }
+  const eyeLevel = eyes[0].y - min;
+  const k = (HEIGHT * 0.63) / eyeLevel; // 用眼睛高度對齊，貓耳和呆毛才不會影響身高
+  const joints = BONES.map((b) => pos(bone[b])).map((v) => [v.x * k, (v.y - min) * k, v.z * k]);
+  for (let i = 0; i < out.p.length; i += 3) { out.p[i] *= k; out.p[i + 1] = (out.p[i + 1] - min) * k; out.p[i + 2] *= k; }
+
+  // 7. 打包：JSON 標頭加幾段緊湊的陣列
+  const R = 2; // 座標範圍 ±2
+  const n = out.mat.length;
+  const chunks = [
+    Int16Array.from(out.p, (v) => Math.round((v / R) * 32767)),
+    Int8Array.from(out.n, (v) => Math.round(v * 127)),
+    Uint16Array.from(out.uv, (v) => Math.round(v * 65535)),
+    Uint8Array.from(out.j),
+    Uint8Array.from(out.w, (v) => Math.round(v * 255)),
+    n > 65535 ? Uint32Array.from(out.index) : Uint16Array.from(out.index),
+    ...sparse.flatMap((s) => [Uint32Array.from(s, (e) => e[0]), Int16Array.from(s.flatMap((e) => e.slice(1)), (v) => Math.round(((v * k) / R) * 32767))]),
+  ];
+  // 權重取整後補足 255
+  for (let i = 0; i < n; i++) chunks[4][i * 4] += 255 - (chunks[4][i * 4] + chunks[4][i * 4 + 1] + chunks[4][i * 4 + 2] + chunks[4][i * 4 + 3]);
+  const header = { range: R, vertices: n, indices: out.index.length, bones: BONES.map((name, i) => ({ name, parent: PARENT[i], at: joints[i].map((v) => +v.toFixed(5)) })), morphs: MORPHS.map((name, i) => ({ name, count: sparse[i].length })) };
+  let head = JSON.stringify(header);
+  head += ' '.repeat((4 - (head.length % 4)) % 4);
+  const parts = [Uint32Array.of(head.length), new TextEncoder().encode(head)];
+  for (const c of chunks) { parts.push(c); const pad = (4 - (c.byteLength % 4)) % 4; if (pad) parts.push(new Uint8Array(pad)); }
+  const b64 = (blob) => new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(blob); });
+  const image = await new Promise((r) => canvas.toBlob(r, 'image/webp', 0.86));
+  return { bin: await b64(new Blob(parts)), webp: await b64(image), info: `${vrm.meta.title}: 頂點 ${n} 三角形 ${out.index.length / 3} 材質 ${materials.length} 表情 ${sparse.map((s) => s.length)} 影像 ${image.type}` };
+};
+document.title = 'ready';
+</script>

@@ -1,0 +1,357 @@
+// 地點：城市街角。店外的馬路、商店、路樹和車子都在這裡；之後每個新地點各寫一個這樣的檔案。
+import * as THREE from 'three';
+import { ROOM } from '../layout.ts';
+import { HAND, Shape, picture, solid, type Draw, type Vec } from './shape.ts';
+
+/** 一個地點要提供的東西。換地點只換這個，店內和玩法不用改。 */
+export interface Place {
+  root: THREE.Group;
+  day: string;
+  night: string;
+  /** 店內窗戶看出去的景色 */
+  window(night: boolean): Draw;
+  update(time: number, night: boolean): void;
+}
+
+const GROUND = -0.36;
+const ROAD = '#6c7190';
+const CURB = '#e8dccb';
+
+export function buildCity(): Place {
+  const root = new THREE.Group();
+  const s = new Shape();
+  /** 玻璃和燈另外做成一個網格，晚上才能一起亮 */
+  const glass = new Shape();
+  const lamps = new Shape();
+
+  streets(s);
+  for (const b of BUILDINGS) building(s, glass, b);
+  street(s, lamps);
+  // 咖啡店的地基
+  s.box(ROOM.width + 0.5, 0.34, ROOM.depth + 0.4, '#d98a5b', { at: [ROOM.width / 2, GROUND, ROOM.depth / 2] }, 0.05);
+
+  const ground = s.mesh();
+  ground.castShadow = false;
+  const glassMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, emissive: '#ffc766', emissiveIntensity: 0 });
+  const lampMaterial = new THREE.MeshStandardMaterial({ color: '#fff3cf', emissive: '#ffd27a', emissiveIntensity: 0.2 });
+  root.add(ground, new THREE.Mesh(glass.geometry(), glassMaterial), new THREE.Mesh(lamps.geometry(), lampMaterial));
+  for (const b of BUILDINGS) {
+    if (!b.sign) continue;
+    const [text, color] = b.sign;
+    root.add(
+      b.side
+        ? picture(1.9, 0.42, [b.x + b.w / 2 + 0.16, GROUND + 1.98, b.z], 304, 68, sign(text, color), [0, Math.PI / 2, 0])
+        : picture(2.1, 0.46, [b.x, GROUND + 1.98, b.z + b.d / 2 + 0.16], 304, 68, sign(text, color)),
+    );
+  }
+
+  const cars = CARS.map(({ color, taxi, ...route }) => {
+    const mesh = new THREE.Mesh(car(color, taxi).geometry(), solid);
+    root.add(mesh);
+    return { mesh, ...route };
+  });
+
+  return {
+    root,
+    day: '#9fdcff',
+    night: '#232655',
+    window: cityWindow,
+    update(time, night) {
+      glassMaterial.emissiveIntensity = night ? 0.85 : 0;
+      lampMaterial.emissiveIntensity = night ? 2.4 : 0.2;
+      for (const { mesh, axis, lane, from, to, speed, start } of cars) {
+        const length = Math.abs(to - from);
+        const at = from + Math.sign(to - from) * ((time * speed + start) % length);
+        const forward = to > from;
+        if (axis === 'x') {
+          mesh.position.set(at, GROUND, lane);
+          mesh.rotation.y = forward ? 0 : Math.PI;
+        } else {
+          mesh.position.set(lane, GROUND, at);
+          mesh.rotation.y = forward ? -Math.PI / 2 : Math.PI / 2;
+        }
+      }
+    },
+  };
+}
+
+// ---------- 馬路和人行道 ----------
+
+function streets(s: Shape): void {
+  s.box(90, 0.06, 80, ROAD, { at: [8, GROUND - 0.12, 2] }, 0);
+  // 店所在的街區（人行道）
+  block(s, -2.6, 16.6, -1.9, 9.7);
+  // 後面和左邊、右邊的街區
+  block(s, -2.6, 16.6, -22, -6.2);
+  block(s, 21, 44, -22, -6.2);
+  block(s, 21, 44, -1.9, 30);
+  block(s, -30, -6.8, -22, -6.2);
+  block(s, -30, -6.8, -1.9, 30);
+  // 馬路中線
+  for (let i = 0; i < 26; i++) {
+    s.box(0.9, 0.02, 0.12, '#ffffff', { at: [-18 + i * 2, GROUND - 0.06, -4.05] }, 0);
+    s.box(0.12, 0.02, 0.9, '#ffffff', { at: [18.8, GROUND - 0.06, -18 + i * 2] }, 0);
+    s.box(0.12, 0.02, 0.9, '#ffffff', { at: [-4.7, GROUND - 0.06, -18 + i * 2] }, 0);
+    s.box(0.9, 0.02, 0.12, '#ffffff', { at: [-18 + i * 2, GROUND - 0.06, 12] }, 0);
+  }
+  // 斑馬線
+  for (let i = 0; i < 7; i++) {
+    s.box(0.34, 0.025, 1.7, '#ffffff', { at: [17.1 + i * 0.56, GROUND - 0.055, -0.7] }, 0);
+    s.box(1.7, 0.025, 0.34, '#ffffff', { at: [15.2, GROUND - 0.055, -5.8 + i * 0.56] }, 0);
+    s.box(0.34, 0.025, 1.7, '#ffffff', { at: [-6.4 + i * 0.56, GROUND - 0.055, 8.3] }, 0);
+    s.box(1.7, 0.025, 0.34, '#ffffff', { at: [-1.4, GROUND - 0.055, 10.1 + i * 0.56] }, 0);
+  }
+}
+
+function block(s: Shape, x0: number, x1: number, z0: number, z1: number): void {
+  const [w, d, x, z] = [x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2];
+  s.box(w, 0.1, d, CURB, { at: [x, GROUND - 0.1, z] }, 0);
+  s.box(w - 0.3, 0.11, d - 0.3, '#d9b6a0', { at: [x, GROUND - 0.1, z] }, 0);
+  // 鋪面只畫看得到的範圍
+  const tile = 0.8;
+  for (let a = Math.max(x0, -10) + 0.3; a < Math.min(x1, 27) - 0.3; a += tile) {
+    for (let b = Math.max(z0, -8.2) + 0.3; b < Math.min(z1, 11) - 0.3; b += tile) {
+      if (a > 0 && a < ROOM.width - tile && b > 0 && b < ROOM.depth - tile) continue;
+      const pick = Math.abs(Math.round(a / tile) * 3 + Math.round(b / tile) * 5) % 4;
+      s.box(tile - 0.06, 0.012, tile - 0.06, ['#f4dcc4', '#ecd0b6', '#f7e4cf', '#eac7b2'][pick]!, { at: [a + tile / 2, GROUND + 0.005, b + tile / 2] }, 0);
+    }
+  }
+}
+
+// ---------- 建築 ----------
+
+interface Building {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  floors: number;
+  wall: string;
+  trim: string;
+  awning: string;
+  sign?: [string, string];
+  /** 正面朝右（+x），預設朝前（+z） */
+  side?: boolean;
+}
+
+const BUILDINGS: Building[] = [
+  // 後面那條街，由左到右
+  { x: -0.6, z: -9.2, w: 3.8, d: 4, floors: 3, wall: '#ff9f7a', trim: '#fff3e0', awning: '#3fb8a8', sign: ['BAKERY 麵包', '#b5532e'] },
+  { x: 3.4, z: -9.4, w: 4, d: 4, floors: 4, wall: '#8fb8ff', trim: '#ffffff', awning: '#ff5c74', sign: ['BOOKS 書店', '#3654b8'] },
+  { x: 7.5, z: -9.2, w: 4, d: 4, floors: 3, wall: '#ffd166', trim: '#fff8e6', awning: '#6b7cff', sign: ['FLOWER 花店', '#d6447a'] },
+  { x: 11.5, z: -9.4, w: 3.8, d: 4, floors: 4, wall: '#f58fb0', trim: '#ffffff', awning: '#ffb52e', sign: ['MUSIC 唱片', '#7a3fb8'] },
+  { x: 15, z: -9.2, w: 2.9, d: 4, floors: 5, wall: '#7fd1b9', trim: '#f4fff9', awning: '#ff8a3d' },
+  { x: 23.4, z: -9.2, w: 4.4, d: 4, floors: 5, wall: '#b79bf0', trim: '#ffffff', awning: '#ff5c74', sign: ['CINEMA 電影院', '#3b2a78'] },
+  { x: 28, z: -9.4, w: 4.2, d: 4, floors: 4, wall: '#ffb38a', trim: '#fff3e0', awning: '#22b8a7' },
+  // 右邊街區
+  { x: 24.2, z: 1.2, w: 5, d: 5, floors: 4, wall: '#86c5f4', trim: '#ffffff', awning: '#ffd23f', sign: ['MARKET 超市', '#1f7a5c'] },
+  { x: 24.2, z: 6.6, w: 5, d: 5, floors: 3, wall: '#ffc27a', trim: '#fff6e6', awning: '#ff5c74' },
+  // 左邊街區，正面朝向咖啡店
+  { x: -9.6, z: 1.2, w: 4.4, d: 5, floors: 4, wall: '#ffb6c9', trim: '#ffffff', awning: '#22b8a7', sign: ['SWEETS 甜品', '#c23b6b'], side: true },
+  { x: -9.6, z: 6.6, w: 4.4, d: 5, floors: 3, wall: '#a5d98c', trim: '#fbfff4', awning: '#ff8a3d', sign: ['TOY 玩具', '#2c7a3f'], side: true },
+  { x: -9.6, z: -9.2, w: 4.4, d: 4, floors: 5, wall: '#9fb0ff', trim: '#ffffff', awning: '#ffd23f', sign: ['HOTEL 旅館', '#31408f'] },
+];
+
+const FLOOR_HEIGHT = 2.1;
+
+function building(s: Shape, glass: Shape, b: Building): void {
+  const { w, d, floors, wall, trim, awning } = b;
+  const h = 2.5 + (floors - 1) * FLOOR_HEIGHT;
+  const body = new Shape();
+  const panes = new Shape();
+  // 轉向的建築，先在自己的座標裡做好再整組旋轉
+  const [bw, bd] = b.side ? [d, w] : [w, d];
+  const front = bd / 2;
+  body.box(bw - 0.08, h, bd, wall, {}, 0.02);
+  body.box(bw, 0.35, bd + 0.06, trim, {}, 0.02);
+  body.box(bw, 0.16, bd + 0.3, trim, { at: [0, 2.5, 0.02] }, 0.03);
+  body.box(bw + 0.1, 0.3, bd + 0.4, trim, { at: [0, h - 0.06, 0] }, 0.04);
+  body.box(bw - 0.3, 0.03, bd - 0.2, '#c9a79a', { at: [0, h + 0.2, 0] }, 0);
+
+  // 一樓店面：櫥窗、門、招牌底板、條紋遮陽棚
+  const door = bw * 0.28;
+  body.box(bw * 0.56, 1.22, 0.1, trim, { at: [-bw * 0.17, 0.32, front + 0.02] }, 0.03);
+  panes.box(bw * 0.5, 1.05, 0.06, '#8fd8f2', { at: [-bw * 0.17, 0.4, front + 0.06] }, 0);
+  body.box(0.86, 1.6, 0.1, awning, { at: [door, 0.05, front + 0.02] }, 0.03);
+  panes.box(0.56, 0.85, 0.06, '#9fe0f5', { at: [door, 0.62, front + 0.06] }, 0);
+  body.ball(0.045, 0.045, 0.045, '#ffc53d', { at: [door - 0.32, 0.75, front + 0.1] }, 8);
+  body.box(bw * 0.7, 0.54, 0.1, trim, { at: [0, 1.94, front + 0.06] }, 0.03);
+  const stripes = Math.round(bw / 0.36);
+  for (let i = 0; i < stripes; i++) {
+    const x = -bw / 2 + 0.1 + ((i + 0.5) * (bw - 0.2)) / stripes;
+    const color = i % 2 ? '#ffffff' : awning;
+    body.box((bw - 0.2) / stripes, 0.06, 0.95, color, { at: [x, 1.62, front + 0.42], rot: [0.5, 0, 0] }, 0);
+    body.ball((bw - 0.2) / stripes / 2, 0.1, 0.03, color, { at: [x, 1.42, front + 0.83] }, 8);
+  }
+  // 櫥窗裡和門口的擺設
+  for (let i = 0; i < 4; i++) {
+    body.ball(0.14, 0.14, 0.1, ['#ff6b8a', '#ffd23f', '#ffffff', '#6bd08a'][i]!, { at: [-bw * 0.36 + i * bw * 0.125, 0.56, front + 0.08] }, 8);
+  }
+  for (const x of [-bw / 2 + 0.3, bw / 2 - 0.3]) {
+    body.tube(0.17, 0.13, 0.28, '#c9653f', { at: [x, 0, front + 0.35] }, 10).ball(0.25, 0.28, 0.25, '#35b558', { at: [x, 0.5, front + 0.35] }, 9);
+  }
+
+  // 樓上的窗：正面和右側面
+  const windows = (count: number, width: number, place: (u: number, y: number) => { at: Vec; rot: Vec }) => {
+    for (let floor = 1; floor < floors; floor++) {
+      for (let i = 0; i < count; i++) {
+        const u = ((i + 0.5) / count - 0.5) * width;
+        const y = 2.5 + (floor - 1) * FLOOR_HEIGHT + 0.6;
+        const { at, rot } = place(u, y);
+        const frame = new Shape().box(0.86, 1.16, 0.08, trim, {}, 0.02).box(1.0, 0.1, 0.24, trim, { at: [0, -0.06, 0.07] }, 0.02);
+        if ((floor + i) % 2) {
+          frame.box(0.8, 0.15, 0.2, '#c9653f', { at: [0, 0.03, 0.12] }, 0.02);
+          for (let f = 0; f < 4; f++) frame.ball(0.11, 0.11, 0.1, f % 2 ? '#ff5c8a' : '#3fbf5e', { at: [-0.28 + f * 0.19, 0.22, 0.13] }, 7);
+        }
+        body.put(frame, { at, rot });
+        panes.put(new Shape().box(0.32, 0.98, 0.05, '#86cdee', { at: [-0.19, 0.09, 0.03] }, 0).box(0.32, 0.98, 0.05, '#a7e0f7', { at: [0.19, 0.09, 0.03] }, 0), { at, rot });
+      }
+    }
+  };
+  windows(Math.max(2, Math.floor(bw / 1.35)), bw - 0.3, (u, y) => ({ at: [u, y, front + 0.01], rot: [0, 0, 0] }));
+  windows(Math.max(2, Math.floor(bd / 1.5)), bd - 0.4, (u, y) => ({ at: [bw / 2 - 0.03, y, -u], rot: [0, Math.PI / 2, 0] }));
+
+  // 屋頂：冷氣、水塔
+  body.box(0.8, 0.5, 0.6, '#dfe5ee', { at: [-bw * 0.2, h + 0.2, 0] }, 0.04);
+  body.tube(0.42, 0.42, 0.8, '#b5703a', { at: [bw * 0.22, h + 0.45, -bd * 0.15] }, 12).tube(0.02, 0.5, 0.35, '#8a4b2a', { at: [bw * 0.22, h + 1.25, -bd * 0.15] }, 12);
+
+  const at: Vec = [b.x, GROUND, b.z];
+  const rot: Vec = [0, b.side ? Math.PI / 2 : 0, 0];
+  s.put(body, { at, rot });
+  glass.put(panes, { at, rot });
+}
+
+// ---------- 街上的東西 ----------
+
+function street(s: Shape, lamps: Shape): void {
+  const tree = (x: number, z: number, k = 1) => {
+    s.box(0.95, 0.06, 0.95, '#8a5a3b', { at: [x, GROUND, z] }, 0.02);
+    s.tube(0.09, 0.13, 1.5 * k, '#8a4b2a', { at: [x, GROUND, z] }, 10);
+    s.ball(0.75 * k, 0.7 * k, 0.75 * k, '#37b85a', { at: [x, GROUND + 1.95 * k, z] }, 12);
+    s.ball(0.52 * k, 0.5 * k, 0.52 * k, '#63d774', { at: [x + 0.25, GROUND + 2.4 * k, z + 0.2] }, 12);
+    s.ball(0.45 * k, 0.42 * k, 0.45 * k, '#4cc967', { at: [x - 0.45, GROUND + 1.85 * k, z + 0.3] }, 10);
+  };
+  const lamp = (x: number, z: number) => {
+    s.tube(0.1, 0.15, 0.25, '#34405e', { at: [x, GROUND, z] }, 10).tube(0.045, 0.06, 2.5, '#34405e', { at: [x, GROUND, z] }, 8);
+    s.box(0.7, 0.05, 0.05, '#34405e', { at: [x, GROUND + 2.35, z] }, 0.01);
+    for (const dx of [-0.32, 0.32]) {
+      s.tube(0.03, 0.13, 0.1, '#34405e', { at: [x + dx, GROUND + 2.28, z] }, 10);
+      lamps.ball(0.12, 0.14, 0.12, '#ffffff', { at: [x + dx, GROUND + 2.2, z] }, 10);
+    }
+  };
+  tree(15.6, 1.4);
+  tree(15.7, 6.2, 0.95);
+  for (const x of [1.4, 5.6, 9.6, 13.4]) tree(x, -6.75, 0.8);
+  tree(-1.8, 1.5, 0.95);
+  tree(3.6, 9.0, 0.6);
+  for (const [x, z] of [[15.7, 3.9], [15.7, -1.2], [-1.9, 9.1], [3.5, -6.6], [7.6, -6.6], [11.5, -6.6]] as const) lamp(x, z);
+
+  // 消防栓、垃圾桶、郵筒
+  s.tube(0.13, 0.15, 0.5, '#ff3b4e', { at: [15.9, GROUND, 5.0] }, 12).ball(0.14, 0.1, 0.14, '#ff3b4e', { at: [15.9, GROUND + 0.52, 5.0] }, 10);
+  s.box(0.4, 0.06, 0.12, '#ffd23f', { at: [15.9, GROUND + 0.3, 5.0] }, 0.02);
+  s.box(0.5, 0.95, 0.45, '#2f6fe0', { at: [15.2, GROUND, -1.3] }, 0.1).box(0.36, 0.06, 0.04, '#ffffff', { at: [15.2, GROUND + 0.68, -1.06] }, 0.01);
+
+  // 店門前的露天座位
+  for (const [x, color] of [[0.2, '#ff5c74'], [6.9, '#22b8a7']] as const) {
+    const z = 8.75;
+    s.tube(0.42, 0.42, 0.05, '#ffffff', { at: [x, GROUND + 0.62, z] }).tube(0.04, 0.04, 1.75, '#8a5a3b', { at: [x, GROUND, z] }, 8);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      s.add(new THREE.SphereGeometry(1.02, 6, 5, a, Math.PI / 4, 0, 1.15), i % 2 ? '#ffffff' : color, { at: [x, GROUND + 1.32, z], scale: [1, 0.55, 1] });
+    }
+    for (const dx of [-0.75, 0.75]) {
+      s.tube(0.2, 0.2, 0.06, color, { at: [x + dx, GROUND + 0.38, z] }, 12).tube(0.03, 0.1, 0.38, '#ffffff', { at: [x + dx, GROUND, z] }, 8);
+    }
+  }
+  // 腳踏車
+  const bike = new Shape();
+  for (const x of [-0.42, 0.42]) bike.ring(0.27, 0.025, '#34405e', { at: [x, 0.29, 0] });
+  bike.box(0.6, 0.04, 0.04, '#ff5c74', { at: [0.02, 0.48, 0], rot: [0, 0, 0.1] }, 0.01).box(0.04, 0.42, 0.04, '#ff5c74', { at: [-0.16, 0.28, 0], rot: [0, 0, 0.2] }, 0.01);
+  bike.box(0.04, 0.5, 0.04, '#ff5c74', { at: [0.42, 0.29, 0], rot: [0, 0, 0.2] }, 0.01).box(0.2, 0.06, 0.12, '#5b3322', { at: [-0.25, 0.7, 0] }, 0.02);
+  bike.box(0.05, 0.04, 0.4, '#34405e', { at: [0.32, 0.78, 0] }, 0.01).box(0.24, 0.18, 0.28, '#e0984f', { at: [0.5, 0.58, 0] }, 0.02);
+  s.put(bike, { at: [15.1, GROUND, 7.6], rot: [0, 1.2, 0] });
+}
+
+const CARS = [
+  { color: '#ffcf33', taxi: true, axis: 'x', lane: -3.2, from: -26, to: 40, speed: 3.6, start: 10 },
+  { color: '#ff5c74', taxi: false, axis: 'x', lane: -4.9, from: 40, to: -26, speed: 3.1, start: 30 },
+  { color: '#4fc3f7', taxi: false, axis: 'x', lane: -4.9, from: 40, to: -26, speed: 3.1, start: 4 },
+  { color: '#ffffff', taxi: false, axis: 'z', lane: 17.9, from: -26, to: 26, speed: 3.3, start: 22 },
+  { color: '#7bd88f', taxi: false, axis: 'z', lane: 19.8, from: 26, to: -26, speed: 2.9, start: 8 },
+] as const;
+
+function car(color: string, taxi: boolean): Shape {
+  const s = new Shape()
+    .box(2.1, 0.42, 0.98, color, { at: [0, 0.18, 0] }, 0.14)
+    .box(1.2, 0.42, 0.86, color, { at: [-0.1, 0.54, 0] }, 0.14)
+    .box(1.08, 0.27, 0.88, '#5d89ad', { at: [-0.1, 0.58, 0] }, 0.05)
+    .box(1.23, 0.25, 0.7, '#78a9cc', { at: [-0.1, 0.59, 0] }, 0.05);
+  for (const x of [-0.62, 0.66]) {
+    for (const z of [-0.46, 0.46]) {
+      s.tube(0.21, 0.21, 0.12, '#2d3148', { at: [x, 0.21, z - 0.06], rot: [Math.PI / 2, 0, 0] }, 14);
+      s.tube(0.1, 0.1, 0.14, '#e6ecf2', { at: [x, 0.21, z - 0.07], rot: [Math.PI / 2, 0, 0] }, 10);
+    }
+  }
+  for (const z of [-0.33, 0.33]) {
+    s.ball(0.05, 0.08, 0.1, '#fff6c9', { at: [1.04, 0.42, z] }, 8).ball(0.04, 0.07, 0.1, '#ff3b4e', { at: [-1.04, 0.42, z] }, 8);
+  }
+  if (taxi) s.box(0.34, 0.14, 0.2, '#ffffff', { at: [-0.1, 0.95, 0] }, 0.04);
+  return s;
+}
+
+// ---------- 貼圖 ----------
+
+const sign =
+  (text: string, color: string): Draw =>
+  (ctx, w, h) => {
+    ctx.fillStyle = '#fffaf0';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = color;
+    ctx.font = `bold 36px ${HAND}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, w / 2, h / 2 + 2, w - 20);
+  };
+
+const cityWindow = (night: boolean): Draw => (ctx, w, h) => {
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, night ? '#1d2054' : '#59c2ff');
+  sky.addColorStop(0.8, night ? '#5a4d94' : '#dff5ff');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+  const towers = [['#b9c6f2', 0, 120, 60], ['#c9d4f7', 64, 160, 50], ['#b9c6f2', 118, 100, 66], ['#c9d4f7', 190, 178, 56], ['#b9c6f2', 250, 130, 100]] as const;
+  for (const [color, x, height, width] of towers) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, h - height - 30, width, height + 30);
+  }
+  if (night) {
+    ctx.fillStyle = 'rgba(24, 22, 74, .55)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#fff3c4';
+    for (let i = 0; i < 24; i++) ctx.fillRect((i * 83) % w, (i * 37) % 90, 2, 2);
+  }
+  const houses = [['#ff9f7a', 0, 92, 84], ['#ffd166', 84, 118, 76], ['#7fd1b9', 160, 84, 88], ['#f58fb0', 248, 110, 110]] as const;
+  for (const [color, x, height, width] of houses) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, h - height, width, height);
+    if (night) {
+      ctx.fillStyle = 'rgba(30, 26, 84, .6)';
+      ctx.fillRect(x, h - height, width, height);
+    }
+    ctx.fillStyle = night ? '#ffd56b' : '#fff6df';
+    for (let a = x + 10; a < x + width - 14; a += 24) for (let b = h - height + 12; b < h - 24; b += 28) ctx.fillRect(a, b, 13, 17);
+  }
+  ctx.fillStyle = night ? '#1f5a4c' : '#37b85a';
+  for (let i = 0; i < 9; i++) {
+    ctx.beginPath();
+    ctx.arc(i * 46, h, 24, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = night ? 'rgba(255, 255, 255, .07)' : 'rgba(255, 255, 255, .25)';
+  ctx.beginPath();
+  ctx.moveTo(30, h);
+  ctx.lineTo(120, 0);
+  ctx.lineTo(170, 0);
+  ctx.lineTo(80, h);
+  ctx.fill();
+};

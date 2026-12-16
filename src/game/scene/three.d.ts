@@ -22,7 +22,7 @@ declare module 'three' {
   export class Ray { intersectBox(box: Box3, target: Vector3): Vector3 | null; origin: Vector3 }
   export class Raycaster { ray: Ray; setFromCamera(p: Vector2, camera: Camera): void }
 
-  export class BufferAttribute { count: number; getY(i: number): number }
+  export class BufferAttribute { constructor(a: ArrayLike<number>, size: number, normalized?: boolean); count: number; getY(i: number): number }
   export class Float32BufferAttribute extends BufferAttribute { constructor(a: ArrayLike<number>, size: number) }
   export class BufferGeometry {
     index: unknown;
@@ -31,6 +31,9 @@ declare module 'three' {
     clone(): BufferGeometry;
     deleteAttribute(name: string): this;
     setAttribute(name: string, a: BufferAttribute): this;
+    setIndex(a: BufferAttribute): this;
+    morphAttributes: Record<string, BufferAttribute[]>;
+    morphTargetsRelative: boolean;
     applyMatrix4(m: Matrix4): this;
     translate(x: number, y: number, z: number): this;
   }
@@ -44,7 +47,8 @@ declare module 'three' {
   export class CapsuleGeometry extends BufferGeometry { constructor(r: number, length: number, capSeg?: number, seg?: number) }
   export class TorusGeometry extends BufferGeometry { constructor(r: number, tube: number, a?: number, b?: number, arc?: number) }
 
-  export class Texture { colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean }
+  export class Texture { colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean; flipY: boolean }
+  export class TextureLoader { loadAsync(url: string): Promise<Texture> }
   export class CanvasTexture extends Texture { constructor(c: HTMLCanvasElement) }
   export class Material { onBeforeCompile: (shader: { vertexShader: string }) => void; opacity: number; emissiveIntensity: number }
   type Params = Record<string, unknown>;
@@ -54,7 +58,7 @@ declare module 'three' {
 
   export class Object3D {
     position: Vector3; rotation: Euler; scale: Vector3; visible: boolean; children: Object3D[];
-    castShadow: boolean; receiveShadow: boolean;
+    castShadow: boolean; receiveShadow: boolean; frustumCulled: boolean;
     add(...o: Object3D[]): this;
     remove(...o: Object3D[]): this;
     updateMatrixWorld(force?: boolean): void;
@@ -62,6 +66,9 @@ declare module 'three' {
   }
   export class Group extends Object3D {}
   export class Mesh extends Object3D { constructor(g: BufferGeometry, m: Material); geometry: BufferGeometry; material: Material }
+  export class Bone extends Object3D {}
+  export class Skeleton { constructor(bones: Bone[]) }
+  export class SkinnedMesh extends Mesh { morphTargetInfluences?: number[]; bind(s: Skeleton): void }
   export class Scene extends Object3D { background: Color | Texture | null; environment: Texture | null; environmentIntensity: number }
   export class Camera extends Object3D {}
   export class PerspectiveCamera extends Camera {
