@@ -10,6 +10,7 @@ import {
   MOST_PANTRY,
   have,
   lacking,
+  nextStep,
   rawsOn,
   recipeOf,
   recipesOn,
@@ -1002,10 +1003,28 @@ function newsText(): string {
   return fresh.length > 0 ? `🎉 今天開始賣 ${fresh.join('、')}` : '';
 }
 
+/** 新手教學要指的機器：做好的先拿，再來是缺料的下一步。 */
+function guideMachine(): MachineId | null {
+  const ids = Object.keys(state.machines) as MachineId[];
+  const ready = ids.find((id) => state.machines[id] && state.machines[id]!.left <= 0);
+  if (ready) return ready;
+  const busy = (id: MachineId) => state.machines[id] !== null;
+  for (const [item, count] of missingItems(state)) {
+    if (count <= 0) continue;
+    for (const stuff of lacking(state.pantry, NEEDS[item])) {
+      const step = nextStep(state.pantry, stuff, state.menuDay, busy);
+      if (step) return step.machine;
+    }
+  }
+  return null;
+}
+
 /** 第一天的操作提示：看目前最該做什麼。 */
 function hintText(): string {
   const { hands, tasks } = state.players[0]!;
   if (tasks.length > 0) return '';
+  const smoking = (Object.keys(state.machines) as MachineId[]).find((id) => state.machines[id] && isSmoking(id, state.machines[id]!));
+  if (smoking) return `${MACHINES[smoking].name}冒煙了！快點它把東西拿出來`;
   const waiting = state.customers.filter((c) => c.state === 'waiting');
   const wanted = waiting.flatMap((c) => c.order.filter((line) => !line.served).map((line) => line.item));
   if (hands.some((item) => wanted.includes(item))) return '點要這份餐點的客人，送過去';
@@ -1014,14 +1033,14 @@ function hintText(): string {
   const slots = Object.values(state.stations).flat();
   if (slots.some((slot) => slot && slot.left <= 0)) return `點做好的餐點，拿到手上（最多 ${most} 份）`;
   if (state.customers.some((c) => c.state === 'ready')) return '點舉手的客人，幫他點單';
-  const smoking = (Object.keys(state.machines) as MachineId[]).find((id) => state.machines[id] && isSmoking(id, state.machines[id]!));
-  if (smoking) return `${MACHINES[smoking].name}冒煙了！快點它把東西拿出來`;
   const done = (Object.keys(state.machines) as MachineId[]).find((id) => state.machines[id] && state.machines[id]!.left <= 0);
   if (done) return `點後面廚房的${MACHINES[done].name}，把做好的東西拿出來`;
   const missing = [...missingItems(state)].find(([, count]) => count > 0);
   if (missing) {
     const short = lacking(state.pantry, NEEDS[missing[0]]);
-    if (short.length > 0) return `${MENU[missing[0]].name}缺${namesOf(short)}：點後面廚房的機器備料`;
+    const next = guideMachine();
+    if (short.length > 0 && next) return `${MENU[missing[0]].name}缺${namesOf(short)}：點後面廚房的${MACHINES[next].name}`;
+    if (short.length > 0) return `${MENU[missing[0]].name}缺${namesOf(short)}，機器正在做，等一下`;
     return `點「${MENU[missing[0]].station === 'drink' ? '飲品製作' : '甜點製作'}」，做 ${MENU[missing[0]].icon} ${MENU[missing[0]].name}`;
   }
   if (state.dirty.includes(true)) return '點有髒盤子的桌子，收乾淨才能坐下一位';
@@ -1054,6 +1073,8 @@ function frame(now: number): void {
     for (pending += dt; pending >= STEP; pending -= STEP) showEvents(step(state, STEP));
   }
   updateHud();
+  // 前兩天，玩家閒著時指出該點的機器。
+  view.guide(screen === 'playing' && state.day <= 2 && state.players[0]!.tasks.length === 0 ? guideMachine() : null);
   view.draw(state, dt, screen !== 'paused');
   // 按鈕要不要讓位，和螢幕大小、桌子位置有關；有變才重算。
   const bar = screen === 'playing' ? 'dock' : screen === 'evening' ? 'evening' : '';

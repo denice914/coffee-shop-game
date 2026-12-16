@@ -2,12 +2,13 @@
 // 只影響畫面，不影響規則，所以用一般的亂數就好。
 import type * as THREE from 'three';
 import { KINDS } from '../furniture.ts';
-import { COUNTER_Y, KITCHEN, START, boxOf, chair, type Layout, type Point } from '../layout.ts';
+import { COUNTER_Y, KITCHEN, START, atMachine, boxOf, chair, type Layout, type Point } from '../layout.ts';
+import { machineAt, machinesOn, type MachineId } from '../kitchen.ts';
 import type { StationId } from '../menu.ts';
 import { findPath, reachableCells } from '../nav.ts';
 import type { PetId } from '../pets.ts';
-import { layoutOf } from '../shop.ts';
-import type { GameState } from '../sim.ts';
+import { LEVELS, layoutOf } from '../shop.ts';
+import type { GameState, Slot } from '../sim.ts';
 import { Person, type Act, type Mood } from './people.ts';
 import { Pet, type PetMood } from './pets.ts';
 
@@ -34,7 +35,12 @@ interface Staff extends Body {
   /** 被點到時打招呼的剩餘秒數 */
   hello: number;
   walking: boolean;
+  /** 自動製作時去廚房的機器備料：去程、做事、回程 */
+  trip: { at: Point; work: number; back: boolean } | null;
 }
+
+/** 咖啡師和甜點師各自用哪些機器 */
+const TOOLS: Record<StationId, MachineId[]> = { drink: ['roaster', 'grinder', 'kettle', 'pot'], dessert: ['mixer', 'oven', 'steamer', 'fryer'] };
 
 interface PetBody extends Body {
   id: PetId;
@@ -114,7 +120,7 @@ export class Crew {
     this.scene = scene;
     this.events = events;
     const make = (id: StaffId, person: Person | null): Staff => ({
-      id, person, x: 0, y: 0, path: [], wait: random(3, 8), angle: CAMERA_ANGLE, home: null, gap: 0, out: false, act: undefined, mood: 'calm', hello: 0, walking: false,
+      id, person, x: 0, y: 0, path: [], wait: random(3, 8), angle: CAMERA_ANGLE, home: null, gap: 0, out: false, act: undefined, mood: 'calm', hello: 0, walking: false, trip: null,
     });
     this.staff = [make('drink', people.drink), make('dessert', people.dessert), make('helper', null)];
   }
@@ -129,7 +135,7 @@ export class Crew {
     barista.gap = drink.left - 0.45;
     baker.home = { x: dessert.left + 2.15, y: LANE };
     baker.gap = dessert.right + 0.34;
-    for (const s of [barista, baker]) Object.assign(s, { ...s.home, path: [], out: false, act: undefined, mood: 'calm', angle: CAMERA_ANGLE });
+    for (const s of [barista, baker]) Object.assign(s, { ...s.home, path: [], out: false, act: undefined, mood: 'calm', angle: CAMERA_ANGLE, trip: null });
     helper.out = false;
     this.visits.clear();
 
@@ -194,10 +200,52 @@ export class Crew {
     for (const p of this.pets) this.stepPet(p, state, dt, time);
   }
 
+  /** 已經看過的新餐點，同一份只跑一趟廚房 */
+  private readonly started = new WeakSet<Slot>();
+
+  /** 擴建後店員整份自動做：有新的一份開始做，就先跑去廚房的機器前做一下再回來。回傳 true 代表正在跑這一趟。 */
+  private kitchenTrip(s: Staff, state: GameState, dt: number): boolean {
+    if (s.id === 'helper' || !s.home || !this.layout || state.phase !== 'open') return false;
+    const id = s.id;
+    if (!s.trip && !s.out && LEVELS[state.shop.level]!.auto.includes(id)) {
+      const fresh = state.stations[id].filter((slot): slot is Slot => slot !== null && slot.left > 0 && !this.started.has(slot));
+      for (const slot of fresh) this.started.add(slot);
+      const tools = TOOLS[id].filter((m) => machinesOn(state.menuDay).includes(m));
+      if (fresh.length > 0 && tools.length > 0) {
+        const at = atMachine(machineAt(this.layout, pick(tools)));
+        s.trip = { at, work: random(1.2, 2), back: false };
+        s.path = findPath(this.layout.nav, s, [{ x: at.x + random(-0.25, 0.25), y: at.y }]);
+      }
+    }
+    const trip = s.trip;
+    if (!trip) return false;
+    s.walking = advance(s, HURRY * dt);
+    if (s.walking) {
+      s.act = undefined;
+      s.mood = 'smile';
+      return true;
+    }
+    if (!trip.back) {
+      s.act = 'work';
+      s.angle = Math.PI;
+      trip.work -= dt;
+      if (trip.work <= 0) {
+        trip.back = true;
+        s.path = [...findPath(this.layout.nav, s, [s.home]), s.home];
+      }
+      return true;
+    }
+    s.trip = null;
+    s.angle = CAMERA_ANGLE;
+    s.act = undefined;
+    return false;
+  }
+
   private stepStaff(s: Staff, state: GameState, dt: number): void {
     const open = state.phase === 'open';
     const busy = open && s.id !== 'helper' && state.stations[s.id].some((slot) => slot && slot.left > 0);
     s.walking = false;
+    if (this.kitchenTrip(s, state, dt)) return;
     if (busy && s.out) this.recall(s);
     else if (s.hello > 0) {
       s.hello -= dt;
@@ -304,7 +352,8 @@ export class Crew {
   private draw(s: Staff, dt: number, time: number, state: GameState): void {
     const { person } = s;
     if (!person) return;
-    const inside = s.y < COUNTER_Y - 0.3;
+    // 吧台後面那條走道有墊高；廚房裡站地板上。
+    const inside = s.y < COUNTER_Y - 0.3 && s.y > COUNTER_Y - 1.2;
     person.position.set(s.x, person.position.y + ((inside ? 0.12 : 0.03) - person.position.y) * Math.min(1, dt * 10), s.y);
     person.turn(s.angle, dt);
     const hello = s.hello > 0;

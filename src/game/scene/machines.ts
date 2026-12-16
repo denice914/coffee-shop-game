@@ -21,9 +21,8 @@ function roaster(): Shape {
   const s = new Shape();
   cabinet(s, 0.95, 0.55, '#e2643f', '#ffe0b3');
   // 橫躺的滾筒、上面的漏斗、前面的冷卻盤
-  s.tube(0.24, 0.24, 0.62, '#b8562f', { at: [-0.31, 0.85, -0.05], rot: [0, 0, -Math.PI / 2] }, 20)
-    .tube(0.2, 0.2, 0.64, '#ffb84d', { at: [-0.32, 0.85, -0.05], rot: [0, 0, -Math.PI / 2] }, 20)
-    .tube(0.12, 0.12, 0.08, BLACK, { at: [0.34, 0.85, -0.05], rot: [0, 0, -Math.PI / 2] }, 16)
+  s.tube(0.12, 0.12, 0.08, BLACK, { at: [0.34, 0.85, -0.05], rot: [0, 0, -Math.PI / 2] }, 16)
+    .box(0.08, 0.3, 0.3, '#b8562f', { at: [-0.35, 0.7, -0.05] }, 0.02)
     .tube(0.2, 0.05, 0.25, STEEL, { at: [-0.05, 1.08, -0.1] }, 16)
     .tube(0.05, 0.05, 0.1, STEEL_DARK, { at: [-0.05, 1.0, -0.1] }, 10)
     .tube(0.26, 0.24, 0.07, STEEL_DARK, { at: [0.12, 0.55, 0.22] }, 20)
@@ -42,9 +41,7 @@ function grinder(): Shape {
     .box(0.3, 0.32, 0.32, '#2fb7a5', { at: [-0.12, 0.76, -0.05] }, 0.06)
     .box(0.18, 0.04, 0.2, STEEL_DARK, { at: [-0.12, 0.76, 0.18] }, 0.01)
     .tube(0.05, 0.08, 0.1, STEEL, { at: [-0.12, 0.98, 0.14], rot: [Math.PI / 2, 0, 0] }, 12)
-    .tube(0.2, 0.08, 0.34, '#e7f7ff', { at: [-0.12, 1.08, -0.05] }, 18)
-    .tube(0.205, 0.205, 0.04, '#2fb7a5', { at: [-0.12, 1.42, -0.05] }, 18)
-    .tube(0.15, 0.08, 0.15, '#6b3a1e', { at: [-0.12, 1.12, -0.05] }, 14)
+
     .tube(0.06, 0.05, 0.09, WHITE, { at: [-0.12, 0.8, 0.2] }, 12)
     .box(0.24, 0.32, 0.18, '#d9b98a', { at: [0.26, 0.76, 0] }, 0.06)
     .ball(0.1, 0.05, 0.07, '#6b3a1e', { at: [0.26, 1.08, 0] }, 8);
@@ -65,8 +62,6 @@ function kettle(): Shape {
   s.ball(0.26, 0.22, 0.26, '#f6f0e6', { at: [-0.05, 0.88, -0.02] }, 18)
     .tube(0.04, 0.07, 0.3, '#f6f0e6', { at: [0.2, 0.82, -0.02], rot: [0, 0, -0.95] }, 10)
     .ring(0.14, 0.025, '#ffb52e', { at: [-0.05, 1.1, -0.02], rot: [0, 0, 0] }, Math.PI)
-    .tube(0.08, 0.1, 0.04, '#ffb52e', { at: [-0.05, 1.08, -0.02] }, 14)
-    .ball(0.035, 0.035, 0.035, '#ffb52e', { at: [-0.05, 1.14, -0.02] }, 8)
     .ring(0.26, 0.018, '#ff7fa5', { at: [-0.05, 0.86, -0.02], rot: [Math.PI / 2, 0, 0] });
   for (const [x, c] of [[0.32, '#3fae6a'], [0.42, '#ff7fa5']] as const) s.tube(0.06, 0.06, 0.2, c, { at: [x, 0.62, -0.28] }, 12).tube(0.065, 0.065, 0.04, '#ffd23f', { at: [x, 0.82, -0.28] }, 12);
   return s;
@@ -80,9 +75,7 @@ function pot(): Shape {
     .tube(0.27, 0.27, 0.02, '#8a5a38', { at: [0, 0.96, -0.02] }, 22)
     .ring(0.06, 0.02, STEEL_DARK, { at: [-0.32, 0.9, -0.02], rot: [0, Math.PI / 2, 0] })
     .ring(0.06, 0.02, STEEL_DARK, { at: [0.32, 0.9, -0.02], rot: [0, Math.PI / 2, 0] })
-    .tube(0.3, 0.3, 0.03, STEEL_DARK, { at: [0.38, 0.62, -0.3], rot: [0.2, 0, 1.3] }, 22)
-    .tube(0.018, 0.018, 0.55, WOOD, { at: [0.08, 0.9, 0.05], rot: [0.3, 0, -0.35] }, 8);
-  for (let i = 0; i < 9; i++) s.ball(0.035, 0.03, 0.035, '#2d1710', { at: [Math.cos(i * 2.1) * 0.17, 0.98, -0.02 + Math.sin(i * 2.1) * 0.17] }, 7);
+    .tube(0.3, 0.3, 0.03, STEEL_DARK, { at: [0.38, 0.62, -0.3], rot: [0.2, 0, 1.3] }, 22);
   return s;
 }
 
@@ -94,8 +87,7 @@ function mixer(): Shape {
     .box(0.13, 0.42, 0.14, '#ff6f91', { at: [-0.15, 0.88, -0.2] }, 0.05)
     .box(0.17, 0.15, 0.4, '#ff6f91', { at: [-0.15, 1.24, -0.06] }, 0.06)
     .tube(0.15, 0.1, 0.2, STEEL, { at: [-0.15, 0.89, 0.04] }, 18)
-    .tube(0.015, 0.015, 0.14, STEEL_DARK, { at: [-0.15, 1.1, 0.06] }, 8)
-    .ball(0.05, 0.06, 0.05, STEEL_DARK, { at: [-0.15, 1.05, 0.06] }, 8)
+
     .box(0.28, 0.36, 0.2, '#fff6e0', { at: [0.25, 0.82, -0.1] }, 0.08)
     .box(0.29, 0.07, 0.21, '#ffb52e', { at: [0.25, 0.97, -0.1] }, 0.03)
     .ball(0.05, 0.03, 0.05, WHITE, { at: [0.25, 1.2, -0.1] }, 8);
@@ -132,7 +124,6 @@ function steamer(): Shape {
     const y = 0.66 + i * 0.15;
     s.tube(0.27, 0.27, 0.14, i % 2 ? '#e8c27a' : '#dcb064', { at: [-0.03, y, -0.02] }, 22).ring(0.272, 0.014, '#b88a46', { at: [-0.03, y + 0.07, -0.02], rot: [Math.PI / 2, 0, 0] });
   }
-  s.ball(0.27, 0.13, 0.27, '#e8c27a', { at: [-0.03, 1.11, -0.02] }, 18).ball(0.05, 0.04, 0.05, '#b88a46', { at: [-0.03, 1.24, -0.02] }, 8);
   return s;
 }
 
@@ -141,17 +132,83 @@ function fryer(): Shape {
   cabinet(s, 0.95, 0.82, STEEL, STEEL_DARK);
   // 兩格方形油槽，各插一個炸籃，把手翹起來
   for (const x of [-0.22, 0.22]) {
-    s.box(0.36, 0.06, 0.5, BLACK, { at: [x, 0.82, -0.02] }, 0.02)
-      .box(0.3, 0.02, 0.44, '#ffcf4d', { at: [x, 0.86, -0.02] }, 0.01)
-      .box(0.26, 0.1, 0.34, '#c9d3dd', { at: [x, 0.84, -0.05] }, 0.02)
-      .tube(0.016, 0.016, 0.38, BLACK, { at: [x, 0.9, 0.12], rot: [-0.9, 0, 0] }, 8)
-      .tube(0.03, 0.03, 0.12, '#ff5c5c', { at: [x, 1.12, 0.3], rot: [-0.9, 0, 0] }, 10);
+    s.box(0.36, 0.06, 0.5, BLACK, { at: [x, 0.82, -0.02] }, 0.02).box(0.3, 0.02, 0.44, '#ffcf4d', { at: [x, 0.86, -0.02] }, 0.01);
   }
   s.box(0.95, 0.3, 0.06, STEEL_DARK, { at: [0, 0.82, -0.4] }, 0.02);
   return s;
 }
 
 const BUILD: Record<MachineId, () => Shape> = { roaster, grinder, kettle, pot, mixer, oven, steamer, fryer };
+
+/** 做東西時會動的零件：轉、晃、上下跳。pivot 是零件在機器裡的位置，零件本身以原點為中心。 */
+export type Motion = 'spinX' | 'spinY' | 'shake' | 'bob' | 'none';
+
+export interface MachinePart {
+  shape: Shape;
+  pivot: [number, number, number];
+  motion: Motion;
+}
+
+/** 會冒蒸氣的機器（做的時候冒白煙） */
+export const STEAMY: Record<MachineId, boolean> = { roaster: false, grinder: false, kettle: true, pot: true, mixer: false, oven: false, steamer: true, fryer: true };
+
+const PARTS: Record<MachineId, () => MachinePart> = {
+  roaster: () => {
+    // 橫躺的滾筒，上面有幾條凸起的肋條，轉起來才看得出來
+    const s = new Shape()
+      .tube(0.24, 0.24, 0.62, '#b8562f', { at: [-0.31, 0, 0], rot: [0, 0, -Math.PI / 2] }, 20)
+      .tube(0.2, 0.2, 0.64, '#ffb84d', { at: [-0.32, 0, 0], rot: [0, 0, -Math.PI / 2] }, 20);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      s.box(0.56, 0.05, 0.05, '#7a3418', { at: [0, Math.cos(a) * 0.235 - 0.025, Math.sin(a) * 0.235], rot: [a, 0, 0] }, 0.01);
+    }
+    return { shape: s, pivot: [0, 0.85, -0.05], motion: 'spinX' };
+  },
+  grinder: () => ({
+    shape: new Shape()
+      .tube(0.2, 0.08, 0.34, '#e7f7ff', {}, 18)
+      .tube(0.205, 0.205, 0.04, '#2fb7a5', { at: [0, 0.34, 0] }, 18)
+      .tube(0.15, 0.08, 0.15, '#6b3a1e', { at: [0, 0.04, 0] }, 14),
+    pivot: [-0.12, 1.08, -0.05],
+    motion: 'shake',
+  }),
+  kettle: () => ({
+    shape: new Shape().tube(0.08, 0.1, 0.04, '#ffb52e', {}, 14).ball(0.035, 0.035, 0.035, '#ffb52e', { at: [0, 0.06, 0] }, 8),
+    pivot: [-0.05, 1.08, -0.02],
+    motion: 'bob',
+  }),
+  pot: () => {
+    const s = new Shape().tube(0.018, 0.018, 0.55, WOOD, { at: [0.08, -0.08, 0.07], rot: [0.3, 0, -0.35] }, 8);
+    for (let i = 0; i < 9; i++) s.ball(0.035, 0.03, 0.035, '#2d1710', { at: [Math.cos(i * 2.1) * 0.17, 0, Math.sin(i * 2.1) * 0.17] }, 7);
+    return { shape: s, pivot: [0, 0.98, -0.02], motion: 'spinY' };
+  },
+  mixer: () => ({
+    shape: new Shape()
+      .tube(0.015, 0.015, 0.14, STEEL_DARK, {}, 8)
+      .ball(0.05, 0.06, 0.05, STEEL_DARK, { at: [0, -0.05, 0] }, 8)
+      .box(0.11, 0.012, 0.012, STEEL, { at: [0, -0.06, 0] }, 0)
+      .box(0.012, 0.012, 0.11, STEEL, { at: [0, -0.06, 0] }, 0),
+    pivot: [-0.15, 1.1, 0.06],
+    motion: 'spinY',
+  }),
+  oven: () => ({ shape: new Shape(), pivot: [0, 0, 0], motion: 'none' }),
+  steamer: () => ({
+    shape: new Shape().ball(0.27, 0.13, 0.27, '#e8c27a', {}, 18).ball(0.05, 0.04, 0.05, '#b88a46', { at: [0, 0.13, 0] }, 8),
+    pivot: [-0.03, 1.11, -0.02],
+    motion: 'bob',
+  }),
+  fryer: () => {
+    const s = new Shape();
+    for (const x of [-0.22, 0.22]) {
+      s.box(0.26, 0.1, 0.34, '#c9d3dd', { at: [x, 0, -0.03] }, 0.02)
+        .tube(0.016, 0.016, 0.38, BLACK, { at: [x, 0.06, 0.14], rot: [-0.9, 0, 0] }, 8)
+        .tube(0.03, 0.03, 0.12, '#ff5c5c', { at: [x, 0.28, 0.32], rot: [-0.9, 0, 0] }, 10);
+    }
+    return { shape: s, pivot: [0, 0.84, -0.02], motion: 'bob' };
+  },
+};
+
+export const machinePart = (id: MachineId): MachinePart => PARTS[id]();
 
 export const machineShape = (id: MachineId): Shape => BUILD[id]();
 

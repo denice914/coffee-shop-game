@@ -9,7 +9,6 @@ import { SEASIDE_DECOR } from './decor-seaside.ts';
 import { STARS_DECOR } from './decor-stars.ts';
 import { SWEETS_DECOR } from './decor-sweets.ts';
 import type { Decor, WindowForm } from './decor.ts';
-import { foodShape } from './food.ts';
 import { basePlant, basePlanter } from './greens.ts';
 import { FOREST_MODELS } from './forest.ts';
 import type { Build } from './parts.ts';
@@ -209,19 +208,20 @@ function dessertTools(s: Shape, { slots, center }: Station): void {
   const y = COUNTER_HEIGHT;
   s.box(1.75, 0.06, 0.7, WOOD_LIGHT, { at: [center, y, COUNTER_Y] }, 0.02);
   s.box(1.6, 0.03, 0.4, '#ffffff', { at: [center, y + 0.36, COUNTER_Y - 0.1] }, 0.01);
-  const lower = ['cake', 'pudding', 'cookie', 'cake'] as const;
-  const upper = ['cookie', 'cake', 'pudding', 'cookie'] as const;
-  for (let i = 0; i < 4; i++) {
-    const x = center - 0.6 + i * 0.4;
-    s.put(foodShape(lower[i]!), { at: [x, y + 0.06, COUNTER_Y + 0.12], scale: [0.9, 0.9, 0.9] });
-    s.put(foodShape(upper[i]!), { at: [x, y + 0.39, COUNTER_Y - 0.1], scale: [0.75, 0.75, 0.75] });
-  }
   for (const x of slots) slotTray(s, x, '#ff86a8');
 }
 
 function slotTray(s: Shape, x: number, color: string): void {
   s.box(0.66, 0.035, 0.56, color, { at: [x, COUNTER_HEIGHT, COUNTER_Y + 0.1] }, 0.015);
   s.box(0.56, 0.04, 0.46, '#ffffff', { at: [x, COUNTER_HEIGHT, COUNTER_Y + 0.1] }, 0.015);
+}
+
+/** 玻璃櫃裡放甜點的位置：下層 4 個、上層 4 個 */
+export function caseSpots(center: number): { at: Vec; size: number }[] {
+  const y = COUNTER_HEIGHT;
+  return [0, 1].flatMap((row) =>
+    Array.from({ length: 4 }, (_, i) => ({ at: [center - 0.6 + i * 0.4, row ? y + 0.39 : y + 0.06, row ? COUNTER_Y - 0.1 : COUNTER_Y + 0.12] as Vec, size: row ? 0.75 : 0.9 })),
+  );
 }
 
 function glassCase(x: number): THREE.Mesh {

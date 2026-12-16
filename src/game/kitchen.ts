@@ -250,3 +250,20 @@ export const menuName = (item: ItemId): string => `${MENU[item].icon} ${MENU[ite
 
 /** 機器在後牆的位置（中心 x） */
 export const machineAt = (room: Pick<Room, 'width'>, id: MachineId): number => machineX(room, MACHINE_IDS.indexOf(id), MACHINE_IDS.length);
+
+/**
+ * 缺這樣東西時，下一步該用哪台機器做什麼：一路往回找，找到現在就能開工的那一步。
+ * busy 的機器跳過；都做不了回傳 null。
+ */
+export function nextStep(pantry: Pantry, stuff: StuffId, day: number, busy: (machine: MachineId) => boolean): { machine: MachineId; recipe: number } | null {
+  let want: StuffId | undefined = stuff;
+  for (let depth = 0; depth < 5 && want; depth++) {
+    const source = recipeFor(want);
+    if (!source || !machinesOn(day).includes(source.machine) || busy(source.machine)) return null;
+    const recipe = (MACHINES[source.machine].recipes as Recipe[]).indexOf(source.recipe);
+    const short = lacking(pantry, source.recipe.needs);
+    if (short.length === 0) return { machine: source.machine, recipe };
+    want = short[0];
+  }
+  return null;
+}

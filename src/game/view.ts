@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { COUNTER_HEIGHT, COUNTER_Y, MACHINE_DEPTH, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
-import { MACHINE_IDS, machineAt, machinesOn, type MachineId } from './kitchen.ts';
-import { MACHINE_HEIGHT, MACHINE_SCALE, machineShape, ovenGlow } from './scene/machines.ts';
+import { MACHINE_IDS, machineAt, machinesOn, type MachineId, type PrepId } from './kitchen.ts';
+import { MACHINE_HEIGHT, MACHINE_SCALE, STEAMY, machinePart, machineShape, ovenGlow, type Motion } from './scene/machines.ts';
 import { KINDS, type ItemKind, type PlayKind } from './furniture.ts';
 import { shelved, type GoodsId } from './goods.ts';
-import type { StationId } from './menu.ts';
+import type { ItemId, StationId } from './menu.ts';
 import { isReachable } from './nav.ts';
 import type { PetId } from './pets.ts';
 import { Crew, type StaffId } from './scene/crew.ts';
@@ -17,12 +17,12 @@ import { AVATARS, ROLE_IDS, accessory, type AccessoryId, type AvatarName, type L
 import { DressingRoom } from './scene/dressing.ts';
 import { Person, type Act, type Mood, type Pose } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
-import { buildRoom, itemObject, type ItemObject, type Room } from './scene/room.ts';
+import { buildRoom, caseSpots, itemObject, type ItemObject, type Room } from './scene/room.ts';
 import { solid } from './scene/shape.ts';
 import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLook } from './scene/thumbs.ts';
 import type { DecorId } from './decors.ts';
 import { decorOf, layoutOf, type Shop } from './shop.ts';
-import { HELPER, cookSeconds, customerAt, isSmoking, isUseful, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
+import { HELPER, cookSeconds, customerAt, isBurnt, isSmoking, isUseful, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
 
 export type Hit = { kind: 'menu'; station: StationId } | { kind: 'machine'; machine: MachineId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | Action;
 
@@ -61,6 +61,9 @@ interface Show {
   icon: number;
 }
 
+/** 玻璃櫃擺哪些備料，用哪道餐點的樣子 */
+const DISPLAY: [PrepId, ItemId][] = [['cookies', 'cookie'], ['puddings', 'pudding'], ['sponge', 'cake'], ['donuts', 'donut'], ['croissants', 'croissant'], ['pies', 'pie']];
+
 const YAW = 0.42;
 const PITCH = 0.52;
 const FOV = 24;
@@ -89,6 +92,19 @@ interface Stage {
   machines: Record<MachineId, THREE.Group>;
   /** 烤箱裡的火光，烤東西時才亮 */
   ovenLight: THREE.Mesh;
+  /** 玻璃櫃裡的甜點，照備好的份數擺 */
+  display: FoodSpot[];
+  /** 機器上會動的零件 */
+  parts: Record<MachineId, { object: THREE.Object3D; motion: Motion; base: THREE.Vector3 }>;
+}
+
+/** 一團煙或蒸氣：慢慢往上飄、變大、變淡 */
+interface Puff {
+  mesh: THREE.Mesh;
+  age: number;
+  life: number;
+  size: number;
+  drift: THREE.Vector3;
 }
 
 const isBoy = (name: AvatarName): boolean => name === 'boy' || name === 'fumiriya';
@@ -285,8 +301,17 @@ export class View {
         return [id, group];
       }),
     ) as Record<MachineId, THREE.Group>;
-    const ovenLight = new THREE.Mesh(ovenGlow().geometry(), room.ember);
+    const ovenLight = new THREE.Mesh(ovenGlow().geometry(), new THREE.MeshStandardMaterial({ color: '#ff7a1a', emissive: '#ff5a0a', emissiveIntensity: 1.3 }));
     machines.oven.add(ovenLight);
+    const parts = Object.fromEntries(
+      MACHINE_IDS.map((id) => {
+        const { shape, pivot, motion } = machinePart(id);
+        const object: THREE.Object3D = shape.empty ? new THREE.Group() : shape.mesh();
+        object.position.set(...pivot);
+        machines[id].add(object);
+        return [id, { object, motion, base: object.position.clone() }];
+      }),
+    ) as Stage['parts'];
     this.scene.add(root);
 
     // 太陽、吊燈和吧台人員跟著店面大小移動。
@@ -311,6 +336,8 @@ export class View {
       zones,
       machines,
       ovenLight,
+      parts,
+      display: caseSpots(stations.dessert.center).map(({ at, size }) => spot(at[0], at[1], at[2], size)),
     };
   }
 
@@ -418,7 +445,7 @@ export class View {
       this.updateShows(dt);
     }
     this.updatePeople(state, dt);
-    this.updateThings(state);
+    this.updateThings(state, live ? dt : 0);
     this.renderer.render(this.scene, this.camera);
     this.overlay.draw(state, dt);
   }
@@ -516,6 +543,11 @@ export class View {
 
   goodsPhoto(id: GoodsId): string {
     return photoOfGoods(id);
+  }
+
+  /** 新手教學：指著要點的機器；null 就不指 */
+  guide(machine: MachineId | null): void {
+    this.overlay.guide = machine;
   }
 
   // ---------- 布置 ----------
@@ -734,9 +766,9 @@ export class View {
     return walking;
   }
 
-  /** 機器跟著菜單出現；做東西時會動，冒煙時會抖。 */
-  private updateMachines(state: GameState): void {
-    const { machines, ovenLight } = this.stage;
+  /** 機器跟著菜單出現；做東西時零件會動、會冒蒸氣，放太久冒灰煙，焦了冒黑煙。 */
+  private updateMachines(state: GameState, dt: number): void {
+    const { machines, ovenLight, parts } = this.stage;
     const shown = machinesOn(state.menuDay);
     for (const id of MACHINE_IDS) {
       const group = machines[id];
@@ -744,16 +776,67 @@ export class View {
       const job = state.machines[id];
       const running = job !== null && job.left > 0;
       const smoke = job !== null && isSmoking(id, job);
+      const burnt = job !== null && isBurnt(id, job);
       const t = this.time * (id === 'mixer' || id === 'grinder' ? 18 : 5);
-      group.scale.set(MACHINE_SCALE, MACHINE_SCALE * (running ? 1 + Math.abs(Math.sin(t)) * 0.025 : 1), MACHINE_SCALE);
+      group.scale.set(MACHINE_SCALE, MACHINE_SCALE * (running ? 1 + Math.abs(Math.sin(t)) * 0.02 : 1), MACHINE_SCALE);
       group.rotation.z = smoke ? Math.sin(this.time * 30) * 0.012 : running && (id === 'mixer' || id === 'grinder') ? Math.sin(t) * 0.006 : 0;
-      if (smoke && Math.random() < 0.06) this.overlay.emote({ x: group.position.x + (Math.random() - 0.5) * 0.5, y: MACHINE_DEPTH / 2 }, MACHINE_HEIGHT[id] * MACHINE_SCALE - 0.2, '💨');
+      const part = parts[id];
+      part.object.position.copy(part.base);
+      if (running) {
+        if (part.motion === 'spinX') part.object.rotation.x += dt * 4;
+        else if (part.motion === 'spinY') part.object.rotation.y += dt * (id === 'mixer' ? 22 : 2.5);
+        else if (part.motion === 'shake') part.object.position.x += Math.sin(this.time * 40) * 0.012;
+        else if (part.motion === 'bob') part.object.position.y += Math.abs(Math.sin(this.time * 9)) * 0.03;
+      }
+      if (!group.visible) continue;
+      const top = new THREE.Vector3(group.position.x, MACHINE_HEIGHT[id] * MACHINE_SCALE - 0.1, group.position.z + 0.1);
+      const chance = burnt ? 0.5 : smoke ? 0.35 : running && STEAMY[id] ? 0.12 : 0;
+      if (Math.random() < chance * dt * 30) this.puff(top, burnt ? '#3a3036' : smoke ? '#9a9294' : '#ffffff', burnt || smoke ? 0.2 : 0.09);
     }
     ovenLight.visible = state.machines.oven !== null;
+    (ovenLight.material as THREE.MeshStandardMaterial).emissiveIntensity = state.machines.oven && state.machines.oven.left > 0 ? 1.3 + Math.sin(this.time * 7) * 0.3 : 0.7;
+    this.updatePuffs(dt);
   }
 
-  private updateThings(state: GameState): void {
-    this.updateMachines(state);
+  /** 玻璃櫃：每種烤好的甜點輪流放，一份一格，最多 8 格 */
+  private updateDisplay(state: GameState): void {
+    const kinds = DISPLAY.filter(([prep]) => (state.pantry[prep] ?? 0) > 0).map(([prep, item]) => ({ item, left: state.pantry[prep]! }));
+    const shown: (ItemId | null)[] = [];
+    while (shown.length < 8 && kinds.some((k) => k.left > 0)) {
+      for (const k of kinds) if (k.left > 0 && shown.length < 8) (shown.push(k.item), k.left--);
+    }
+    this.stage.display.forEach((spot, i) => spot.show(shown[i] ?? null));
+  }
+
+  private puffs: Puff[] = [];
+  private readonly puffShape = new THREE.SphereGeometry(1, 10, 7);
+
+  private puff(at: THREE.Vector3, color: string, size: number): void {
+    if (this.puffs.length > 60) return;
+    const mesh = new THREE.Mesh(this.puffShape, new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false, roughness: 1 }));
+    mesh.position.copy(at).add(new THREE.Vector3((Math.random() - 0.5) * 0.3, 0, (Math.random() - 0.5) * 0.2));
+    this.scene.add(mesh);
+    this.puffs.push({ mesh, age: 0, life: 1.4 + Math.random() * 0.6, size, drift: new THREE.Vector3((Math.random() - 0.5) * 0.15, 0.55, 0.05) });
+  }
+
+  private updatePuffs(dt: number): void {
+    for (const p of this.puffs) {
+      p.age += dt;
+      const k = p.age / p.life;
+      p.mesh.position.addScaledVector(p.drift, dt);
+      p.mesh.scale.setScalar(p.size * (1 + k * 2.2));
+      (p.mesh.material as THREE.MeshStandardMaterial).opacity = 0.75 * (1 - k);
+      if (k >= 1) {
+        this.scene.remove(p.mesh);
+        (p.mesh.material as THREE.Material).dispose();
+      }
+    }
+    this.puffs = this.puffs.filter((p) => p.age < p.life);
+  }
+
+  private updateThings(state: GameState, dt: number): void {
+    this.updateMachines(state, dt);
+    this.updateDisplay(state);
     const { slots, served: plates, dishes, layout, furniture, goods } = this.stage;
     for (const id of STATION_IDS) {
       slots[id].forEach((spot, i) => {
