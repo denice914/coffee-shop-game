@@ -25,7 +25,8 @@ const THEME: Theme = {
     { cushion: '#6b7cff', pillow: '#ffe27a' },
   ],
   oven: true,
-  decorate: (s, { width }) => teddy(s, width - 0.65, 4.75),
+  decorate() {},
+  mascot: teddy,
 };
 
 /** 街景照最小的店（14 × 7.5）設計，店變大時右邊和前面的街區整塊往外移。 */
@@ -377,7 +378,7 @@ const cityWindow = (night: boolean): Draw => (ctx, w, h) => {
 };
 
 /** 大熊玩偶 */
-function teddy(s: Shape, x: number, z: number): void {
+function teddy(s: Shape): void {
   const fur = '#e8a35c';
   const bear = new Shape()
     .ball(0.4, 0.42, 0.36, fur, { at: [0, 0.4, 0] })
@@ -393,5 +394,5 @@ function teddy(s: Shape, x: number, z: number): void {
       .ball(0.11, 0.24, 0.12, fur, { at: [side * 0.42, 0.52, 0.12], rot: [0, 0, side * 0.5] })
       .ball(0.13, 0.08, 0.05, '#ff3f5e', { at: [side * 0.1, 0.74, 0.33], rot: [0, 0, -side * 0.3] }, 10);
   }
-  s.put(bear, { at: [x, 0, z], rot: [0, -0.1, 0] });
+  s.put(bear, { rot: [0, -0.1, 0] });
 }

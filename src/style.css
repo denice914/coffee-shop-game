@@ -42,7 +42,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #dock button:active { transform: scale(.94); }
 #dock i { position: absolute; inset: 5px 0 auto; font-style: normal; font-size: 27px; line-height: 36px; }
 #dock b { position: absolute; left: -4px; right: -4px; bottom: 0; font-size: 12px; line-height: 18px; color: #fff; background: rgba(48, 30, 52, .82); border-radius: 6px; }
+#dock.left { right: auto; left: max(14px, env(safe-area-inset-left)); transform-origin: left bottom; }
 #picker { position: absolute; right: max(12px, env(safe-area-inset-right)); display: flex; gap: 8px; padding: 8px; background: #fffaf3; border-radius: 18px; box-shadow: 0 4px 14px rgba(91, 58, 38, .35); }
+#picker.left { right: auto; left: max(12px, env(safe-area-inset-left)); }
 #picker button { position: relative; width: 84px; padding: 6px 2px; border-radius: 12px; background: #fbe3c8; font-size: 13px; line-height: 1.3; }
 #picker button.wanted { background: #ffe08a; }
 #picker .icon { display: block; font-size: 30px; line-height: 1.2; }
@@ -59,6 +61,19 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 }
 
 .big.second { background: #2fa893; box-shadow: 0 4px 0 #1f7c6c; }
+
+.big.plain { background: #8a7466; box-shadow: 0 4px 0 #665348; }
+
+#arrange { pointer-events: none; }
+#arrange .bar {
+  position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right));
+  display: flex; gap: 8px; align-items: center;
+}
+#arrange .big, #arrange-away button { pointer-events: auto; font-size: 14px; padding: 7px 14px; white-space: nowrap; }
+#arrange-info { margin-right: auto; font-size: 14px; }
+#arrange-info.bad { background: rgba(214, 40, 66, .92); }
+#arrange-away { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); display: flex; gap: 8px; flex-wrap: wrap; max-width: 70%; }
+#arrange-away button { background: #fffaf3; border-radius: 99px; font-weight: 700; box-shadow: 0 2px 8px rgba(60, 30, 40, .4); }
 
 #manage {
   position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom));
@@ -78,4 +93,4 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
 
 /* 很矮的螢幕（小手機、有網址列時）縮小按鈕，才不會蓋到第四張桌子 */
-@media (max-height: 350px) { #dock { transform: scale(.76); transform-origin: right bottom; } }
+@media (max-height: 350px) { #dock { transform: scale(.76); transform-origin: right bottom; } #dock.left { transform-origin: left bottom; } }

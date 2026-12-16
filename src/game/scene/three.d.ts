@@ -19,7 +19,7 @@ declare module 'three' {
   export class Matrix4 { compose(p: Vector3, q: Quaternion, s: Vector3): this }
   export class Color { constructor(c?: string | number); r: number; g: number; b: number; set(c: string | number): this }
   export class Box3 { constructor(min?: Vector3, max?: Vector3) }
-  export class Ray { intersectBox(box: Box3, target: Vector3): Vector3 | null; origin: Vector3 }
+  export class Ray { intersectBox(box: Box3, target: Vector3): Vector3 | null; origin: Vector3; direction: Vector3 }
   export class Raycaster { ray: Ray; setFromCamera(p: Vector2, camera: Camera): void }
 
   export class BufferAttribute { constructor(a: ArrayLike<number>, size: number, normalized?: boolean); count: number; getY(i: number): number }
@@ -51,7 +51,7 @@ declare module 'three' {
   export class Texture { colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean; flipY: boolean; dispose(): void }
   export class TextureLoader { loadAsync(url: string): Promise<Texture> }
   export class CanvasTexture extends Texture { constructor(c: HTMLCanvasElement) }
-  export class Material { onBeforeCompile: (shader: { vertexShader: string }) => void; opacity: number; emissiveIntensity: number; map?: Texture | null; dispose(): void }
+  export class Material { onBeforeCompile: (shader: { vertexShader: string }) => void; opacity: number; emissiveIntensity: number; map?: Texture | null; color?: Color; dispose(): void }
   type Params = Record<string, unknown>;
   export class MeshBasicMaterial extends Material { constructor(p?: Params) }
   export class MeshStandardMaterial extends Material { constructor(p?: Params) }

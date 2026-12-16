@@ -1,7 +1,8 @@
 import './style.css';
 import { MENU, itemsFor, type StationId } from './game/menu.ts';
 import { loadSave, newSave, writeSave, type Save } from './game/save.ts';
-import { LEVELS, PLACES, PLACE_IDS, layoutOf } from './game/shop.ts';
+import { LEVELS, PLACES, PLACE_IDS, expanded, layoutOf } from './game/shop.ts';
+import { KINDS, ROOMS, findSpot, flipped, problem, type Item } from './game/layout.ts';
 import {
   DAY_SECONDS,
   LAST_ENTRY_SECONDS,
@@ -21,7 +22,7 @@ const ME = 'solo';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 
-type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage';
+type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'arrange';
 
 let save: Save = loadSave() ?? newSave();
 const view = createView();
@@ -53,8 +54,8 @@ function createView(): View {
 
 function go(next: Screen): void {
   screen = next;
-  for (const name of ['title', 'paused', 'result', 'evening', 'manage'] as const) $(name).hidden = name !== next;
-  $('hud').hidden = next === 'title';
+  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'arrange'] as const) $(name).hidden = name !== next;
+  $('hud').hidden = next === 'title' || next === 'arrange';
   $('pause').hidden = next !== 'playing';
   $('dock').hidden = next !== 'playing';
   closePicker();
@@ -128,7 +129,10 @@ function showManage(): void {
         label: '擴建',
         price: next.price,
         run: () => {
-          if (confirm(`要花 ${next.price} 金幣擴建成「${next.name}」嗎？`)) buy(next.price, { shop: { ...shop, level: shop.level + 1 } });
+          if (!confirm(`要花 ${next.price} 金幣擴建成「${next.name}」嗎？`)) return;
+          const bigger = expanded(shop);
+          buy(next.price, { shop: bigger });
+          if (save.shop === bigger && shop.items && !bigger.items) alert('原本的擺法放不進新店面，已經改成預設擺法，可以到「布置店面」再調整');
         },
       })
     : card(`🏆 ${LEVELS[shop.level]!.name}`, ['已經是最大的店面了']);
@@ -172,6 +176,106 @@ function card(title: string, lines: string[], action?: { label: string; price: n
   return box;
 }
 
+// ---------- 布置店面 ----------
+
+/** 還沒存的擺法 */
+let draft: Item[] = [];
+let selected: number | null = null;
+/** 拖曳中：手指和家具中心的距離、拖曳前的位置 */
+let drag: { pointer: number; dx: number; dy: number; from: Item } | null = null;
+
+function startArrange(): void {
+  draft = layoutOf(save.shop).items.map((item) => ({ ...item }));
+  selected = null;
+  drag = null;
+  go('arrange');
+  view.startArranging(true);
+  showArrange('按住家具拖曳；紅色的地方是走道，要留空');
+}
+
+function showArrange(message?: string): void {
+  const item = selected === null ? null : draft[selected]!;
+  const trouble = item && !item.away ? problem(ROOMS[save.shop.level]!, draft) : null;
+  view.showItems(draft, selected, trouble === null);
+  if (message !== undefined) $('arrange-info').textContent = message;
+  $('arrange-info').classList.toggle('bad', drag !== null && trouble !== null);
+  if (drag) $('arrange-info').textContent = trouble ?? '放開就會擺在這裡';
+  $('arrange-flip').hidden = !item;
+  $('arrange-store').hidden = !item || item.kind === 'table';
+  $('arrange-away').replaceChildren(
+    ...draft.flatMap((stored, i) => {
+      if (!stored.away) return [];
+      const { icon, name } = KINDS[stored.kind];
+      const button = Object.assign(document.createElement('button'), { textContent: `${icon} 擺出${name}` });
+      button.addEventListener('click', () => bringOut(i));
+      return [button];
+    }),
+  );
+}
+
+/** 改一件家具；不能這樣放就還原。 */
+function tryItem(index: number, change: Partial<Item>, done: string): void {
+  const before = draft[index]!;
+  draft[index] = { ...before, ...change };
+  const trouble = problem(ROOMS[save.shop.level]!, draft);
+  if (trouble) draft[index] = before;
+  showArrange(trouble ?? done);
+}
+
+function bringOut(index: number): void {
+  const others = draft.filter((_, i) => i !== index);
+  const spot = findSpot(ROOMS[save.shop.level]!, others, draft[index]!);
+  if (!spot) return showArrange('店裡沒有空位了，先挪開一些家具');
+  draft[index] = spot;
+  selected = index;
+  showArrange('擺出來了，可以拖到喜歡的地方');
+}
+
+function endArrange(keep: boolean): void {
+  if (keep) {
+    const before = save;
+    save = { ...save, shop: { ...save.shop, items: draft } };
+    if (!writeSave(save)) {
+      save = before;
+      alert('這支手機不能存檔（可能是無痕模式），這次的擺法沒有存下來');
+    }
+  }
+  // 取消時把家具放回存檔裡的位置。
+  view.showItems(layoutOf(save.shop).items, null, true);
+  view.startArranging(false);
+  showEvening();
+}
+
+function dragStart(event: PointerEvent): void {
+  if (drag) return;
+  selected = view.itemAt(draft, event.clientX, event.clientY);
+  if (selected === null) return showArrange('按住家具拖曳；紅色的地方是走道，要留空');
+  const at = view.floorAt(event.clientX, event.clientY);
+  const from = draft[selected]!;
+  drag = { pointer: event.pointerId, dx: from.x - at.x, dy: from.y - at.y, from };
+  $('shop').setPointerCapture(event.pointerId);
+  showArrange();
+}
+
+function dragMove(event: PointerEvent): void {
+  if (drag?.pointer !== event.pointerId || selected === null) return;
+  const at = view.floorAt(event.clientX, event.clientY);
+  const { width, depth } = ROOMS[save.shop.level]!;
+  const snap = (value: number, max: number) => Math.round(Math.max(0, Math.min(max, value)) * 10) / 10;
+  draft[selected] = { ...drag.from, x: snap(at.x + drag.dx, width), y: snap(at.y + drag.dy, depth) };
+  showArrange();
+}
+
+function dragEnd(event: PointerEvent): void {
+  if (drag?.pointer !== event.pointerId || selected === null) return;
+  const { from } = drag;
+  // 系統中斷觸控（例如來電）就當作沒拖。
+  const trouble = event.type === 'pointercancel' ? '已取消這次移動' : problem(ROOMS[save.shop.level]!, draft);
+  if (trouble) draft[selected] = from;
+  drag = null;
+  showArrange(trouble ? `${trouble}，已放回原位` : '擺好了；可以翻轉，或繼續搬別的');
+}
+
 // ---------- 操作 ----------
 
 function doAction(action: Action): void {
@@ -205,12 +309,25 @@ function openPicker(station: StationId): void {
   picker.style.bottom = `${innerHeight - $('dock').getBoundingClientRect().top + 8}px`;
 }
 
+/** 製作按鈕放右下角；會蓋到桌子就換左下角，兩邊都會蓋到才把店面往上縮。 */
+function placeDock(): void {
+  const dock = $('dock');
+  const tryLeft = (left: boolean) => {
+    dock.classList.toggle('left', left);
+    $('picker').classList.toggle('left', left);
+    return dock.getBoundingClientRect();
+  };
+  if (view.clearOf(tryLeft(false), false) || view.clearOf(tryLeft(true), false)) return;
+  view.clearOf(tryLeft(false), true);
+}
+
 function closePicker(): void {
   picking = null;
   $('picker').hidden = true;
 }
 
 $('shop').addEventListener('pointerdown', (event) => {
+  if (screen === 'arrange') return dragStart(event);
   if (screen !== 'playing') return;
   const hit = view.hitTest(state, event.clientX, event.clientY);
   if (hit?.kind === 'menu') {
@@ -229,6 +346,28 @@ $('play').addEventListener('click', () => {
   if (!ready) location.reload();
   else if (save.day > 1) showEvening();
   else startDay();
+});
+$('shop').addEventListener('pointermove', dragMove);
+$('shop').addEventListener('pointerup', dragEnd);
+$('shop').addEventListener('pointercancel', dragEnd);
+$('open-arrange').addEventListener('click', startArrange);
+$('arrange-done').addEventListener('click', () => endArrange(true));
+$('arrange-cancel').addEventListener('click', () => endArrange(false));
+$('arrange-flip').addEventListener('click', () => {
+  if (selected !== null) tryItem(selected, flipped(draft[selected]!), '翻轉好了');
+});
+$('arrange-store').addEventListener('click', () => {
+  if (selected === null) return;
+  const index = selected;
+  selected = null;
+  tryItem(index, { away: true }, '收起來了，想用時再擺出來');
+});
+$('arrange-reset').addEventListener('click', () => {
+  selected = null;
+  // 家具的順序可能和預設不同（擴建時補在後面），所以照種類一件一件對。
+  const defaults = [...ROOMS[save.shop.level]!.items];
+  draft = draft.map(({ kind }) => ({ ...defaults.splice(defaults.findIndex((d) => d.kind === kind), 1)[0]! }));
+  showArrange('已改回預設擺法，按「完成」才會存下來');
 });
 $('open-manage').addEventListener('click', showManage);
 $('close-manage').addEventListener('click', showEvening);
@@ -297,6 +436,8 @@ function hintText(): string {
 
 let last = performance.now();
 let pending = 0;
+let dockFor = '';
+let dockShop: GameState['shop'] | null = null;
 
 function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.1);
@@ -314,6 +455,13 @@ function frame(now: number): void {
   }
   updateHud();
   view.draw(state, dt);
+  // 按鈕要不要讓位，和螢幕大小、桌子位置有關；有變才重算。
+  const size = `${innerWidth}x${innerHeight}`;
+  if (screen === 'playing' && (dockFor !== size || dockShop !== state.shop)) {
+    dockFor = size;
+    dockShop = state.shop;
+    placeDock();
+  }
   requestAnimationFrame(frame);
 }
 
@@ -342,4 +490,4 @@ void prepare();
 requestAnimationFrame(frame);
 
 // 只有 `vite build --mode test` 會留下，正式版會整段移除。
-if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, missing: missingItems, layout: () => layoutOf(state.shop) } });
+if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, missing: missingItems, layout: () => layoutOf(state.shop), draft: () => draft } });

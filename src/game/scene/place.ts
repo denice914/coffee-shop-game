@@ -25,8 +25,10 @@ export interface Theme {
   sofas: { cushion: string; pillow: string }[];
   /** 左後方角落要不要放磚窯 */
   oven: boolean;
-  /** 這個地點獨有的擺設 */
-  decorate(s: Shape, layout: Layout): void;
+  /** 這個地點獨有、不能搬的擺設 */
+  decorate(s: Shape): void;
+  /** 可以搬的大擺飾，中心在原點 */
+  mascot(s: Shape): void;
 }
 
 export interface Place {

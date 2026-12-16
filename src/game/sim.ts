@@ -4,7 +4,7 @@
 // state 是純資料，可以直接轉成 JSON。P2 由店長的手機執行這個檔案，店員只送 Action。
 
 import { ITEM_IDS, MENU, type ItemId, type StationId } from './menu.ts';
-import { DOOR, QUEUE, START, atCounter, atTable, nextStep, pathOut, pathToSeat, type Layout, type Point } from './layout.ts';
+import { DOOR, QUEUE, START, atCounter, pathOut, pathTo, pathToSeat, pathToTable, type Layout, type Point } from './layout.ts';
 import { LEVELS, PLACES, layoutOf, newShop, type Shop } from './shop.ts';
 
 export const DAY_SECONDS = 180;
@@ -31,6 +31,8 @@ export interface Player extends Point {
   id: string;
   hands: ItemId[];
   tasks: Action[];
+  /** 走去做目前這件事的路線；null 代表還沒規劃 */
+  path: Point[] | null;
   /** 正在做目前這件事的剩餘秒數；0 代表還在走路或閒著 */
   busy: number;
 }
@@ -90,13 +92,13 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
   const staff = LEVELS[shop.level]!.helper.length > 0 ? [...playerIds, HELPER] : playerIds;
   return {
     day,
-    shop: { ...shop },
+    shop,
     phase: 'open',
     timeLeft: DAY_SECONDS,
     rng: seed >>> 0,
     nextId: 1,
     nextArrival: 1,
-    players: staff.map((id, i) => ({ id, x: START.x + i, y: START.y, hands: [], tasks: [], busy: 0 })),
+    players: staff.map((id, i) => ({ id, x: START.x + i, y: START.y, hands: [], tasks: [], path: null, busy: 0 })),
     customers: [],
     dirty: tables.map(() => false),
     stations: {
@@ -136,16 +138,17 @@ export function act(state: GameState, playerId: string, action: Action): boolean
   return true;
 }
 
-function standPoint({ tables, stations, trash }: Layout, action: Action): Point {
+function pathToTask(layout: Layout, from: Point, action: Action): Point[] {
+  const { tables, stations, trash } = layout;
   switch (action.kind) {
     case 'table':
-      return atTable(tables[action.seat]!);
+      return pathToTable(layout, from, tables[action.seat]!);
     case 'make':
-      return atCounter(stations[MENU[action.item].station].center);
+      return pathTo(layout, from, atCounter(stations[MENU[action.item].station].center));
     case 'pickup':
-      return atCounter(stations[action.station].slots[action.slot]!);
+      return pathTo(layout, from, atCounter(stations[action.station].slots[action.slot]!));
     case 'trash':
-      return atCounter(trash.x);
+      return pathTo(layout, from, atCounter(trash.x));
   }
 }
 
@@ -208,18 +211,22 @@ function stepPlayer(state: GameState, player: Player, dt: number, events: GameEv
     player.busy = 0;
     finishTask(state, player, task);
     player.tasks.shift();
+    player.path = null;
     return;
   }
-  const layout = layoutOf(state.shop);
-  const goal = standPoint(layout, task);
-  const next = nextStep(layout, player, goal);
-  if (!walk(player, next, (player.id === HELPER ? HELPER_SPEED : PLAYER_SPEED) * dt) || next !== goal) return;
+  player.path ??= pathToTask(layoutOf(state.shop), player, task);
+  const next = player.path[0];
+  if (next) {
+    if (walk(player, next, (player.id === HELPER ? HELPER_SPEED : PLAYER_SPEED) * dt)) player.path.shift();
+    if (player.path.length > 0) return;
+  }
   const check = checkTask(state, player, task);
   if (typeof check === 'number') {
     player.busy = check;
   } else {
     if (player.id !== HELPER) events.push({ kind: 'blocked', text: check, x: player.x, y: player.y });
     player.tasks.shift();
+    player.path = null;
   }
 }
 
@@ -334,7 +341,7 @@ function stepCustomer(state: GameState, customer: Customer, dt: number, events: 
     if (customer.eating <= 0) {
       pay(state, customer, events);
       state.dirty[customer.seat!] = true;
-      leave(customer);
+      leave(state, customer);
     }
     return;
   }
@@ -346,7 +353,7 @@ function stepCustomer(state: GameState, customer: Customer, dt: number, events: 
     customer.angry = true;
     state.stats.lost++;
     events.push({ kind: 'angry', x: customer.x, y: customer.y });
-    leave(customer);
+    leave(state, customer);
   }
 }
 
@@ -366,20 +373,22 @@ function pay(state: GameState, customer: Customer, events: GameEvent[]): void {
   events.push({ kind: 'paid', amount: price + tip, tip, x: customer.x, y: customer.y });
 }
 
-function leave(customer: Customer): void {
-  customer.path = pathOut(customer, customer.state === 'ready' || customer.state === 'waiting' || customer.state === 'eating');
+function leave(state: GameState, customer: Customer): void {
+  const layout = layoutOf(state.shop);
+  const seated = customer.state === 'ready' || customer.state === 'waiting' || customer.state === 'eating';
+  customer.path = pathOut(layout, customer, seated ? layout.tables[customer.seat!]! : null);
   customer.state = 'leaving';
 }
 
 function seatQueue(state: GameState): void {
-  const { tables } = layoutOf(state.shop);
+  const layout = layoutOf(state.shop);
   const queue = state.customers.filter((c) => c.state === 'queue');
-  for (let seat = 0; seat < tables.length && queue.length > 0; seat++) {
+  for (let seat = 0; seat < layout.tables.length && queue.length > 0; seat++) {
     if (state.dirty[seat] || customerAt(state, seat)) continue;
     const customer = queue.shift()!;
     nextStage(customer, 'entering');
     customer.seat = seat;
-    customer.path = pathToSeat(customer, tables[seat]!);
+    customer.path = pathToSeat(layout, customer, layout.tables[seat]!);
   }
   queue.forEach((customer, i) => {
     const spot = QUEUE[i]!;
@@ -434,6 +443,7 @@ function closeShop(state: GameState, events: GameEvent[]): void {
   for (const player of state.players) {
     player.hands = [];
     player.tasks = [];
+    player.path = null;
     player.busy = 0;
   }
   state.phase = 'closed';

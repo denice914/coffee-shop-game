@@ -1,5 +1,5 @@
 // 店的擴建等級和地點：名稱、價格和對規則的影響。外觀在 scene/ 底下。
-import { LAYOUTS, type Layout } from './layout.ts';
+import { ROOMS, buildLayout, growItems, type Item, type Layout } from './layout.ts';
 import type { StationId } from './menu.ts';
 
 export type PlaceId = 'city' | 'seaside';
@@ -8,6 +8,8 @@ export interface Shop {
   place: PlaceId;
   /** 已經擴建幾次，0 到 3 */
   level: number;
+  /** 玩家自己的擺法；沒有就用這個等級的預設擺法 */
+  items?: Item[];
 }
 
 export interface Level {
@@ -57,5 +59,21 @@ export const PLACES: Record<PlaceId, PlaceInfo> = {
 
 export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
 
-export const layoutOf = (shop: Shop): Layout => LAYOUTS[shop.level]!;
+/** 同一個 shop 物件只算一次。shop 不直接修改，要改就換一個新的物件。 */
+const layouts = new WeakMap<Shop, Layout>();
+
+export function layoutOf(shop: Shop): Layout {
+  let layout = layouts.get(shop);
+  if (!layout) {
+    layout = buildLayout(ROOMS[shop.level]!, shop.items);
+    layouts.set(shop, layout);
+  }
+  return layout;
+}
+
+/** 擴建一級；玩家自己擺過的話盡量保留。 */
+export function expanded({ place, level, items }: Shop): Shop {
+  const grown = items && growItems(ROOMS[level]!, ROOMS[level + 1]!, items);
+  return { place, level: level + 1, ...(grown && { items: grown }) };
+}
 export const newShop = (): Shop => ({ place: 'city', level: 0 });

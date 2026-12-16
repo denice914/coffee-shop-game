@@ -1,13 +1,13 @@
 // 3D 店面：鏡頭、燈光、人物和餐點。只讀 state，不改遊戲內容。
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { COUNTER_HEIGHT, COUNTER_Y, type Layout, type Point } from './layout.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, KINDS, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
 import type { StationId } from './menu.ts';
 import { FoodSpot, dirtyDishes } from './scene/food.ts';
 import { Overlay, bubbleAt } from './scene/overlay.ts';
 import { BAKER_LOOK, BARISTA_LOOK, CUSTOMER_LOOKS, HELPER_LOOK, Person, STAFF_LOOK } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
-import { buildRoom, type Room } from './scene/room.ts';
+import { buildRoom, itemObject, type Room } from './scene/room.ts';
 import { solid } from './scene/shape.ts';
 import { layoutOf, type Shop } from './shop.ts';
 import { HELPER, cookSeconds, customerAt, type Action, type GameEvent, type GameState } from './sim.ts';
@@ -26,6 +26,7 @@ const PITCH = 0.52;
 const FOV = 24;
 /** 坐下時面向桌子，身體略轉向鏡頭才看得到臉 */
 const SIT_ANGLE = 1.25;
+const FLIPPED_ANGLE = -0.75;
 const STATION_IDS: StationId[] = ['drink', 'dessert'];
 
 /** 跟著店型和地點走的東西；擴建或搬家時整組重做。 */
@@ -38,6 +39,10 @@ interface Stage {
   slots: Record<StationId, FoodSpot[]>;
   served: FoodSpot[][];
   dishes: THREE.Object3D[];
+  /** 可以搬的家具，順序和 layout.items 一樣 */
+  furniture: THREE.Object3D[];
+  /** 布置時才顯示：不能放東西的區域 */
+  zones: THREE.Group;
 }
 
 export class View {
@@ -59,6 +64,10 @@ export class View {
   private height = 0;
   private ratio = Math.min(window.devicePixelRatio || 1, 2);
   private slow = 0;
+  private arranging = false;
+  /** 畫面下方多留的空間（佔畫面一半的比例），讓按鈕不會蓋到桌子 */
+  private raise = 0;
+  private readonly outline = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#35c25c', transparent: true, opacity: 0.55, depthWrite: false }));
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement, shop: Shop) {
     this.canvas = canvas;
@@ -81,6 +90,9 @@ export class View {
     this.lamps = Array.from({ length: 4 }, () => new THREE.PointLight('#ffb55a', 0, 9, 1.6));
     this.helpers = { drink: new Person(BARISTA_LOOK), dessert: new Person(BAKER_LOOK) };
     this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, this.helpers.drink, this.helpers.dessert);
+    this.outline.rotation.x = -Math.PI / 2;
+    this.outline.visible = false;
+    this.scene.add(this.outline);
     this.stage = this.buildStage(shop);
   }
 
@@ -125,6 +137,25 @@ export class View {
       root.add(mesh);
       return mesh;
     });
+    const counts = new Map<string, number>();
+    const furniture = layout.items.map((item) => {
+      const index = counts.get(item.kind) ?? 0;
+      counts.set(item.kind, index + 1);
+      const object = itemObject(item, index, place.theme);
+      putItem(object, item);
+      root.add(object);
+      return object;
+    });
+    const zones = new THREE.Group();
+    const red = new THREE.MeshBasicMaterial({ color: '#ff3b4e', transparent: true, opacity: 0.2, depthWrite: false });
+    for (const [x0, y0, x1, y1] of keepClear(layout)) {
+      const zone = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), red);
+      zone.rotation.x = -Math.PI / 2;
+      zone.position.set((x0 + x1) / 2, 0.035, (y0 + y1) / 2);
+      zones.add(zone);
+    }
+    zones.visible = this.arranging;
+    root.add(zones);
     this.scene.add(root);
 
     // 太陽、吊燈和吧台人員跟著店面大小移動。
@@ -139,14 +170,16 @@ export class View {
     this.helpers.dessert.position.set(stations.dessert.left + 2.15, 0.12, 0.52);
 
     return {
-      shop: { ...shop },
+      shop,
       layout,
       root,
       place,
       room,
       slots: { drink: counterSpots('drink'), dessert: counterSpots('dessert') },
-      served: tables.map((t) => [0.3, -0.12].map((dz) => spot(t.x - 0.12, 0.69, t.y + dz, 1.15))),
+      served: tables.map((t) => [0.3, -0.12].map((dz) => spot(t.x + (t.flip ? 0.12 : -0.12), 0.69, t.y + dz, 1.15))),
       dishes,
+      furniture,
+      zones,
     };
   }
 
@@ -161,12 +194,12 @@ export class View {
   }
 
   draw(state: GameState, dt: number): void {
-    const { shop } = this.stage;
-    if (shop.level !== state.shop.level || shop.place !== state.shop.place) this.setShop(state.shop);
+    if (this.stage.shop !== state.shop) this.setShop(state.shop);
     this.time += dt;
     this.adapt(dt);
     this.resize();
-    this.lighting(state.phase === 'closed');
+    // 布置時用白天的光，才看得清楚。
+    this.lighting(state.phase === 'closed' && !this.arranging);
     this.updatePeople(state, dt);
     this.updateThings(state);
     this.renderer.render(this.scene, this.camera);
@@ -204,11 +237,15 @@ export class View {
     const right = new THREE.Vector3(Math.cos(YAW), 0, -Math.sin(YAW));
     const up = new THREE.Vector3().crossVectors(away, right);
     const { width, depth, tables } = this.stage.layout;
-    const last = tables.at(-1)!;
     const mustSee = [
       [0.2, 1.9, 1.4], [0.2, 0, depth - 0.7], [2.4, 3.6, 0], [width - 1.4, 3.4, 0], [width - 0.9, 0.7, 1.3],
-      [last.x + 0.8, 0, last.y + 0.85], [width - 5, 0, depth - 0.6],
+      [width - 5, 0, depth - 0.6],
+      ...tables.flatMap((t) => [[t.x + 0.8, 0, t.y + 0.85], [t.x - 0.8, 0, t.y + 0.85]] as const),
+      ...(this.arranging ? ([[width - 0.1, 0, depth - 0.1], [0.1, 0, depth - 0.1]] as const) : []),
     ] as const;
+    // 布置時上方有工具列，多留一點空間。
+    const top = this.arranging ? 0.72 : 0.91;
+    const bottom = -0.95 + this.raise;
     const target = new THREE.Vector3(width / 2, 0.5, depth / 2);
     let distance = 26;
     for (let i = 0; i < 24; i++) {
@@ -221,9 +258,80 @@ export class View {
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       const halfHeight = Math.tan((FOV * Math.PI) / 360) * distance;
       target.addScaledVector(right, ((x0 + x1) / 2) * halfHeight * this.camera.aspect);
-      target.addScaledVector(up, ((y0 + y1) / 2 + 0.02) * halfHeight);
-      distance *= Math.max((x1 - x0) / 1.94, (y1 - y0) / 1.86) * 0.5 + 0.5;
+      target.addScaledVector(up, ((y0 + y1) / 2 - (top + bottom) / 2) * halfHeight);
+      distance *= Math.max((x1 - x0) / 1.94, (y1 - y0) / (top - bottom)) * 0.5 + 0.5;
     }
+  }
+
+  /** 讓每張桌子都不會被這塊螢幕區域蓋到；必要時把店面往上縮一點。回傳不用縮就放得下嗎。 */
+  clearOf(rect: DOMRect, allowShrink: boolean): boolean {
+    const free = () =>
+      this.stage.layout.tables.every((t) =>
+        [-1, 0, 0.6].every((dx) => {
+          const p = this.toScreen({ x: t.x + (t.flip ? -dx : dx), y: t.y + 0.3 }, 0.6);
+          return p.x < rect.left - 10 || p.x > rect.right + 10 || p.y < rect.top - 10;
+        }),
+      );
+    this.raise = 0;
+    this.frameRoom();
+    const fits = free();
+    while (allowShrink && !free() && this.raise < 0.6) {
+      this.raise += 0.05;
+      this.frameRoom();
+    }
+    return fits;
+  }
+
+  // ---------- 布置 ----------
+
+  startArranging(on: boolean): void {
+    this.arranging = on;
+    this.raise = 0;
+    this.stage.zones.visible = on;
+    this.outline.visible = false;
+    this.frameRoom();
+  }
+
+  /** 照草稿移動家具；selected 那件腳下畫出範圍，綠色可以放、紅色不行。 */
+  showItems(items: Item[], selected: number | null, ok: boolean): void {
+    items.forEach((item, i) => putItem(this.stage.furniture[i]!, item));
+    const item = selected === null ? null : items[selected]!;
+    this.outline.visible = item !== null && !item.away;
+    if (!item) return;
+    const [x0, y0, x1, y1] = boxOf(item);
+    this.outline.position.set((x0 + x1) / 2, 0.045, (y0 + y1) / 2);
+    this.outline.scale.set(x1 - x0, y1 - y0, 1);
+    this.outline.material.color!.set(ok ? '#35c25c' : '#ff2f4f');
+  }
+
+  /** 點到哪件家具；沒點到回傳 null。 */
+  itemAt(items: Item[], clientX: number, clientY: number): number | null {
+    const { ray } = this.aim(clientX, clientY);
+    let best: number | null = null;
+    let bestDistance = Infinity;
+    items.forEach((item, i) => {
+      if (item.away) return;
+      const [x0, y0, x1, y1] = boxOf(item);
+      const at = ray.intersectBox(new THREE.Box3(new THREE.Vector3(x0, 0, y0), new THREE.Vector3(x1, KINDS[item.kind].height, y1)), new THREE.Vector3());
+      if (!at) return;
+      const distance = Math.hypot(at.x - ray.origin.x, at.y - ray.origin.y, at.z - ray.origin.z);
+      if (distance < bestDistance) [best, bestDistance] = [i, distance];
+    });
+    return best;
+  }
+
+  /** 螢幕上的點落在地板的哪裡 */
+  floorAt(clientX: number, clientY: number): Point {
+    const { origin, direction } = this.aim(clientX, clientY).ray;
+    const t = -origin.y / direction.y;
+    return { x: origin.x + direction.x * t, y: origin.z + direction.z * t };
+  }
+
+  private aim(clientX: number, clientY: number): THREE.Raycaster {
+    const box = this.canvas.getBoundingClientRect();
+    const point = new THREE.Vector2(((clientX - box.left) / box.width) * 2 - 1, 1 - ((clientY - box.top) / box.height) * 2);
+    this.ray.setFromCamera(point, this.camera);
+    return this.ray;
   }
 
   private lighting(night: boolean): void {
@@ -262,11 +370,12 @@ export class View {
       const look = CUSTOMER_LOOKS[c.look % CUSTOMER_LOOKS.length]!;
       const actor = this.actor(`c${state.day}-${c.id}`, () => new Person(look), c);
       const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving';
-      const walking = this.moveActor(actor, c, sitting ? SIT_ANGLE : 0.5, dt);
+      const angle = c.seat !== null && this.stage.layout.tables[c.seat]?.flip ? FLIPPED_ANGLE : SIT_ANGLE;
+      const walking = this.moveActor(actor, c, sitting ? angle : 0.5, dt);
       actor.person.animate(this.time, {
         walking,
         sitting,
-        headTurn: sitting ? YAW - SIT_ANGLE + 0.25 : 0,
+        headTurn: sitting ? Math.max(-0.6, Math.min(0.6, YAW - angle)) : 0,
         waving: c.state === 'ready',
         working: c.state === 'eating',
         mood: c.angry || c.patience < 0.25 ? 'angry' : c.state === 'eating' ? 'happy' : 'calm',
@@ -276,7 +385,8 @@ export class View {
     for (const p of state.players) {
       const actor = this.actor(`p-${p.id}`, () => new Person(p.id === HELPER ? HELPER_LOOK : STAFF_LOOK), p);
       const task = p.tasks[0];
-      const facing = p.busy > 0 && task ? (task.kind === 'table' ? 0 : Math.PI) : 0.3;
+      const table = task?.kind === 'table' ? this.stage.layout.tables[task.seat] : undefined;
+      const facing = p.busy > 0 && task ? (table && p.y < table.y ? 0 : Math.PI) : 0.3;
       const walking = this.moveActor(actor, p, facing, dt);
       const carrying = p.hands.length > 0;
       actor.person.hands.forEach((hand, i) => hand.show(p.hands[i] ?? null));
@@ -353,11 +463,7 @@ export class View {
       }
       return { kind: 'table', seat: bubble.seat };
     }
-    this.ray.setFromCamera(
-      new THREE.Vector2(((clientX - box.left) / box.width) * 2 - 1, 1 - ((clientY - box.top) / box.height) * 2),
-      this.camera,
-    );
-    const { ray } = this.ray;
+    const { ray } = this.aim(clientX, clientY);
     const found: { hit: Hit; distance: number }[] = [];
     /** 方塊從地板開始，以 (x, y) 為中心附近。 */
     const test = (hit: Hit, x0: number, x1: number, y0: number, y1: number, top: number) => {
@@ -366,8 +472,10 @@ export class View {
       if (at) found.push({ hit, distance: Math.hypot(at.x - ray.origin.x, at.y - ray.origin.y, at.z - ray.origin.z) });
     };
     tables.forEach((t, seat) => {
-      test({ kind: 'table', seat }, t.x - 1.6, t.x + 0.95, t.y - 0.95, t.y + 1, 0.9);
-      if (customerAt(state, seat)) test({ kind: 'table', seat }, t.x - 1.5, t.x - 0.45, t.y - 0.4, t.y + 0.45, 1.75);
+      const [x0, y0, x1, y1] = boxOf(t);
+      test({ kind: 'table', seat }, x0, x1, y0, y1, 0.9);
+      const sofa = chair(t);
+      if (customerAt(state, seat)) test({ kind: 'table', seat }, sofa.x - 0.53, sofa.x + 0.53, t.y - 0.4, t.y + 0.45, 1.75);
     });
     for (const id of STATION_IDS) {
       const { left, right, slots } = stations[id];
@@ -380,4 +488,10 @@ export class View {
     found.sort((a, b) => a.distance - b.distance);
     return found[0]?.hit ?? null;
   }
+}
+
+function putItem(object: THREE.Object3D, { x, y, flip, away }: Item): void {
+  object.position.set(x, 0, y);
+  object.scale.set(flip ? -1 : 1, 1, 1);
+  object.visible = !away;
 }

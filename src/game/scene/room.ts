@@ -1,6 +1,6 @@
 // 店面場景：房間、吧台、家具。店外的景色在各個地點的檔案（例如 city.ts）。大小和桌數看 Layout，配色和擺設看 Theme。
 import * as THREE from 'three';
-import { COUNTER_HEIGHT, COUNTER_Y, DOOR, SOFA_OFFSET, WALL, type Layout, type Station } from '../layout.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, DOOR, SOFA_OFFSET, WALL, type Item, type Layout, type Station } from '../layout.ts';
 import { foodShape } from './food.ts';
 import type { Theme } from './place.ts';
 import { HAND, Shape, paint, picture, type Draw } from './shape.ts';
@@ -36,9 +36,8 @@ export function buildRoom(layout: Layout, theme: Theme, view: (night: boolean) =
   drinkBar(fixed, layout.stations.drink, theme.drinkBar);
   dessertBar(fixed, layout.stations.dessert, theme.dessertBar);
   if (theme.oven) oven(fixed);
-  layout.tables.forEach((t, i) => seatSet(fixed, t.x, t.y, i, theme));
   extras(fixed, layout);
-  theme.decorate(fixed, layout);
+  theme.decorate(fixed);
 
   const bulbs = new Shape().ball(0.11, 0.13, 0.11, '#ffffff', { at: [0.3, 2.0, 4.6] });
   for (const x of lampsOf(layout)) bulbs.ball(0.13, 0.15, 0.13, '#ffffff', { at: [x, 2.02, 0.32] });
@@ -55,7 +54,6 @@ export function buildRoom(layout: Layout, theme: Theme, view: (night: boolean) =
     floor(layout, theme),
     fixed.mesh(),
     picture(2.1, 1.05, [3.75, 1.28, 0.2], 420, 210, chalkboard),
-    picture(0.62, 0.8, [2.0, 0.42, layout.depth - 0.32], 186, 240, easelMenu, [-0.2, 0.25, 0]),
     glassCase(layout.stations.dessert.center),
     new THREE.Mesh(bulbs.geometry(), glow),
   );
@@ -65,7 +63,7 @@ export function buildRoom(layout: Layout, theme: Theme, view: (night: boolean) =
 
 // ---------- 地板 ----------
 
-function floor({ width, depth, tables, stations }: Layout, theme: Theme): THREE.Mesh {
+function floor({ width, depth, stations }: Layout, theme: Theme): THREE.Mesh {
   // 大店面用稍低的解析度，貼圖才不會超過手機的上限。
   const px = width > 16 ? 104 : 128;
   const [light, dark] = theme.floor;
@@ -83,7 +81,7 @@ function floor({ width, depth, tables, stations }: Layout, theme: Theme): THREE.
         ctx.fillRect((i + 1) * tile - 2, j * tile, 2, tile);
       }
     }
-    // 家具底下和牆邊的柔和陰影，先畫在地板上，比即時計算省很多。
+    // 吧台底下和牆邊的柔和陰影，先畫在地板上，比即時計算省很多。
     const shade = (x: number, z: number, w: number, d: number, blur = 0.3, alpha = 0.55) => {
       ctx.save();
       ctx.shadowColor = `rgba(70, 25, 35, ${alpha})`;
@@ -96,10 +94,6 @@ function floor({ width, depth, tables, stations }: Layout, theme: Theme): THREE.
     shade(0, depth / 2, 0.25, depth, 0.5);
     for (const { left, right } of Object.values(stations)) shade((left + right) / 2, COUNTER_Y, right - left, 0.9);
     if (theme.oven) shade(0.8, 1.6, 1.5, 1.8);
-    for (const t of tables) {
-      shade(t.x + SOFA_OFFSET, t.y, 0.85, 1.6);
-      shade(t.x, t.y, 0.7, 1, 0.3, 0.35);
-    }
   });
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
@@ -353,9 +347,48 @@ function seatSet(s: Shape, x: number, z: number, index: number, theme: Theme): v
   for (let i = 0; i < 3; i++) s.tube(0.03, 0.025, 0.33, WOOD, { at: [ox + Math.cos(i * 2.1) * 0.14, 0, oz + Math.sin(i * 2.1) * 0.14] }, 8);
 }
 
+// ---------- 可以搬動的家具 ----------
+
+const POTS = ['#ffffff', '#ff5c74', '#ffd23f'];
+
+/** 一件家具的模型，中心在原點；index 是同類裡的第幾件，用來換顏色。 */
+export function itemObject({ kind }: Item, index: number, theme: Theme): THREE.Object3D {
+  const s = new Shape();
+  const group = new THREE.Group();
+  if (kind === 'table') seatSet(s, 0, 0, index, theme);
+  else if (kind === 'planter') planter(s, 0, 0);
+  else if (kind === 'plant') pot(s, 0, 0, 0.9, POTS[index % POTS.length]!);
+  else if (kind === 'piano') pianoShape(s);
+  else if (kind === 'mascot') theme.mascot(s);
+  else {
+    s.box(0.06, 1.2, 0.06, WOOD, { at: [-0.1, 0, -0.43], rot: [0.12, 0.25, 0] }, 0.015);
+    s.box(0.72, 1.28, 0.05, WOOD, { at: [-0.01, 0, -0.04], rot: [-0.2, 0.25, 0] }, 0.03);
+    group.add(picture(0.62, 0.8, [0, 0.42, 0], 186, 240, easelMenu, [-0.2, 0.25, 0]));
+  }
+  return group.add(s.mesh());
+}
+
+function pianoShape(s: Shape): void {
+  const piano = new Shape()
+    .box(1.5, 1.0, 0.5, '#ff6f91', { at: [0, 0.08, -0.2] }, 0.06)
+    .box(1.6, 0.08, 0.6, '#ffffff', { at: [0, 1.06, -0.2] }, 0.03)
+    .box(1.5, 0.12, 0.45, '#ff6f91', { at: [0, 0.55, 0.2] }, 0.04)
+    .box(1.34, 0.04, 0.26, '#ffffff', { at: [0, 0.66, 0.26] }, 0.01)
+    .box(0.5, 0.3, 0.03, '#fff8e6', { at: [0, 0.8, 0.08], rot: [-0.2, 0, 0] }, 0.01)
+    .tube(0.22, 0.22, 0.1, '#ffd23f', { at: [0, 0.42, 0.85] })
+    .tube(0.04, 0.16, 0.42, WOOD, { at: [0, 0, 0.85] })
+    .tube(0.07, 0.05, 0.18, '#22b8a7', { at: [0.5, 1.14, -0.2] }, 12)
+    .ball(0.13, 0.13, 0.13, '#ff5c8a', { at: [0.5, 1.4, -0.2] }, 10);
+  for (let i = 0; i < 12; i++) {
+    if (i % 7 !== 2 && i % 7 !== 6) piano.box(0.05, 0.03, 0.15, '#2b2233', { at: [-0.58 + i * 0.106, 0.69, 0.2] }, 0.008);
+  }
+  for (const dx of [-0.66, 0.66]) piano.box(0.1, 0.55, 0.1, GOLD, { at: [dx, 0, 0.34] }, 0.03);
+  s.put(piano, { rot: [0, -Math.PI / 2, 0] });
+}
+
 // ---------- 其他擺設 ----------
 
-export function pot(s: Shape, x: number, z: number, k: number, color: string): void {
+function pot(s: Shape, x: number, z: number, k: number, color: string): void {
   s.tube(0.24 * k, 0.17 * k, 0.36 * k, color, { at: [x, 0, z] }).tube(0.26 * k, 0.26 * k, 0.06 * k, color, { at: [x, 0.33 * k, z] });
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4;
@@ -380,43 +413,15 @@ function planter(s: Shape, x: number, z: number): void {
   }
 }
 
-/** 每個地點都有的擺設。靠右牆和靠前面的東西跟著店面大小移動。 */
-function extras(s: Shape, { width, depth, stations, trash, crossing }: Layout): void {
-  const front = depth - 0.3;
-  pot(s, 0.45, 2.75, 0.95, '#ffffff');
+/** 每個地點都有、不能搬的擺設 */
+function extras(s: Shape, { width, stations, trash }: Layout): void {
   pot(s, width - 0.5, 0.55, 1.5, '#ff8a3d');
   pot(s, stations.drink.right + 0.3, 0.55, 1.1, '#ffd23f');
-  pot(s, 0.42, 5.45, 0.8, '#ff5c74');
-  planter(s, 5.1, front);
-  planter(s, 9.2, front);
-  if (width > 15) planter(s, 13.4, front);
-  if (crossing) pot(s, 0.5, 9, 1.2, '#ffd23f');
-
-  // 立牌菜單（畫面是貼圖）
-  s.box(0.06, 1.2, 0.06, WOOD, { at: [1.9, 0, front - 0.45], rot: [0.12, 0.25, 0] }, 0.015);
-  s.box(0.72, 1.28, 0.05, WOOD, { at: [1.99, 0, front - 0.06], rot: [-0.2, 0.25, 0] }, 0.03);
 
   // 垃圾桶
   s.tube(0.27, 0.22, 0.62, '#5b7cff', { at: [trash.x, 0, trash.y] });
   s.tube(0.29, 0.29, 0.07, '#3f59d6', { at: [trash.x, 0.6, trash.y] }).ball(0.26, 0.12, 0.26, '#7d97ff', { at: [trash.x, 0.66, trash.y] });
   s.ball(0.05, 0.05, 0.05, GOLD, { at: [trash.x, 0.8, trash.y] }, 10);
-
-  // 鋼琴
-  const piano = new Shape()
-    .box(1.5, 1.0, 0.5, '#ff6f91', { at: [0, 0.08, -0.2] }, 0.06)
-    .box(1.6, 0.08, 0.6, '#ffffff', { at: [0, 1.06, -0.2] }, 0.03)
-    .box(1.5, 0.12, 0.45, '#ff6f91', { at: [0, 0.55, 0.2] }, 0.04)
-    .box(1.34, 0.04, 0.26, '#ffffff', { at: [0, 0.66, 0.26] }, 0.01)
-    .box(0.5, 0.3, 0.03, '#fff8e6', { at: [0, 0.8, 0.08], rot: [-0.2, 0, 0] }, 0.01)
-    .tube(0.22, 0.22, 0.1, '#ffd23f', { at: [0, 0.42, 0.85] })
-    .tube(0.04, 0.16, 0.42, WOOD, { at: [0, 0, 0.85] })
-    .tube(0.07, 0.05, 0.18, '#22b8a7', { at: [0.5, 1.14, -0.2] }, 12)
-    .ball(0.13, 0.13, 0.13, '#ff5c8a', { at: [0.5, 1.4, -0.2] }, 10);
-  for (let i = 0; i < 12; i++) {
-    if (i % 7 !== 2 && i % 7 !== 6) piano.box(0.05, 0.03, 0.15, '#2b2233', { at: [-0.58 + i * 0.106, 0.69, 0.2] }, 0.008);
-  }
-  for (const dx of [-0.66, 0.66]) piano.box(0.1, 0.55, 0.1, GOLD, { at: [dx, 0, 0.34] }, 0.03);
-  s.put(piano, { at: [width - 0.5, 0, 2.9], rot: [0, -Math.PI / 2, 0] });
 
   // 掛旗
   const flags = ['#ff5c74', '#ffd23f', '#22b8a7', '#6b7cff', '#ff8a3d'];

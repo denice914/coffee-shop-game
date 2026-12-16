@@ -27,10 +27,8 @@ const THEME: Theme = {
     { cushion: '#2dbfae', pillow: '#ff8a8a' },
   ],
   oven: false,
-  decorate(s, { width }) {
-    surfCorner(s);
-    beachChair(s, width - 0.8, 4.85);
-  },
+  decorate: surfCorner,
+  mascot: beachChair,
 };
 
 export function buildSeaside(layout: Layout): Place {
@@ -295,7 +293,7 @@ function surfCorner(s: Shape): void {
   }
 }
 
-function beachChair(s: Shape, x: number, z: number): void {
+function beachChair(s: Shape): void {
   const c = new Shape();
   for (let i = 0; i < 5; i++) {
     const color = i % 2 ? '#ffffff' : '#ff8a6b';
@@ -306,8 +304,8 @@ function beachChair(s: Shape, x: number, z: number): void {
     c.box(0.06, 0.06, 1.2, '#b98552', { at: [dx, 0.5, 0] }, 0.02);
     for (const dz of [0.45, -0.4]) c.box(0.06, 0.5, 0.06, '#b98552', { at: [dx, 0, dz] }, 0.02);
   }
-  s.put(c, { at: [x, 0, z], rot: [0, -0.35, 0] });
-  ball(s, x - 0.1, 0.22, z + 1.1, 0.22);
+  s.put(c, { rot: [0, -0.2, 0] });
+  ball(s, -0.4, 0.18, 0.75, 0.18);
 }
 
 // ---------- 窗景 ----------
