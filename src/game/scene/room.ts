@@ -24,6 +24,8 @@ import type { Theme } from './place.ts';
 import { baseSeat } from './seats.ts';
 import { STAR_MODELS } from './stars.ts';
 import { SWEET_MODELS } from './sweets.ts';
+import { RETRO_MODELS } from './retro.ts';
+import { OCEAN_MODELS } from './ocean.ts';
 import { MAGIC_MODELS } from './magic.ts';
 import { WINTER_MODELS } from './winter.ts';
 import { GARDEN_MODELS } from './garden.ts';
@@ -249,7 +251,7 @@ function glassCase(x: number): THREE.Mesh {
 
 // ---------- 可以搬動的家具 ----------
 
-const MODELS: Record<SaleKind, Build> = { ...SWEET_MODELS, ...STAR_MODELS, ...FOREST_MODELS , ...TEA_MODELS , ...SKY_MODELS , ...GARDEN_MODELS , ...WINTER_MODELS , ...MAGIC_MODELS };
+const MODELS: Record<SaleKind, Build> = { ...SWEET_MODELS, ...STAR_MODELS, ...FOREST_MODELS , ...TEA_MODELS , ...SKY_MODELS , ...GARDEN_MODELS , ...WINTER_MODELS , ...MAGIC_MODELS , ...OCEAN_MODELS , ...RETRO_MODELS };
 
 export interface ItemObject {
   root: THREE.Group;

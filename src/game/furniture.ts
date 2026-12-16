@@ -352,6 +352,64 @@ const MAGIC = {
   wizardTower: thing('toy', '巫師塔', '🗼', [1.4, 1.4, 2.6], 0, 22, { kind: 'served', count: 2000 }),
 } satisfies Record<string, Furniture>;
 
+/** 第九套風格：海洋世界，共 20 件。 */
+const OCEAN = {
+  shellSeat: seat('扇貝沙發座', '🐚', 1000, 10),
+  boatSeat: seat('小帆船座', '⛵', 1280, 13),
+  whaleSeat: seat('鯨魚雙人座', '🐳', 0, 16, { kind: 'served', count: 1000 }),
+
+  starfishRug: rug('海星地毯', '⭐', 2, 2, 220, 5),
+  fishRug: rug('小魚地毯', '🐟', 2.4, 1.4, 240, 5),
+  bubbleRug: rug('泡泡地毯', '🫧', 2, 1.8, 190, 4),
+
+  kelp: thing('plant', '海帶盆栽', '🌿', [0.7, 0.7, 1.6], 260, 5),
+  coralPot: thing('plant', '珊瑚礁', '🪸', [0.8, 0.8, 1.0], 330, 6),
+  coralTree: thing('plant', '大扇珊瑚', '🪸', [1.2, 0.8, 2.2], 0, 13, { kind: 'days', count: 40 }),
+
+  jellyLamp: thing('lamp', '水母立燈', '🪼', [0.7, 0.7, 1.8], 400, 7),
+  lighthouse: thing('lamp', '燈塔燈', '🗼', [0.7, 0.7, 2.0], 460, 7),
+
+  crateStack: shelf('漁貨木箱', '📦', [1.1, 0.6, 1.5], 560, 8, [[1.06, 0.4, 3], [0.56, 0.4, 3], [0.06, 0.4, 3]]),
+  sailShelf: shelf('帆船貨架', '⛵', [1.5, 0.6, 2.0], 680, 10, [[1.15, 0.32, 3], [0.45, 0.5, 4]]),
+  barrel: shelf('木桶小攤', '🛢️', [0.9, 0.9, 1.0], 420, 6, [[0.95, 0.28, 3]]),
+
+  octopus: { ...thing('toy', '章魚寶寶', '🐙', [0.9, 0.9, 1.0], 450, 7), play: 'hop' },
+  turtle: { ...thing('toy', '海龜', '🐢', [1.1, 0.9, 0.7], 480, 7), play: 'rock' },
+  submarine: { ...thing('toy', '黃色潛水艇', '🚢', [1.4, 0.7, 1.3], 620, 9), play: 'float' },
+  shipWheel: { ...thing('toy', '船舵', '☸️', [0.9, 0.5, 1.5], 520, 8), play: 'spin' },
+  aquarium: thing('toy', '大水族箱', '🐠', [1.5, 0.7, 1.5], 0, 16, { kind: 'stars', count: 4 }),
+  pirateShip: thing('toy', '海盜船', '🏴‍☠️', [1.8, 1.0, 2.2], 0, 20, { kind: 'served', count: 1800 }),
+} satisfies Record<string, Furniture>;
+
+/** 第十套風格：復古懷舊，共 20 件。 */
+const RETRO = {
+  boothSeat: seat('餐車卡座', '🍔', 1050, 11),
+  vinylSeat: seat('黑膠唱片座', '💿', 1300, 13),
+  carSeat: seat('老爺車雙人座', '🚗', 0, 16, { kind: 'served', count: 1100 }),
+
+  checkRug: rug('黑白格地毯', '🏁', 2, 2, 210, 4),
+  recordRug: rug('唱片圓毯', '💿', 1.9, 1.9, 230, 5),
+  zigzagRug: rug('鋸齒紋地毯', '〰️', 2.4, 1.6, 250, 5),
+
+  snakePlant: thing('plant', '虎尾蘭', '🌱', [0.6, 0.6, 1.4], 280, 5),
+  macrame: thing('plant', '吊掛盆栽', '🪴', [0.8, 0.8, 1.8], 340, 6),
+  atomTree: thing('plant', '原子造型樹', '⚛️', [1.2, 1.2, 2.2], 0, 13, { kind: 'days', count: 60 }),
+
+  lavaLamp: thing('lamp', '熔岩燈', '🧪', [0.5, 0.5, 1.4], 380, 6),
+  arcLamp: thing('lamp', '大弧形立燈', '💡', [1.2, 0.6, 2.1], 450, 7),
+
+  sodaFridge: shelf('汽水冰箱', '🥤', [1.2, 0.7, 1.8], 640, 9, [[1.12, 0.3, 3], [0.62, 0.3, 3]]),
+  recordRack: shelf('唱片櫃', '📻', [1.5, 0.5, 0.9], 520, 8, [[0.8, 0.3, 3]]),
+  tvCabinet: shelf('老電視櫃', '📺', [1.2, 0.6, 1.5], 600, 9, [[0.48, 0.45, 4], [0.08, 0.45, 4]]),
+
+  gumball: { ...thing('toy', '扭蛋糖果機', '🍬', [0.6, 0.6, 1.3], 420, 7), play: 'spin' },
+  arcade: { ...thing('toy', '大型電玩', '🕹️', [0.9, 0.8, 1.8], 700, 10), play: 'jukebox' },
+  robotToy: { ...thing('toy', '鐵皮機器人', '🤖', [0.7, 0.6, 1.3], 480, 7), play: 'hop' },
+  rockingHorse: { ...thing('toy', '搖搖木馬', '🐴', [1.2, 0.6, 1.1], 500, 8), play: 'rock' },
+  phoneBooth: thing('toy', '紅色電話亭', '☎️', [1.0, 1.0, 2.3], 0, 16, { kind: 'stars', count: 4 }),
+  retroCar: thing('toy', '迷你老爺車', '🚙', [2.0, 1.1, 1.3], 0, 20, { kind: 'served', count: 1800 }),
+} satisfies Record<string, Furniture>;
+
 export type SweetKind = keyof typeof SWEETS;
 export type StarKind = keyof typeof STARS_SET;
 export type ForestKind = keyof typeof FOREST;
@@ -360,11 +418,13 @@ export type SkyKind = keyof typeof SKY;
 export type GardenKind = keyof typeof GARDEN;
 export type WinterKind = keyof typeof WINTER;
 export type MagicKind = keyof typeof MAGIC;
+export type OceanKind = keyof typeof OCEAN;
+export type RetroKind = keyof typeof RETRO;
 /** 商店裡的家具 */
-export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind;
+export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind;
 export type ItemKind = BaseKind | SaleKind;
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC };
+export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO };
 
 export const STYLES = {
   sweets: { name: '🍓 草莓甜點屋', kinds: Object.keys(SWEETS) as SaleKind[] },
@@ -375,6 +435,8 @@ export const STYLES = {
   garden: { name: '🌷 花園溫室', kinds: Object.keys(GARDEN) as SaleKind[] },
   winter: { name: '❄️ 冬日小屋', kinds: Object.keys(WINTER) as SaleKind[] },
   magic: { name: '🏰 魔法城堡', kinds: Object.keys(MAGIC) as SaleKind[] },
+  ocean: { name: '🌊 海洋世界', kinds: Object.keys(OCEAN) as SaleKind[] },
+  retro: { name: '📻 復古懷舊', kinds: Object.keys(RETRO) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);
