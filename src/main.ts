@@ -48,6 +48,7 @@ import {
   HELPER,
   act,
   createDay,
+  flair,
   isSmoking,
   missingItems,
   settleKitchen,
@@ -60,6 +61,9 @@ import { PETS, PET_COMFORT, PET_IDS, petLimit, type PetId } from './game/pets.ts
 import { loadAvatars } from './game/scene/people.ts';
 import { View } from './game/view.ts';
 import { Wardrobe } from './wardrobe.ts';
+import { ArtGame } from './artgame.ts';
+import { TROPHIES, TROPHY_IDS, TROPHY_TEXT, isDone, measureOf, setGiftCount, type TrophyId } from './game/trophies.ts';
+import { GIFTS } from './game/outfits.ts';
 import { isSoundOn, playEffect, playSong, setSound, unlockSound } from './sound.ts';
 
 const STEP = 1 / 30;
@@ -68,7 +72,7 @@ const ME = 'solo';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 
-type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'pantry' | 'arrange' | 'wardrobe';
+type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'pantry' | 'arrange' | 'wardrobe' | 'trophies';
 
 let save: Save = loadSave() ?? newSave();
 const view = createView();
@@ -118,10 +122,12 @@ function createView(): View {
 
 function go(next: Screen): void {
   screen = next;
-  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'store', 'goods', 'pantry', 'arrange', 'wardrobe'] as const) $(name).hidden = name !== next;
+  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'store', 'goods', 'pantry', 'arrange', 'wardrobe', 'trophies'] as const) $(name).hidden = name !== next;
   $('hud').hidden = next === 'title' || next === 'arrange' || next === 'wardrobe';
   // 商店的說明會用到左上角的位置。
-  $('day').hidden = $('clock').hidden = next === 'store' || next === 'goods' || next === 'pantry';
+  $('day').hidden = $('clock').hidden = next === 'store' || next === 'goods' || next === 'pantry' || next === 'trophies';
+  $('trophy').hidden = next !== 'evening';
+  if (next !== 'playing') art.cancel();
   $('pause').hidden = next !== 'playing';
   $('sound').hidden = next !== 'playing' && next !== 'evening';
   $('dock').hidden = next !== 'playing';
@@ -146,10 +152,12 @@ function startDay(): void {
 }
 
 function finishDay(): void {
-  const { sales, tips, served, lost, goods: goodsSales, sold } = state.stats;
+  const { sales, tips, served, lost, goods: goodsSales, sold, made, prepped, arts } = state.stats;
+  const r = save.record;
+  const record = { made: r.made + made, prepped: r.prepped + prepped, arts: r.arts + arts, perfect: r.perfect + (lost === 0 && served >= 8 ? 1 : 0), tips: r.tips + tips, best: Math.max(r.best, sales + tips + goodsSales) };
   const goods = { ...save.goods };
   for (const { id, count } of state.goods) goods[id] = { ...goods[id]!, count };
-  save = { ...save, day: save.day + 1, coins: save.coins + sales + tips + goodsSales, served: save.served + served, goods, sold: save.sold + sold, pantry: { ...state.pantry } };
+  save = { ...save, day: save.day + 1, coins: save.coins + sales + tips + goodsSales, served: save.served + served, goods, sold: save.sold + sold, pantry: { ...state.pantry }, record };
   const saved = writeSave(save);
 
   $('result-title').textContent = `第 ${state.day} 天打烊`;
@@ -181,6 +189,7 @@ function showEvening(): void {
   $('open-store').textContent = SALE_KINDS.some(canClaim) ? '家具商店 🎁' : '家具商店';
   // 上架的商品賣完了，提醒去補貨。
   $('open-goods').textContent = state.goods.some((s) => s.count === 0) ? '貨架商品 ❗' : '貨架商品';
+  showTrophyButton();
   $('open-pantry').textContent = rawsOn(save.day).some((id) => have(save.pantry, id) === 0) ? '食材進貨 ❗' : '食材進貨';
   go('evening');
 }
@@ -603,6 +612,74 @@ function showPantry(): void {
   cards.scrollLeft = scrollLeft;
 }
 
+// ---------- 成就 ----------
+
+setGiftCount(GIFTS.length);
+
+const canTake = (id: TrophyId) => !save.trophies.includes(id) && isDone(save, id);
+
+function showTrophyButton(): void {
+  const ready = TROPHY_IDS.filter(canTake).length;
+  $('trophy').textContent = ready > 0 ? `🏆 ${ready}` : '🏆';
+  $('trophy').classList.toggle('ready', ready > 0);
+}
+
+function takeTrophies(ids: TrophyId[]): void {
+  const reward = ids.reduce((sum, id) => sum + TROPHIES[id].reward, 0);
+  if (ids.length > 0 && pay(-reward, { trophies: [...save.trophies, ...ids] })) playEffect('sparkle');
+  showTrophies();
+}
+
+function showTrophies(): void {
+  const ready = TROPHY_IDS.filter(canTake);
+  setText('trophies-coins', `🪙 ${save.coins}`);
+  $('trophies-info').textContent = `已完成 ${save.trophies.length} / ${TROPHY_IDS.length}｜達成目標就能領金幣`;
+  const all = $<HTMLButtonElement>('trophies-all');
+  all.hidden = ready.length < 2;
+  all.textContent = `全部領取 🪙 ${ready.reduce((sum, id) => sum + TROPHIES[id].reward, 0)}`;
+  all.onclick = () => takeTrophies(ready);
+  /** 能領的排前面，領過的排最後 */
+  const order = (id: TrophyId) => (canTake(id) ? 0 : save.trophies.includes(id) ? 2 : 1);
+  const ids = [...TROPHY_IDS].sort((a, b) => order(a) - order(b));
+  const cards = $('trophies-cards');
+  const { scrollLeft } = cards;
+  cards.replaceChildren(
+    ...ids.map((id) => {
+      const { icon, name, measure, count, reward } = TROPHIES[id];
+      const have = Math.min(count, measureOf(save, measure));
+      const box = document.createElement('section');
+      box.className = ['ready', '', 'got'][order(id)]!;
+      const meter = Object.assign(document.createElement('div'), { className: 'meter' });
+      const bar = document.createElement('b');
+      bar.style.width = `${(have / count) * 100}%`;
+      meter.append(bar);
+      const button = Object.assign(document.createElement('button'), {
+        className: 'buy',
+        disabled: order(id) !== 0,
+        textContent: order(id) === 2 ? '已領取 ✓' : `領取 🪙${reward}`,
+      });
+      button.addEventListener('click', () => takeTrophies([id]));
+      box.append(
+        Object.assign(document.createElement('i'), { textContent: icon }),
+        Object.assign(document.createElement('h3'), { textContent: name }),
+        Object.assign(document.createElement('p'), { textContent: `${TROPHY_TEXT[measure](count)}（${have}/${count}）` }),
+        meter,
+        button,
+      );
+      return box;
+    }),
+  );
+  go('trophies');
+  showTrophyButton();
+  cards.scrollLeft = scrollLeft;
+}
+
+// ---------- 拉花和擺盤 ----------
+
+const art = new ArtGame($('art'), (item, grade) => {
+  if (screen === 'playing') showEvents(flair(state, ME, item, grade));
+});
+
 // ---------- 布置店面 ----------
 
 /** 還沒存的擺法 */
@@ -817,9 +894,16 @@ function openPicker(station: StationId): void {
 function showEvents(events: GameEvent[]): void {
   view.addEvents(events);
   // 打烊後備好的料馬上存起來。
-  if (state.phase === 'closed' && events.some((e) => e.kind === 'prepped')) keepPantry();
+  const batches = events.filter((e) => e.kind === 'prepped').length;
+  if (state.phase === 'closed' && batches > 0) {
+    save = { ...save, record: { ...save.record, prepped: save.record.prepped + batches } };
+    keepPantry();
+    writeSave(save);
+  }
   for (const e of events) {
     if (e.kind === 'prepped') playEffect('sparkle');
+    if (e.kind === 'made' && e.player === ME && screen === 'playing' && picking === null) art.start(e.item);
+    if (e.kind === 'flair' && e.perfect) playEffect('sparkle');
     if (e.kind !== 'play') continue;
     const play = KINDS[layoutOf(state.shop).items[e.item]!.kind].play;
     if (play === 'piano' || play === 'jukebox' || play === 'musicBox') playSong(play);
@@ -936,6 +1020,8 @@ $('store-style').addEventListener('change', () => {
 });
 $('open-goods').addEventListener('click', showGoods);
 $('open-pantry').addEventListener('click', showPantry);
+$('trophy').addEventListener('click', showTrophies);
+$('close-trophies').addEventListener('click', showEvening);
 $('close-pantry').addEventListener('click', showEvening);
 $('close-goods').addEventListener('click', showEvening);
 $('store-place').addEventListener('click', () => {
@@ -1072,6 +1158,7 @@ function frame(now: number): void {
     // 打烊後玩家可以在店裡走走、玩家具。
     for (pending += dt; pending >= STEP; pending -= STEP) showEvents(step(state, STEP));
   }
+  art.update(screen === 'playing' && !portrait.matches ? dt : 0);
   updateHud();
   // 前兩天，玩家閒著時指出該點的機器。
   view.guide(screen === 'playing' && state.day <= 2 && state.players[0]!.tasks.length === 0 ? guideMachine() : null);
@@ -1112,4 +1199,4 @@ void prepare();
 requestAnimationFrame(frame);
 
 // 只有 `vite build --mode test` 會留下，正式版會整段移除。
-if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, act: (a: Action) => act(state, ME, a), kitchen: { NEEDS, lacking, recipesOn, recipeOf, machines: MACHINES }, missing: missingItems, layout: () => layoutOf(state.shop), draft: () => draft, save: () => save } });
+if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, act: (a: Action) => act(state, ME, a), kitchen: { NEEDS, lacking, recipesOn, recipeOf, machines: MACHINES }, missing: missingItems, layout: () => layoutOf(state.shop), draft: () => draft, save: () => save, art } });

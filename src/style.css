@@ -29,7 +29,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #clock.last #clock-fill { background: #ff2f4f; }
 #clock-text { position: relative; text-shadow: 0 1px 3px rgba(48, 20, 40, .8); }
 #coins { margin-left: auto; }
-#pause, #sound { pointer-events: auto; min-width: 44px; min-height: 36px; }
+#pause, #sound, #trophy { pointer-events: auto; min-width: 44px; min-height: 36px; }
 
 #hint {
   position: absolute; bottom: calc(max(4px, env(safe-area-inset-bottom)) + 48px); left: 50%; transform: translateX(-50%); margin: 0;
@@ -178,3 +178,34 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #wardrobe-buy:disabled { background: #b39c8a; box-shadow: none; }
 #title-wardrobe { margin-left: 8px; }
 @media (max-width: 740px) { #wardrobe .chips button { font-size: 13px; padding: 3px 7px; } }
+
+/* 成就 */
+#trophies h2 { margin: 0 auto 0 0; font-size: 18px; }
+#trophies section { flex-basis: 150px; background: #f1ece4; padding: 4px 8px 8px; }
+#trophies section.ready { background: #fff1c4; outline: 3px solid #ffc53d; outline-offset: -3px; }
+#trophies section.got { background: #dcf5ee; }
+#trophies section i { font-style: normal; font-size: 28px; line-height: 1.2; }
+#trophies p { margin: 0 0 4px; font-size: 12px; line-height: 1.3; }
+#trophies .meter { height: 8px; border-radius: 99px; background: #e2d6c6; overflow: hidden; margin: 0 0 6px; }
+#trophies .meter b { display: block; height: 100%; background: #2fa893; }
+#trophies .buy { padding: 4px 6px; font-size: 13px; white-space: nowrap; margin-top: auto; }
+
+/* 拉花、擺盤小遊戲 */
+#art {
+  position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 44px); left: 50%; transform: translateX(-50%); width: min(340px, 60vw);
+  background: rgba(255, 250, 243, .95); border-radius: 18px; padding: 6px 14px 10px; box-shadow: 0 4px 14px rgba(60, 30, 40, .35);
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer;
+}
+#art .title { margin: 0 0 5px; font-size: 13px; font-weight: 700; color: #5b3a26; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#art .bar { position: relative; height: 22px; border-radius: 99px; background: #eadccb; overflow: hidden; }
+#art .bar i { position: absolute; top: 0; bottom: 0; }
+#art .zone { background: #ffc2d3; }
+#art .sweet { background: #ff6f9c; }
+#art .fill { left: 0; width: 100%; background: rgba(255, 255, 255, .75); transform-origin: left; border-right: 3px solid #fff; }
+#art .needle { width: 4px; margin-left: -2px; background: #5b3a26; border-radius: 2px; }
+#art.pour .needle { display: none; }
+#art.plate .fill { display: none; }
+#art.perfect { background: #fff1c4; }
+#art.perfect .title { color: #d6336c; }
+#art.miss .title { color: #7a6a5a; }
+#trophy.ready { background: #f59f00; }

@@ -103,6 +103,10 @@ export interface DayStats {
   /** 貨架商品的收入和賣出幾件 */
   goods: number;
   sold: number;
+  /** 玩家親手做的餐點、收進庫存的備料批數、拉花擺盤完美的次數 */
+  made: number;
+  prepped: number;
+  arts: number;
 }
 
 export interface GameState {
@@ -140,6 +144,10 @@ export type GameEvent =
   /** 備料收進庫存 */
   | { kind: 'prepped'; stuff: PrepId; count: number; x: number; y: number }
   | { kind: 'burnt'; machine: MachineId; x: number; y: number }
+  /** 玩家親手開始做一份餐點，可以玩拉花或擺盤 */
+  | { kind: 'made'; item: ItemId; player: string; x: number; y: number }
+  /** 拉花或擺盤的額外小費 */
+  | { kind: 'flair'; amount: number; perfect: boolean; x: number; y: number }
   | { kind: 'closed' };
 
 export function createDay(day: number, seed: number, shop: Shop = newShop(), playerIds: string[] = ['solo'], goods: Stock[] = [], pantry: Pantry = {}): GameState {
@@ -163,7 +171,7 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     },
     goods: goods.slice(0, shelfRoom(layout)).map((stock) => ({ ...stock })),
     cheer: 0,
-    stats: { sales: 0, tips: 0, served: 0, lost: 0, goods: 0, sold: 0 },
+    stats: { sales: 0, tips: 0, served: 0, lost: 0, goods: 0, sold: 0, made: 0, prepped: 0, arts: 0 },
     menuDay: day,
     pantry: { ...pantry },
     machines: Object.fromEntries(MACHINE_IDS.map((id) => [id, null])) as Record<MachineId, Job | null>,
@@ -326,6 +334,7 @@ function collectJob(state: GameState, id: MachineId, at: Point, events: GameEven
   }
   const { makes, count } = recipeOf(id, job.recipe)!;
   give(state.pantry, makes, count);
+  state.stats.prepped++;
   events.push({ kind: 'prepped', stuff: makes, count, ...at });
 }
 
@@ -448,6 +457,10 @@ function finishTask(state: GameState, player: Player, task: Action, events: Game
       const slots = state.stations[MENU[task.item].station];
       take(state.pantry, NEEDS[task.item]);
       slots[slots.indexOf(null)] = { item: task.item, left: cookSeconds(state.shop, task.item) };
+      if (player.id !== HELPER) {
+        state.stats.made++;
+        events.push({ kind: 'made', item: task.item, player: player.id, x: player.x, y: player.y });
+      }
       break;
     }
     case 'start': {
@@ -470,6 +483,18 @@ function finishTask(state: GameState, player: Player, task: Action, events: Game
       player.hands = [];
       break;
   }
+}
+
+/** 拉花或擺盤的成績：完美多給兩成小費、不錯多給 8%，失手沒關係。營業中才算。 */
+export const FLAIR = { perfect: 0.2, good: 0.08 } as const;
+
+export function flair(state: GameState, playerId: string, item: ItemId, grade: 'perfect' | 'good' | 'miss'): GameEvent[] {
+  const player = state.players.find((p) => p.id === playerId);
+  if (state.phase !== 'open' || !player || grade === 'miss') return [];
+  const amount = Math.max(1, Math.round(MENU[item].price * FLAIR[grade]));
+  state.stats.tips += amount;
+  if (grade === 'perfect') state.stats.arts++;
+  return [{ kind: 'flair', amount, perfect: grade === 'perfect', x: player.x, y: player.y }];
 }
 
 /** 做一份要幾秒；擴建時會一起換更快的設備。 */

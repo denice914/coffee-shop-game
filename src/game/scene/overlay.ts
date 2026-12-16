@@ -58,6 +58,7 @@ export class Overlay {
       else if (e.kind === 'blocked') add(e, e.text, '#4a2a3a');
       else if (e.kind === 'prepped' && e.x > 0) add(e, `${stuffInfo(e.stuff).icon} +${e.count}`, '#1d8f5a');
       else if (e.kind === 'burnt') add(e, '焦掉了… 🔥', '#7a2a1a');
+      else if (e.kind === 'flair') add(e, `${e.perfect ? '完美！✨' : '不錯 👍'} +${e.amount}`, e.perfect ? '#d6336c' : '#e0620d');
     }
   }
 

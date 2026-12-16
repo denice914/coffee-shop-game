@@ -5,6 +5,7 @@ import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, highestPrice, type GoodsId } 
 import { KITCHEN, ROOMS, repairItems, type Item } from './layout.ts';
 import { MOST_PANTRY, PREP_IDS, RAW_IDS, STARTER, type Pantry } from './kitchen.ts';
 import { DEFAULT_LOOKS, checkLooks, checkOwned, GIFTS, type Looks, type OwnedId } from './outfits.ts';
+import { RECORD_KEYS, TROPHY_IDS, newTally, type Tally, type TrophyId } from './trophies.ts';
 import { PET_IDS, petLimit, type PetId } from './pets.ts';
 import { LEVELS, PLACES, newShop, type PlaceId, type Shop } from './shop.ts';
 
@@ -38,9 +39,13 @@ export interface Save {
   looks: Looks;
   /** 原料和備料的庫存 */
   pantry: Pantry;
+  /** 成就用的累計數字 */
+  record: Tally;
+  /** 已經領過獎勵的成就 */
+  trophies: TrophyId[];
 }
 
-export const newSave = (): Save => ({ version: 2, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER } });
+export const newSave = (): Save => ({ version: 2, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [] });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
@@ -62,6 +67,15 @@ function checkPantry(pantry: unknown): Pantry {
   for (const id of [...RAW_IDS, ...PREP_IDS]) {
     const n = (pantry as Record<string, unknown> | null | undefined)?.[id];
     if (isCount(n) && n > 0) clean[id] = Math.min(MOST_PANTRY, n);
+  }
+  return clean;
+}
+
+function checkRecord(record: unknown): Tally {
+  const clean = newTally();
+  for (const key of RECORD_KEYS) {
+    const n = (record as Record<string, unknown> | null | undefined)?.[key];
+    if (isCount(n)) clean[key] = n;
   }
   return clean;
 }
@@ -98,7 +112,7 @@ export function loadSave(): Save | null {
     const sold = isCount(data.sold) ? data.sold : 0;
     const wardrobe = checkOwned(data.owned);
     const pantry = old ? { ...STARTER } : checkPantry(data.pantry);
-    return { version: 2, day: data.day!, coins: data.coins!, served: data.served!, shop, places, decors, goods: checkGoods(data.goods), sold, owned: wardrobe, looks: checkLooks(data.looks, wardrobe), pantry };
+    return { version: 2, day: data.day!, coins: data.coins!, served: data.served!, shop, places, decors, goods: checkGoods(data.goods), sold, owned: wardrobe, looks: checkLooks(data.looks, wardrobe), pantry, record: checkRecord(data.record), trophies: TROPHY_IDS.filter((id) => Array.isArray(data.trophies) && data.trophies.includes(id)) };
   } catch {
     return null;
   }
