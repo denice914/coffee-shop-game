@@ -63,9 +63,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 #evening {
   position: absolute; left: 50%; transform: translateX(-50%); width: max-content; bottom: max(5px, env(safe-area-inset-bottom)); pointer-events: none;
-  display: flex; gap: 8px; justify-content: center; align-items: center;
+  display: flex; gap: clamp(4px, 0.8vw, 8px); justify-content: center; align-items: center;
 }
-#evening .big { pointer-events: auto; font-size: clamp(13px, 1.9vw, 16px); min-height: 38px; padding: 6px clamp(9px, 1.7vw, 16px); white-space: nowrap; }
+#evening .big { pointer-events: auto; font-size: clamp(12px, 1.8vw, 16px); min-height: 38px; padding: 6px clamp(7px, 1.4vw, 16px); white-space: nowrap; }
 
 .big.second { background: #2fa893; box-shadow: 0 4px 0 #1f7c6c; }
 
@@ -109,9 +109,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #store-style { font: inherit; font-size: 14px; font-weight: 700; color: #8c2346; background: #fffaf3; border: 2px solid #ffc2d3; border-radius: 10px; min-height: 34px; padding: 2px 6px; }
 .market .panel { background: rgba(255, 250, 243, .96); border-radius: 20px; padding: 8px 12px 10px; box-shadow: 0 4px 18px rgba(60, 30, 40, .4); }
 .market header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-#store-tabs, #book-tabs { display: flex; gap: 4px; margin-right: auto; overflow-x: auto; }
-#store-tabs button, #book-tabs button { white-space: nowrap; font-size: 14px; font-weight: 700; min-height: 36px; padding: 4px 11px; border-radius: 99px; }
-#store-tabs button.on, #book-tabs button.on { background: #ffc2d3; color: #8c2346; }
+#store-tabs, #book-tabs, #garden-tabs { display: flex; gap: 4px; margin-right: auto; overflow-x: auto; }
+#store-tabs button, #book-tabs button, #garden-tabs button { white-space: nowrap; font-size: 14px; font-weight: 700; min-height: 36px; padding: 4px 11px; border-radius: 99px; }
+#store-tabs button.on, #book-tabs button.on, #garden-tabs button.on { background: #ffc2d3; color: #8c2346; }
 .market .big { font-size: 15px; padding: 6px 16px; white-space: nowrap; }
 .market .cards { display: flex; gap: 8px; overflow-x: auto; }
 .market section { flex: 0 0 148px; display: flex; flex-direction: column; background: #ffeef2; border-radius: 14px; padding: 4px 8px 8px; text-align: center; }

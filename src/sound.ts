@@ -97,6 +97,7 @@ export function playSong(instrument: Instrument): void {
   if (!context || !master) return;
   const { wave, volume, tail, octave, beat } = VOICES[instrument];
   const tune = SONGS[instrument][next[instrument]++ % SONGS[instrument].length]!;
+  duck(TUNES[tune].split(' ').reduce((sum, part) => sum + Number(part.split(':')[1] ?? '1'), 0) * beat + tail);
   song?.disconnect();
   song = context.createGain();
   song.connect(master);
@@ -146,4 +147,135 @@ export function playEffect(effect: 'cat' | 'dog' | 'boing' | 'launch' | 'hover' 
       sound('triangle', 880, 990, 0.12, 0.16, 0.22);
       break;
   }
+}
+
+// ---------- 背景音樂 ----------
+// 每種曲風有自己的和弦進行、速度和伴奏方式，旋律每小節從和弦音裡即興挑，聽起來不會一直重複。
+
+type ChordKind = 'maj' | 'min' | 'maj7' | 'min7' | 'dom7';
+const CHORD_STEPS: Record<ChordKind, number[]> = { maj: [0, 4, 7], min: [0, 3, 7], maj7: [0, 4, 7, 11], min7: [0, 3, 7, 10], dom7: [0, 4, 7, 10] };
+
+interface Groove {
+  /** 每分鐘幾拍；一拍分兩格（八分音符） */
+  bpm: number;
+  /** 搖擺感：反拍往後延多少（0 是平均） */
+  swing: number;
+  /** 一小節一個和弦："根音 種類" */
+  chords: string[];
+  volume: number;
+  /** 一小節 8 格，每格要彈什麼 */
+  play(at: number, step: number, chord: number[], root: number, beat: number, roll: () => number): void;
+}
+
+let bgm: GainNode | null = null;
+let groove: Groove | null = null;
+let musicTimer: number | null = null;
+let nextAt = 0;
+let stepIndex = 0;
+let seed = 1;
+const roll = (): number => {
+  seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+  return seed / 0x7fffffff;
+};
+const NOTE_INDEX = (name: string): number => NAMES.indexOf(name);
+const midiHz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
+
+/** 背景音樂用的一個音 */
+function note(wave: OscillatorType, midi: number, at: number, length: number, volume: number): void {
+  if (!context || !bgm) return;
+  tone(bgm, wave, midiHz(midi), at, length, volume);
+}
+
+const GROOVES: Record<string, Groove> = {
+  pop: {
+    bpm: 112, swing: 0, volume: 1, chords: ['C maj', 'G maj', 'A min', 'F maj'],
+    play(at, step, chord, root, beat, r) {
+      if (step % 4 === 0) note('triangle', root + 36 + (step === 4 ? 7 : 0), at, beat * 1.6, 0.32);
+      if (step === 2 || step === 6) for (const n of chord) note('square', root + 60 + n, at, beat * 0.5, 0.025);
+      if (step % 2 === 0 && r() < 0.7) note('triangle', root + 72 + chord[Math.floor(r() * chord.length)]!, at, beat * 0.9, 0.12);
+    },
+  },
+  piano: {
+    bpm: 70, swing: 0, volume: 1, chords: ['F maj7', 'E min7', 'D min7', 'C maj7'],
+    play(at, step, chord, root, beat, r) {
+      if (step === 0) note('sine', root + 36, at, beat * 8, 0.3);
+      const up = [...chord, ...chord.map((n) => n + 12)];
+      note('triangle', root + 60 + up[step % up.length]!, at, beat * 2.5, 0.09);
+      if (step === 5 && r() < 0.6) note('sine', root + 79 + chord[Math.floor(r() * chord.length)]!, at, beat * 3, 0.07);
+    },
+  },
+  jazz: {
+    bpm: 124, swing: 0.33, volume: 1, chords: ['D min7', 'G dom7', 'C maj7', 'A dom7'],
+    play(at, step, chord, root, beat, r) {
+      // 走路貝斯：每拍一個音，最後一拍往下一個和弦靠
+      if (step % 2 === 0) note('triangle', root + 36 + (step === 6 ? 11 : chord[(step / 2) % chord.length]!), at, beat * 1.7, 0.3);
+      if (step === 3 || (step === 6 && r() < 0.5)) for (const n of chord) note('triangle', root + 60 + n, at, beat * 0.8, 0.035);
+      if (r() < 0.3) note('sine', root + 72 + chord[Math.floor(r() * chord.length)]! + (r() < 0.2 ? 2 : 0), at, beat * 1.2, 0.1);
+    },
+  },
+  bossa: {
+    bpm: 100, swing: 0, volume: 1, chords: ['C maj7', 'D min7', 'E min7', 'D dom7'],
+    play(at, step, chord, root, beat, r) {
+      if (step === 0 || step === 3) note('sine', root + 36, at, beat * 2.4, 0.32);
+      if (step === 4 || step === 7) note('sine', root + 43, at, beat * 1.4, 0.26);
+      if ([0, 3, 5].includes(step)) for (const n of chord.slice(1)) note('triangle', root + 60 + n, at, beat * 1.1, 0.04);
+      if (step % 2 === 1 && r() < 0.35) note('sine', root + 76 + chord[Math.floor(r() * chord.length)]!, at, beat * 1.6, 0.08);
+    },
+  },
+  chiptune: {
+    bpm: 138, swing: 0, volume: 1, chords: ['A min', 'F maj', 'C maj', 'G maj'],
+    play(at, step, chord, root, beat, r) {
+      note('square', root + 36 + (step % 2 ? 12 : 0), at, beat * 0.45, 0.06);
+      note('square', root + 72 + chord[step % chord.length]!, at, beat * 0.4, 0.025);
+      if (step % 4 === 0 && r() < 0.8) note('triangle', root + 84 + chord[Math.floor(r() * chord.length)]!, at, beat * 1.5, 0.06);
+    },
+  },
+};
+
+function tick(): void {
+  if (!context || !bgm || !groove || context.state !== 'running') return;
+  const beat = 60 / groove.bpm / 2;
+  if (nextAt < context.currentTime) nextAt = context.currentTime + 0.05;
+  while (nextAt < context.currentTime + 0.4) {
+    const step = stepIndex % 8;
+    const [name, kind] = groove.chords[Math.floor(stepIndex / 8) % groove.chords.length]!.split(' ') as [string, ChordKind];
+    const at = nextAt + (step % 2 ? groove.swing * beat : 0);
+    groove.play(at, step, CHORD_STEPS[kind], NOTE_INDEX(name), beat, roll);
+    nextAt += beat;
+    stepIndex++;
+  }
+}
+
+/** 放哪一種背景音樂；null 是關掉 */
+export function setMusic(style: string | null): void {
+  const next = style ? (GROOVES[style] ?? null) : null;
+  if (next === groove) return;
+  groove = next;
+  stepIndex = 0;
+  seed = 7;
+  if (!groove) {
+    if (musicTimer !== null) clearInterval(musicTimer);
+    musicTimer = null;
+    bgm?.disconnect();
+    bgm = null;
+    return;
+  }
+  musicTimer ??= window.setInterval(() => {
+    if (context && master && !bgm) {
+      bgm = context.createGain();
+      bgm.gain.value = 0.55;
+      bgm.connect(master);
+    }
+    tick();
+  }, 120);
+}
+
+/** 互動家具彈奏時，背景音樂先小聲一點 */
+function duck(seconds: number): void {
+  if (!context || !bgm) return;
+  const now = context.currentTime;
+  bgm.gain.cancelScheduledValues(now);
+  bgm.gain.setValueAtTime(0.12, now);
+  bgm.gain.setValueAtTime(0.12, now + seconds);
+  bgm.gain.linearRampToValueAtTime(0.55, now + seconds + 1.5);
 }

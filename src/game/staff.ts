@@ -61,3 +61,28 @@ export function ratings({ speed, cook, oops, art, charm }: Traits): { label: str
 
 /** 這個位置現在有沒有在上班：外場要擴建一次，咖啡師和甜點師要擴建兩次才會自己做 */
 export const isWorking = (role: CrewRole, level: number): boolean => (role === 'helper' ? level >= 1 : level >= 2);
+
+// ---------- 店員成長 ----------
+
+/** 經驗值到這些數字時升級：Lv1 到 Lv5 */
+export const STAFF_XP = [0, 30, 80, 160, 280];
+export const MOST_STAFF_LEVEL = STAFF_XP.length;
+export const staffLevel = (xp: number): number => STAFF_XP.filter((need) => xp >= need).length;
+
+/** 上一天班拿多少經驗：底薪 10，服務越多客人越多 */
+export const workXp = (served: number): number => 10 + Math.floor(served / 3);
+/** 上課：一晚一次，花錢換經驗；等級越高越貴 */
+export const LESSON_XP = 40;
+export const lessonPrice = (level: number): number => 150 + level * 100;
+
+/** 升級後的個性：每升一級手腳快一點、穩一點、手藝和親切也進步 */
+export function grownTraits(traits: Traits, level: number): Traits {
+  const up = Math.max(0, level - 1);
+  return {
+    speed: traits.speed * (1 + up * 0.04),
+    cook: traits.cook * (1 - up * 0.04),
+    oops: traits.oops * (1 - up * 0.18),
+    art: traits.art + up * 0.02,
+    charm: traits.charm + up * 0.02,
+  };
+}

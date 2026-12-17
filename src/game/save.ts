@@ -12,6 +12,12 @@ import { ITEM_IDS, type ItemId } from './menu.ts';
 import { TASK_IDS, WEEK_KEYS, newWeekTally, type TaskId, type WeekTally } from './orders.ts';
 import { CREW_ROLES, STAFF_IDS, STARTERS, type CrewRole, type StaffId } from './staff.ts';
 import { LEVELS, PLACES, newShop, type PlaceId, type Shop } from './shop.ts';
+import { CROP_IDS, FIRST_PLOTS, MOST_PLOTS, type Plot } from './garden.ts';
+import { KEEP_REVIEWS, type Review } from './reviews.ts';
+import { FREE_TRACKS, TRACK_IDS, type TrackId } from './tracks.ts';
+import { SHOWCASE_SLOTS } from './showcase.ts';
+import { STYLE_IDS } from './furniture.ts';
+import type { PartyOffer } from './party.ts';
 
 const KEY = 'coffee-save-solo';
 
@@ -59,6 +65,23 @@ export interface Save {
   staff: StaffSave;
   /** 每隻寵物的心情和親密度 */
   petCare: Partial<Record<PetId, PetCare>>;
+  /** 菜園：每一格種了什麼（null 是空地） */
+  garden: (Plot | null)[];
+  /** 最近的客人評論，最新的在前面 */
+  reviews: Review[];
+  /** 買過的背景音樂，和現在放哪一首（null 是關掉） */
+  tracks: TrackId[];
+  track: TrackId | null;
+  /** 櫥窗每一格擺的甜點 */
+  showcase: (ItemId | null)[];
+  /** 這一天的包場預約：有沒有人想包場、接了沒 */
+  party: PartySave | null;
+}
+
+export interface PartySave {
+  offer: PartyOffer;
+  booked: boolean;
+  declined?: boolean;
 }
 
 export interface WeekSave {
@@ -76,12 +99,15 @@ export interface StaffSave {
   roles: Record<CrewRole, StaffId>;
   /** 沒在上班的人換下來的造型；排班時換回去 */
   looks: Partial<Record<StaffId, Look>>;
+  /** 每個人的經驗值，和最後一次上課是第幾天 */
+  xp: Partial<Record<StaffId, number>>;
+  lesson: Partial<Record<StaffId, number>>;
 }
 
 export const newWeek = (index: number): WeekSave => ({ index, tally: newWeekTally(), claimed: [], bonus: false });
-export const newStaff = (): StaffSave => ({ hired: Object.values(STARTERS), roles: { ...STARTERS }, looks: {} });
+export const newStaff = (): StaffSave => ({ hired: Object.values(STARTERS), roles: { ...STARTERS }, looks: {}, xp: {}, lesson: {} });
 
-export const newSave = (): Save => ({ version: 2, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petCare: {} });
+export const newSave = (): Save => ({ version: 2, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petCare: {}, garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
@@ -161,9 +187,37 @@ function checkStaff(saved: unknown, owned: readonly OwnedId[]): StaffSave {
   }
   const looks: StaffSave['looks'] = {};
   for (const id of hired) if (staff?.looks?.[id]) looks[id] = checkLook(staff.looks[id], 'helper', owned);
+  const xp = checkCounts(hired, staff?.xp);
+  const lesson = checkCounts(hired, staff?.lesson);
   // 重複排班的話，退回開店時的人。
-  if (new Set(Object.values(roles)).size < CREW_ROLES.length) return { hired, roles: { ...STARTERS }, looks };
-  return { hired, roles, looks };
+  if (new Set(Object.values(roles)).size < CREW_ROLES.length) return { hired, roles: { ...STARTERS }, looks, xp, lesson };
+  return { hired, roles, looks, xp, lesson };
+}
+
+function checkGarden(saved: unknown): (Plot | null)[] {
+  const plots = Array.isArray(saved) ? saved.slice(0, MOST_PLOTS) : [];
+  while (plots.length < FIRST_PLOTS) plots.push(null);
+  return plots.map((p: Partial<Plot> | null) =>
+    p && CROP_IDS.includes(p.crop as Plot['crop']) && isCount(p.age) && isCount(p.water) ? { crop: p.crop!, age: p.age, water: p.water, watered: p.watered === true } : null,
+  );
+}
+
+function checkReviews(saved: unknown): Review[] {
+  if (!Array.isArray(saved)) return [];
+  return saved
+    .filter((r: Partial<Review> | null) => r && isCount(r.day) && isCount(r.stars) && r.stars >= 1 && r.stars <= 5 && typeof r.who === 'string' && typeof r.text === 'string')
+    .slice(0, KEEP_REVIEWS)
+    .map((r: Review) => ({ day: r.day, stars: r.stars, who: r.who.slice(0, 40), text: r.text.slice(0, 80) }));
+}
+
+function checkParty(saved: unknown): PartySave | null {
+  const party = saved as Partial<PartySave> | null | undefined;
+  const offer = party?.offer;
+  if (!offer || !isCount(offer.day) || !STYLE_IDS.includes(offer.style) || !isCount(offer.need) || !isCount(offer.reward) || !Array.isArray(offer.lines)) return null;
+  const lines = offer.lines.filter((l) => l && ITEM_IDS.includes(l.item) && isCount(l.count) && l.count > 0);
+  if (lines.length === 0) return null;
+  const text = (t: unknown) => (typeof t === 'string' ? t.slice(0, 20) : '');
+  return { offer: { day: offer.day, host: text(offer.host), icon: text(offer.icon), event: text(offer.event), style: offer.style, need: offer.need, lines, reward: offer.reward }, booked: party.booked === true, ...(party.declined === true && { declined: true }) };
 }
 
 function checkCare(saved: unknown): Save['petCare'] {
@@ -204,6 +258,15 @@ export function loadSave(): Save | null {
       week: checkWeek(data.week, data.day!),
       staff: checkStaff(data.staff, wardrobe),
       petCare: checkCare(data.petCare),
+      garden: checkGarden(data.garden),
+      reviews: checkReviews(data.reviews),
+      tracks: [...new Set<TrackId>([...FREE_TRACKS, ...TRACK_IDS.filter((id) => Array.isArray(data.tracks) && data.tracks.includes(id))])],
+      track: data.track === null ? null : TRACK_IDS.includes(data.track as TrackId) && (FREE_TRACKS.includes(data.track!) || (Array.isArray(data.tracks) && data.tracks.includes(data.track!))) ? data.track! : 'pop',
+      showcase: Array.from({ length: SHOWCASE_SLOTS }, (_, i) => {
+        const id = Array.isArray(data.showcase) ? data.showcase[i] : null;
+        return id && ITEM_IDS.includes(id) ? id : null;
+      }),
+      party: checkParty(data.party),
     };
   } catch {
     return null;

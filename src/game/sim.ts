@@ -14,6 +14,10 @@ import { MOST_REGULARS, MOST_SPECIALS, REGULARS, REGULAR_CHANCE, REGULAR_PATIENC
 import { orderOf, type DeliveryOrder } from './orders.ts';
 import { PET_LURE } from './pets.ts';
 import { CREW_ROLES, PLAIN, type CrewRole, type Traits } from './staff.ts';
+import { REVIEW_CHANCE, type ReviewNote, type ReviewReason } from './reviews.ts';
+import { REQUEST_CHANCE, REQUEST_SONGS, REQUEST_TIP, effectOf, type MusicEffect } from './tracks.ts';
+import { SHOWCASE_CHANCE, showcaseArrival, showcaseScore } from './showcase.ts';
+import { PARTY_PATIENCE, PARTY_SPENDING, type PartyOffer } from './party.ts';
 
 export const DAY_SECONDS = 180;
 /** 打烊前這段時間不再有新客人 */
@@ -122,6 +126,17 @@ export interface DayStats {
   shipped: number;
   bonus: number;
   regulars: number;
+  /** 包場派對的報酬；客人點歌給的小費 */
+  party: number;
+  requests: number;
+}
+
+/** 今天的包場派對：每樣餐點放進箱子幾份了 */
+export interface PartyDay {
+  name: string;
+  lines: { item: ItemId; count: number; done: number }[];
+  reward: number;
+  finished: boolean;
 }
 
 /** 熟客或特別客人來過一次 */
@@ -166,12 +181,30 @@ export interface GameState {
   visits: Visit[];
   /** 今天送出去的餐點，給圖鑑用 */
   dishes: Partial<Record<ItemId, number>>;
+  /** 背景音樂的效果、口碑對來客的倍數、櫥窗裡的甜點 */
+  music: MusicEffect;
+  musicOn: boolean;
+  fame: number;
+  showcase: ItemId[];
+  /** 今天的包場派對 */
+  party: PartyDay | null;
+  /** 店裡有沒有點唱機 */
+  jukebox: boolean;
+  /** 客人今天留的評論 */
+  reviews: ReviewNote[];
 }
 
 /** 開店前從存檔帶進來的：店員的個性、開心的寵物有幾隻 */
 export interface DayExtras {
   crew?: Partial<Record<CrewRole, Traits>>;
   lure?: number;
+  /** 背景音樂（null 是關掉）；口碑對來客間隔的倍數 */
+  music?: MusicEffect | null;
+  fame?: number;
+  /** 櫥窗裡擺的甜點（材料已經扣過） */
+  showcase?: ItemId[];
+  /** 今天的包場派對；布置達標時報酬已經算進去 */
+  party?: PartyOffer | null;
 }
 
 export type GameEvent =
@@ -193,6 +226,12 @@ export type GameEvent =
   | { kind: 'guest'; text: string; x: number; y: number }
   /** 外送單湊齊了 */
   | { kind: 'shipped'; amount: number; x: number; y: number }
+  /** 派對餐點湊齊了 */
+  | { kind: 'party'; amount: number; x: number; y: number }
+  /** 客人留了評論 */
+  | { kind: 'review'; stars: number; x: number; y: number }
+  /** 客人用點唱機點歌 */
+  | { kind: 'request'; song: string; amount: number; x: number; y: number }
   /** 店員手滑要重做 */
   | { kind: 'oops'; x: number; y: number }
   | { kind: 'closed' };
@@ -219,7 +258,7 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     },
     goods: goods.slice(0, shelfRoom(layout)).map((stock) => ({ ...stock })),
     cheer: 0,
-    stats: { sales: 0, tips: 0, served: 0, lost: 0, goods: 0, sold: 0, made: 0, prepped: 0, arts: 0, orders: 0, shipped: 0, bonus: 0, regulars: 0 },
+    stats: { sales: 0, tips: 0, served: 0, lost: 0, goods: 0, sold: 0, made: 0, prepped: 0, arts: 0, orders: 0, shipped: 0, bonus: 0, regulars: 0, party: 0, requests: 0 },
     menuDay: day,
     pantry: { ...pantry },
     machines: Object.fromEntries(MACHINE_IDS.map((id) => [id, null])) as Record<MachineId, Job | null>,
@@ -229,8 +268,19 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     visited: [],
     visits: [],
     dishes: {},
+    music: effectOf(null),
+    musicOn: false,
+    fame: extras.fame ?? 1,
+    showcase: [...(extras.showcase ?? [])],
+    party: extras.party ? { name: `${extras.party.icon} ${extras.party.host}的${extras.party.event}`, lines: extras.party.lines.map((l) => ({ ...l, done: 0 })), reward: extras.party.reward, finished: false } : null,
+    jukebox: layout.items.some((item) => !item.away && KINDS[item.kind].play === 'jukebox'),
+    reviews: [],
+    ...(extras.music && { music: extras.music, musicOn: true }),
   };
 }
+
+/** 派對還缺的餐點 */
+export const partyNeeds = (party: PartyDay | null): ItemId[] => (party && !party.finished ? party.lines.filter((l) => l.done < l.count).map((l) => l.item) : []);
 
 // ---------- 操作 ----------
 
@@ -485,9 +535,12 @@ function checkTask(state: GameState, player: Player, task: Action): number | str
       return player.hands.length > 0 ? 0.3 : '手上沒有東西';
     case 'ship': {
       const { order } = state;
-      if (!order) return '今天沒有外送單';
-      if (order.done >= order.count) return '外送單已經完成了';
-      return player.hands.includes(order.item) ? 0.3 : `外送要的是${MENU[order.item].name}`;
+      const party = partyNeeds(state.party);
+      const shipping = order && order.done < order.count;
+      if (!shipping && party.length === 0) return order || state.party ? '外送和派對的餐點都齊了' : '今天沒有外送單';
+      if ((shipping && player.hands.includes(order.item)) || party.some((item) => player.hands.includes(item))) return 0.3;
+      const wanted = [...(shipping ? [order.item] : []), ...party].map((item) => MENU[item].name);
+      return `箱子要的是${[...new Set(wanted)].join('、')}`;
     }
     case 'walk':
       return 0.05;
@@ -526,6 +579,7 @@ function finishTask(state: GameState, player: Player, task: Action, events: Game
         if (customer.order.every((line) => line.served)) {
           nextStage(customer, 'eating');
           customer.eating = EAT_SECONDS * (customer.special ? SPECIALS[customer.special].eat : 1);
+          requestSong(state, customer, events);
         }
       } else {
         state.dirty[task.seat] = false;
@@ -562,15 +616,30 @@ function finishTask(state: GameState, player: Player, task: Action, events: Game
       player.hands = [];
       break;
     case 'ship': {
-      const order = state.order!;
-      while (order.done < order.count && player.hands.includes(order.item)) {
-        player.hands.splice(player.hands.indexOf(order.item), 1);
-        order.done++;
+      const { order, party } = state;
+      if (order && order.done < order.count) {
+        while (order.done < order.count && player.hands.includes(order.item)) {
+          player.hands.splice(player.hands.indexOf(order.item), 1);
+          order.done++;
+        }
+        if (order.done >= order.count) {
+          state.stats.orders += order.reward;
+          state.stats.shipped++;
+          events.push({ kind: 'shipped', amount: order.reward, x: player.x, y: player.y });
+        }
       }
-      if (order.done < order.count) break;
-      state.stats.orders += order.reward;
-      state.stats.shipped++;
-      events.push({ kind: 'shipped', amount: order.reward, x: player.x, y: player.y });
+      if (!party || party.finished) break;
+      for (const line of party.lines) {
+        while (line.done < line.count && player.hands.includes(line.item)) {
+          player.hands.splice(player.hands.indexOf(line.item), 1);
+          line.done++;
+        }
+      }
+      if (party.lines.some((l) => l.done < l.count)) break;
+      party.finished = true;
+      state.stats.party += party.reward;
+      state.reviews.push({ stars: 5, reason: 'party', look: 0 });
+      events.push({ kind: 'party', amount: party.reward, x: player.x, y: player.y });
       break;
     }
   }
@@ -662,11 +731,12 @@ function stepCustomer(state: GameState, customer: Customer, dt: number, events: 
   }
 
   if (customer.state === 'leaving') return;
-  customer.patience -= dt / (patienceSeconds(customer) * patienceOf(state.shop) * guestPatience(customer));
+  customer.patience -= dt / (patienceSeconds(customer) * patienceOf(state.shop) * guestPatience(customer) * moodPatience(state));
   if (customer.patience <= 0) {
     customer.patience = 0;
     customer.angry = true;
     state.stats.lost++;
+    if (random(state) < REVIEW_CHANCE * 1.5) writeReview(state, customer, customer.state === 'waiting' ? 2 : 1, customer.state === 'waiting' ? 'forgot' : 'angry', events);
     if (customer.guest || customer.special) state.visits.push({ guest: customer.guest, special: customer.special, happy: false, favourite: false });
     events.push({ kind: 'angry', x: customer.x, y: customer.y });
     leave(state, customer);
@@ -680,21 +750,48 @@ export function tipRate(scores: number[]): number {
 }
 
 const guestPatience = ({ guest, special }: Customer): number => (guest ? REGULAR_PATIENCE : special ? SPECIALS[special].patience : 1);
+/** 音樂和派對氣氛讓大家比較有耐心 */
+const moodPatience = (state: GameState): number => state.music.patience * (state.party ? PARTY_PATIENCE : 1);
+
+/** 客人留一則評論 */
+function writeReview(state: GameState, customer: Customer, stars: number, reason: ReviewReason, events: GameEvent[]): void {
+  state.reviews.push({ stars, reason, look: customer.look, ...(customer.guest && { guest: customer.guest }), ...(customer.special && { special: customer.special }) });
+  events.push({ kind: 'review', stars, x: customer.x, y: customer.y });
+}
+
+/** 吃得開心的客人為什麼給五顆星 */
+function happyReason(state: GameState, favourite: boolean): ReviewReason {
+  const reasons: ReviewReason[] = ['fast'];
+  if (favourite) reasons.push('favourite', 'favourite');
+  if (comfortStars(state.shop) >= 3) reasons.push('comfy');
+  if (state.musicOn) reasons.push('music');
+  if (state.showcase.length > 0) reasons.push('window');
+  return pick(state, reasons);
+}
+
+/** 店裡有點唱機，開始吃的客人偶爾會點歌，多給一點小費 */
+function requestSong(state: GameState, customer: Customer, events: GameEvent[]): void {
+  if (!state.jukebox || random(state) >= REQUEST_CHANCE) return;
+  state.stats.tips += REQUEST_TIP;
+  state.stats.requests++;
+  events.push({ kind: 'request', song: pick(state, REQUEST_SONGS), amount: REQUEST_TIP, x: customer.x, y: customer.y });
+}
 
 function pay(state: GameState, customer: Customer, events: GameEvent[]): void {
   const { guest, special, x, y } = customer;
   const total = customer.order.reduce((sum, line) => sum + MENU[line.item].price, 0);
-  const price = Math.round(total * spendingOf(state.shop) * dayInfo(state.day).spending * (special ? SPECIALS[special].price : 1));
+  const price = Math.round(total * spendingOf(state.shop) * dayInfo(state.day).spending * (special ? SPECIALS[special].price : 1) * (state.party ? PARTY_SPENDING : 1));
   const rate = tipRate(customer.scores);
-  const tip = Math.round(price * rate * (special ? SPECIALS[special].tip : 1));
+  const tip = Math.round(price * rate * (special ? SPECIALS[special].tip : 1) * state.music.tip);
   state.stats.sales += price;
   state.stats.tips += tip;
   state.stats.served++;
   for (const { item } of customer.order) state.dishes[item] = (state.dishes[item] ?? 0) + 1;
   events.push({ kind: 'paid', amount: price + tip, tip, x, y });
+  const favourite = guest !== undefined && customer.order.some((line) => line.item === favouriteOf(guest, menuOf(state.day)));
+  if (random(state) < REVIEW_CHANCE) writeReview(state, customer, rate >= 0.2 ? 5 : rate > 0 ? 4 : 3, rate >= 0.2 ? happyReason(state, favourite) : rate > 0 ? 'ok' : 'slow', events);
   if (!guest && !special) return;
   const happy = rate > 0;
-  const favourite = guest !== undefined && customer.order.some((line) => line.item === favouriteOf(guest, menuOf(state.day)));
   state.visits.push({ guest, special, happy, favourite });
   if (guest && happy) {
     state.stats.regulars++;
@@ -771,7 +868,8 @@ function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
   state.nextArrival -= dt;
   if (state.nextArrival > 0) return;
   const today = dayInfo(state.day);
-  state.nextArrival = arrivalInterval(state.day) * LEVELS[state.shop.level]!.arrival * today.arrival * (1 - state.lure * PET_LURE) * (0.7 + random(state) * 0.6);
+  const draw = state.fame * state.music.arrival * showcaseArrival(showcaseScore(state.showcase, today.likes));
+  state.nextArrival = arrivalInterval(state.day) * LEVELS[state.shop.level]!.arrival * today.arrival * (1 - state.lure * PET_LURE) * draw * (0.7 + random(state) * 0.6);
   // 門口排滿了，這位客人就不進來，也不算流失。
   if (state.customers.filter((c) => c.state === 'queue').length >= QUEUE.length) return;
 
@@ -783,12 +881,13 @@ function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
   const regulars = state.visited.length < MOST_REGULARS ? regularsOn(state.day).filter((id) => !state.visited.includes(id)) : [];
   const came = [...state.visits.map((v) => v.special), ...state.customers.map((c) => c.special)].filter((id): id is SpecialId => !!id);
   const specials = came.length < MOST_SPECIALS ? specialsOn(state.day).filter((id) => !came.includes(id)) : [];
-  const guest = regulars.length > 0 && random(state) < REGULAR_CHANCE ? pick(state, regulars) : undefined;
-  const special = !guest && specials.length > 0 && random(state) < SPECIAL_CHANCE ? pick(state, specials) : undefined;
-  // 天氣和節日推薦的餐點比較多人點；熟客點自己最愛的。
+  const guest = regulars.length > 0 && random(state) < REGULAR_CHANCE * state.music.regular ? pick(state, regulars) : undefined;
+  const special = !guest && specials.length > 0 && random(state) < SPECIAL_CHANCE * state.music.special ? pick(state, specials) : undefined;
+  // 天氣和節日推薦的餐點比較多人點；熟客點自己最愛的；也有人是被櫥窗吸引來的。
   const liked = menu.filter((id) => today.likes.includes(id));
   const favourite = guest && favouriteOf(guest, menu);
-  const first = favourite ?? (liked.length > 0 && random(state) < LIKE_CHANCE ? pick(state, liked) : pick(state, menu));
+  const shown = menu.filter((id) => state.showcase.includes(id));
+  const first = favourite ?? (shown.length > 0 && random(state) < SHOWCASE_CHANCE ? pick(state, shown) : liked.length > 0 && random(state) < LIKE_CHANCE ? pick(state, liked) : pick(state, menu));
   const order = [{ item: first, served: false }];
   const most = special ? SPECIALS[special].items : random(state) < TWO_ITEMS_CHANCE ? 2 : 1;
   while (order.length < most) {
@@ -860,6 +959,7 @@ export function settleKitchen(state: GameState): void {
 /** 時間到就打烊：正在吃的客人會付錢，還沒拿到餐的客人直接離開，不算流失。 */
 function closeShop(state: GameState, events: GameEvent[]): void {
   for (const customer of state.customers) if (customer.state === 'eating') pay(state, customer, events);
+  if (state.party && !state.party.finished) state.reviews.push({ stars: 2, reason: 'partyMiss', look: 0 });
   settleMachines(state, events);
   state.customers = [];
   state.dirty.fill(false);
@@ -911,8 +1011,9 @@ export function missingItems(state: GameState): Map<ItemId, number> {
   for (const c of state.customers) {
     if (c.state === 'waiting') for (const line of c.order) if (!line.served) add(line.item, 1);
   }
-  // 外送單還缺的也算。
+  // 外送單和派對還缺的也算。
   if (state.order) add(state.order.item, state.order.count - state.order.done);
+  if (state.party && !state.party.finished) for (const l of state.party.lines) add(l.item, l.count - l.done);
   for (const slots of Object.values(state.stations)) for (const slot of slots) if (slot) add(slot.item, -1);
   for (const p of state.players) {
     for (const item of p.hands) add(item, -1);

@@ -62,6 +62,9 @@ export class Overlay {
       else if (e.kind === 'flair') add(e, `${e.perfect ? '完美！✨' : '不錯 👍'} +${e.amount}`, e.perfect ? '#d6336c' : '#e0620d');
       else if (e.kind === 'guest') add(e, e.text, '#b0306a');
       else if (e.kind === 'shipped') add(e, `🛵 外送完成 +${e.amount}`, '#1d8f5a');
+      else if (e.kind === 'party') add(e, `🎉 派對餐點湊齊 +${e.amount}`, '#d6336c');
+      else if (e.kind === 'review') add(e, '⭐'.repeat(e.stars), '#c98a00');
+      else if (e.kind === 'request') add(e, `🎵 點歌〈${e.song}〉+${e.amount}`, '#6a3ab0');
       else if (e.kind === 'oops') add(e, '手滑了，重做 😵', '#7a4a2a');
     }
   }
@@ -96,11 +99,15 @@ export class Overlay {
         this.text('🧹', p.x, p.y - 20, 19);
       });
       state.customers.forEach((c) => this.customer(c));
-      const { order } = state;
+      const { order, party } = state;
       if (order) {
         const done = order.done >= order.count;
         // 貼在外送箱前面、靠地上，不會跟頭上的名牌和泡泡疊在一起。
         this.tag(done ? '🛵 ✓' : `🛵${MENU[order.item].icon}${order.done}/${order.count}`, this.project({ x: layout.ship.x, y: layout.ship.y + 0.4 }, 0.05), done ? 'rgba(29, 143, 90, .9)' : 'rgba(224, 98, 13, .9)');
+      }
+      if (party) {
+        const text = party.finished ? '🎉 ✓' : `🎉${party.lines.map((l) => `${MENU[l.item].icon}${l.done}/${l.count}`).join(' ')}`;
+        this.tag(text, this.project({ x: layout.ship.x, y: layout.ship.y + 0.4 }, order ? 1.05 : 0.05), party.finished ? 'rgba(29, 143, 90, .9)' : 'rgba(214, 51, 108, .9)');
       }
       for (const p of state.players) {
         if (p.id === HELPER) this.tag('店員', this.project(p, 2.05), 'rgba(34, 140, 110, .85)');

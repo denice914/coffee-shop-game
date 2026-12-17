@@ -101,6 +101,42 @@ interface Stage {
   parts: Record<MachineId, { object: THREE.Object3D; motion: Motion; base: THREE.Vector3 }>;
   /** 外送箱，有外送單時才出現 */
   ship: THREE.Group;
+  /** 門口的甜點櫥窗車，擺了甜點才出現 */
+  showcase: { group: THREE.Group; spots: FoodSpot[] };
+}
+
+/** 門口的甜點展示車：兩層木架、條紋小遮棚和「今日甜點」小牌 */
+function showcaseCart(): { group: THREE.Group; spots: FoodSpot[] } {
+  const WOOD = '#c98a52';
+  const s = new Shape();
+  for (const [x, z] of [[-0.55, -0.22], [0.55, -0.22], [-0.55, 0.22], [0.55, 0.22]] as const) s.box(0.06, 0.85, 0.06, WOOD, { at: [x, 0, z] }, 0.01);
+  for (const side of [-1, 1]) s.tube(0.13, 0.13, 0.04, '#6e4630', { at: [side * 0.45, 0.13, 0.27], rot: [Math.PI / 2, 0, 0] }, 14);
+  s.box(1.25, 0.05, 0.55, WOOD, { at: [0, 0.4, 0] }, 0.02).box(1.25, 0.05, 0.55, '#fff4e6', { at: [0, 0.82, 0] }, 0.02);
+  for (const x of [-0.6, 0.6]) s.box(0.04, 0.55, 0.04, WOOD, { at: [x, 0.85, -0.22] }, 0.01);
+  for (let i = 0; i < 6; i++) s.box(0.22, 0.04, 0.5, i % 2 ? '#ffffff' : '#ff8fa8', { at: [-0.55 + i * 0.22, 1.42, -0.05], rot: [0.35, 0, 0] }, 0.01);
+  for (let i = 0; i < 6; i++) s.ball(0.11, 0.06, 0.03, i % 2 ? '#ffffff' : '#ff8fa8', { at: [-0.55 + i * 0.22, 1.33, 0.2] }, 8);
+  const group = new THREE.Group().add(s.mesh());
+  group.add(
+    picture(0.7, 0.2, [0, 0.62, 0.29], 210, 60, (ctx, w, h) => {
+      ctx.fillStyle = '#7a4a2a';
+      ctx.beginPath();
+      ctx.roundRect(2, 2, w - 4, h - 4, 14);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = `bold 34px ${HAND}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🍰 今日甜點', w / 2, h / 2 + 2);
+    }),
+  );
+  const spots = [-0.38, 0, 0.38].map((x) => {
+    const spot = new FoodSpot();
+    spot.position.set(x, 0.85, 0.02);
+    spot.scale.setScalar(1.4);
+    group.add(spot);
+    return spot;
+  });
+  return { group, spots };
 }
 
 /** 紙箱和插著的小招牌 */
@@ -345,6 +381,11 @@ export class View {
     ship.scale.setScalar(1.2);
     ship.visible = false;
     root.add(ship);
+    const showcase = showcaseCart();
+    showcase.group.position.set(2.0, 0, depth + 0.75);
+    showcase.group.scale.setScalar(0.9);
+    showcase.group.visible = false;
+    root.add(showcase.group);
     this.scene.add(root);
 
     // 太陽、吊燈和吧台人員跟著店面大小移動。
@@ -372,6 +413,7 @@ export class View {
       parts,
       display: caseSpots(stations.dessert.center).map(({ at, size }) => spot(at[0], at[1], at[2], size)),
       ship,
+      showcase,
     };
   }
 
@@ -481,7 +523,7 @@ export class View {
     const today = dayInfo(state.day);
     this.weather.set(this.arranging ? 'sunny' : today.weather, this.arranging ? null : today.festival, this.stage.layout);
     this.lighting(state.phase === 'closed' && !this.arranging, this.arranging ? 'sunny' : today.weather);
-    this.stage.ship.visible = state.phase === 'open' && state.order !== null && !this.arranging;
+    this.stage.ship.visible = state.phase === 'open' && (state.order !== null || state.party !== null) && !this.arranging;
     if (live && !this.arranging) {
       this.crew.update(state, dt, this.time);
       this.updateShows(dt);
@@ -895,7 +937,14 @@ export class View {
     this.puffs = this.puffs.filter((p) => p.age < p.life);
   }
 
+  private updateShowcase(state: GameState): void {
+    const { group, spots } = this.stage.showcase;
+    group.visible = state.showcase.length > 0 && !this.arranging;
+    spots.forEach((spot, i) => spot.show(state.showcase[i] ?? null));
+  }
+
   private updateThings(state: GameState, dt: number): void {
+    this.updateShowcase(state);
     this.updateMachines(state, dt);
     this.updateDisplay(state);
     const { slots, served: plates, dishes, layout, furniture, goods } = this.stage;
@@ -985,7 +1034,7 @@ export class View {
     }
     test({ kind: 'trash' }, trash.x - 0.45, trash.x + 0.5, trash.y - 0.45, trash.y + 0.5, 1.1);
     const { ship } = this.stage.layout;
-    if (state.order) test({ kind: 'ship' }, ship.x - 0.45, ship.x + 0.45, ship.y - 0.45, ship.y + 0.5, 1.4);
+    if (state.order || state.party) test({ kind: 'ship' }, ship.x - 0.45, ship.x + 0.45, ship.y - 0.45, ship.y + 0.5, 1.4);
     const machine = this.machineTest(state, clientX, clientY);
     if (machine) found.push(machine);
     found.sort((a, b) => a.distance - b.distance);
