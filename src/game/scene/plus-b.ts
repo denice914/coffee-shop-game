@@ -238,7 +238,7 @@ export const WINTER_PLUS_MODELS: Record<WinterPlusKind, Build> = {
     for (let i = 1; i < 5; i++) s.ring(0.48 * Math.cos((i * 0.35)), 0.012, ICE, { at: [0, 0.48 * Math.sin(i * 0.35), 0], rot: FLAT });
     for (let i = 0; i < 10; i++) s.box(0.012, 0.1, 0.012, ICE, { at: [Math.cos(i * 0.63) * 0.47, 0.02, Math.sin(i * 0.63) * 0.47] }, 0);
     s.ring(0.22, 0.08, SNOW, { at: [0, 0, 0.42] }, Math.PI).tube(0.19, 0.19, 0.03, '#4a6a8a', { at: [0, 0.02, 0.45], rot: FLAT }, 16);
-    s.box(1, 0.04, 1, SNOW, {}, 0.02);
+    s.tube(0.52, 0.55, 0.03, SNOW, {}, 24);
     s.tube(0.25, 0.25, 0.04, '#7fc8ff', { at: [0, 0.03, 0.15] }, 14);
   },
   knitBed(s) {

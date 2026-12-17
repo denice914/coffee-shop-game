@@ -608,10 +608,10 @@ export const SKY_PLUS_MODELS: Record<SkyPlusKind, Build> = {
     // 粉藍圓墊後面立起一對大大的羽毛翅膀，翅膀上方浮著一個金色光環
     s.tube(0.34, 0.36, 0.12, '#bfe6ff', {}, 20).ball(0.32, 0.05, 0.32, '#e8f6ff', { at: [0, 0.12, 0] }, 14);
     for (const side of [-1, 1]) {
-      for (let i = 0; i < 5; i++) s.ball(0.07, 0.24 - i * 0.03, 0.05, i % 2 ? WHITE : '#ffe0ea', { at: [side * (0.2 + i * 0.09), 0.3 + i * 0.06, -0.22], rot: [0, 0, side * (-0.5 - i * 0.12)] }, 10);
-      s.ball(0.14, 0.12, 0.06, WHITE, { at: [side * 0.18, 0.24, -0.22] }, 10);
+      for (let i = 0; i < 5; i++) s.ball(0.07, 0.24 - i * 0.03, 0.05, i % 2 ? WHITE : '#ffe0ea', { at: [side * (0.16 + i * 0.09), 0.2 + i * 0.07, -0.28], rot: [0, 0, side * (-0.5 - i * 0.12)] }, 10);
+      s.ball(0.14, 0.12, 0.06, WHITE, { at: [side * 0.15, 0.16, -0.28] }, 10);
     }
-    s.ring(0.13, 0.025, SUN, { at: [0, 0.72, -0.22], rot: [1.2, 0, 0] });
+    s.ring(0.13, 0.025, SUN, { at: [0, 0.66, -0.28], rot: [1.2, 0, 0] });
   },
   skyBlimp(s, _glow, _deco, move) {
     // 雲朵台座上的支柱撐著一艘胖胖的飛船，慢慢地上下飄

@@ -1054,6 +1054,148 @@ const RETRO_PLUS = {
   discoBall: big('旋轉迪斯可球', '🪩', [1.6, 1.6, 2.8], 3200, 24, { kind: 'spin', at: [0, 2.1, 0], speed: 0.8 }),
 } satisfies Record<string, Furniture>;
 
+// ---------- 第二輪加的：後二十套補上寵物用品、大型擺設和一件吧台小物 ----------
+
+const CIRCUS_PLUS = {
+  lionPlush: counter('小獅子玩偶', '🦁', [0.3, 0.25, 0.35], 220, 3),
+  drumBed: petcare('大鼓貓窩', '🥁', [0.9, 0.9, 0.55], 440, 6, 'cat', [[0, 0.58, 0]]),
+  podiumDog: petcare('表演台階狗台', '🏅', [1.2, 0.8, 0.6], 460, 6, 'dog', [[0, 0.62, 0], [-0.4, 0.32, 0.05]]),
+  swingRide: big('旋轉飛椅', '🎪', [2.2, 2.2, 2.6], 3300, 24, { kind: 'spin', at: [0, 0, 0], speed: 0.8 }),
+} satisfies Record<string, Furniture>;
+
+const SPACE_PLUS = {
+  spaceLava: counter('太空熔岩燈', '🧪', [0.25, 0.25, 0.5], 260, 3),
+  capsuleBed: petcare('太空艙貓窩', '🥚', [0.9, 0.9, 1], 480, 6, 'cat', [[0, 0.22, 0.05]]),
+  craterBed: petcare('月球坑狗窩', '🌕', [1.2, 1.1, 0.3], 400, 5, 'dog', [[0, 0.1, 0]]),
+  radarDish: big('旋轉雷達天線', '📡', [1.8, 1.8, 2.8], 3300, 24, { kind: 'spin', at: [0, 1.1, 0], speed: 0.5 }),
+} satisfies Record<string, Furniture>;
+
+const CHINESE_PLUS = {
+  tangerineTray: counter('年柑果盤', '🍊', [0.35, 0.35, 0.25], 220, 3),
+  lanternBed: petcare('燈籠貓窩', '🏮', [1, 0.8, 0.8], 460, 6, 'cat', [[0, 0.14, 0.05]]),
+  pavilionDog: petcare('小涼亭狗屋', '⛩️', [1.1, 1.1, 1.3], 540, 7, 'dog', [[0, 0.16, 0]]),
+  spinLantern: big('走馬燈', '🏮', [1.6, 1.6, 2.6], 3200, 24, { kind: 'spin', at: [0, 0.9, 0], speed: 0.6 }),
+} satisfies Record<string, Furniture>;
+
+const JUNGLE_PLUS = {
+  frogFountain: counter('青蛙小噴泉', '🐸', [0.35, 0.35, 0.3], 240, 3),
+  nestBed: petcare('大鳥巢貓窩', '🪺', [0.9, 0.9, 0.9], 460, 6, 'cat', [[0, 0.72, 0]]),
+  hammockDog: petcare('吊床狗窩', '🌴', [1.6, 0.8, 1.2], 480, 6, 'dog', [[0, 0.42, 0]]),
+  monkeyVine: big('盪藤蔓的猴子', '🐒', [2, 1.3, 2.7], 3100, 24, { kind: 'rock', at: [0, 2.45, 0], speed: 1.5 }),
+} satisfies Record<string, Furniture>;
+
+const TOYBOX_PLUS = {
+  ringStacker: counter('套圈疊疊樂', '🎯', [0.25, 0.25, 0.4], 200, 3),
+  blockHouse: petcare('積木貓屋', '🧱', [1, 0.9, 1.2], 520, 7, 'cat', [[0, 1.0, 0], [0, 0.08, 0.2]]),
+  toyCarBed: petcare('玩具車狗床', '🚗', [1.4, 0.8, 0.7], 460, 6, 'dog', [[-0.1, 0.24, 0]]),
+  rockHorse: big('大木馬搖搖', '🐴', [2, 1, 2], 3000, 23, { kind: 'rock', at: [0, 0.05, 0], speed: 1.6 }),
+} satisfies Record<string, Furniture>;
+
+const LIBRARY_PLUS = {
+  owlBookends: counter('貓頭鷹書擋', '🦉', [0.45, 0.2, 0.3], 220, 3),
+  bookNook: petcare('書堆貓窩', '📚', [1, 0.9, 1.1], 480, 6, 'cat', [[0, 1.12, 0], [0.05, 0.1, 0.15]]),
+  armchairDog: petcare('小沙發狗床', '🛋️', [1.1, 0.9, 0.8], 460, 6, 'dog', [[0, 0.3, 0.05]]),
+  bookCarousel: big('旋轉書塔', '📖', [1.5, 1.5, 2.6], 3200, 24, { kind: 'spin', at: [0, 0.15, 0], speed: 0.4 }),
+} satisfies Record<string, Furniture>;
+
+const DESERT_PLUS = {
+  tagine: counter('塔吉鍋', '🫕', [0.35, 0.35, 0.35], 230, 3),
+  tentBed: petcare('小帳篷貓窩', '⛺', [1, 1, 1], 460, 6, 'cat', [[0, 0.1, 0.1]]),
+  cushionStack: petcare('疊疊坐墊狗窩', '🟫', [1.1, 1.1, 0.5], 420, 6, 'dog', [[0, 0.5, 0]]),
+  rockCamel: big('搖搖駱駝', '🐪', [2.1, 1.1, 2.2], 3200, 24, { kind: 'rock', at: [0, 0.05, 0], speed: 1.2 }),
+} satisfies Record<string, Furniture>;
+
+const STEAM_PLUS = {
+  pocketWatch: counter('大懷錶座', '⏱️', [0.35, 0.25, 0.4], 260, 3),
+  boilerBed: petcare('鍋爐貓窩', '🔥', [0.9, 0.9, 1.1], 500, 7, 'cat', [[0, 1.12, 0], [0, 0.12, 0.2]]),
+  minecartDog: petcare('礦車狗窩', '🛒', [1.3, 0.9, 0.7], 460, 6, 'dog', [[0, 0.22, 0]]),
+  gearTower: big('大齒輪塔', '⚙️', [2, 1.2, 2.7], 3300, 24, { kind: 'roll', at: [0, 1.45, 0.25], speed: 0.4 }),
+} satisfies Record<string, Furniture>;
+
+const FARM_PLUS = {
+  butterChurn: counter('攪奶油桶', '🧈', [0.3, 0.3, 0.55], 220, 3),
+  crateBed: petcare('蔬果箱貓窩', '🥕', [0.9, 0.8, 0.6], 400, 5, 'cat', [[0, 0.16, 0]]),
+  barnDog: petcare('紅穀倉狗屋', '🏚️', [1.1, 1, 1.3], 520, 7, 'dog', [[0, 0.06, 0.4]]),
+  farmCarousel: big('農場動物旋轉台', '🐮', [2, 2, 2.4], 3200, 24, { kind: 'spin', at: [0, 0.2, 0], speed: 0.5 }),
+} satisfies Record<string, Furniture>;
+
+const MUSIC_PLUS = {
+  harmonica: counter('口琴和音叉', '🎼', [0.4, 0.25, 0.25], 220, 3),
+  grandBed: petcare('平台鋼琴貓窩', '🎹', [1.1, 1, 0.9], 520, 7, 'cat', [[0.05, 0.62, 0]]),
+  guitarCase: petcare('吉他盒狗窩', '🎸', [1.4, 0.7, 0.6], 440, 6, 'dog', [[0.1, 0.16, 0]]),
+  bigTurntable: big('巨大唱盤', '💿', [2.1, 1.8, 1.4], 3200, 24, { kind: 'spin', at: [-0.2, 0.62, 0], speed: 1.2 }),
+} satisfies Record<string, Furniture>;
+
+const DINO_PLUS = {
+  digKit: counter('化石挖掘組', '🦴', [0.45, 0.3, 0.2], 220, 3),
+  eggBed: petcare('蛋殼貓窩', '🥚', [0.9, 0.9, 0.8], 440, 6, 'cat', [[0, 0.2, 0]]),
+  dinoNest: petcare('恐龍巢狗窩', '🪹', [1.2, 1.1, 0.4], 420, 6, 'dog', [[0, 0.14, 0]]),
+  pteroPole: big('翼龍旋轉柱', '🦅', [2.2, 2.2, 2.7], 3300, 24, { kind: 'spin', at: [0, 0, 0], speed: 0.7 }),
+} satisfies Record<string, Furniture>;
+
+const TIKI_PLUS = {
+  sandCastle: counter('小沙堡', '🏰', [0.4, 0.35, 0.35], 220, 3),
+  coconutBed: petcare('椰子殼貓窩', '🥥', [0.9, 0.9, 0.7], 420, 6, 'cat', [[0, 0.2, 0]]),
+  beachLounger: petcare('沙灘躺椅狗床', '🏖️', [1.4, 0.8, 0.7], 460, 6, 'dog', [[0.05, 0.34, 0]]),
+  surfWave: big('衝浪大浪', '🌊', [2.2, 1.3, 2.3], 3300, 24, { kind: 'rock', at: [0, 0.6, 0], speed: 1.3 }),
+} satisfies Record<string, Furniture>;
+
+const PALACE_PLUS = {
+  jewelBox: counter('珠寶盒', '💍', [0.35, 0.25, 0.3], 280, 3),
+  canopyBed: petcare('帷幔小床', '👑', [1, 0.9, 1.5], 560, 7, 'cat', [[0, 0.34, 0]]),
+  velvetSofa: petcare('絲絨狗沙發', '🛋️', [1.3, 0.8, 0.8], 500, 7, 'dog', [[0, 0.36, 0.05]]),
+  royalFountain: big('宮廷三層噴泉', '⛲', [2, 2, 2.6], 3400, 25, { kind: 'bob', at: [0, 2.35, 0], speed: 1.6 }),
+} satisfies Record<string, Furniture>;
+
+const NORDIC_PLUS = {
+  woodBirds: counter('木頭小鳥擺件', '🐦', [0.4, 0.2, 0.3], 200, 3),
+  feltCave: petcare('毛氈貓洞', '🧶', [0.9, 0.9, 0.7], 440, 6, 'cat', [[0, 0.08, 0.05], [0, 0.66, 0]]),
+  woodDogBed: petcare('原木狗床', '🪵', [1.2, 0.9, 0.45], 420, 6, 'dog', [[0, 0.18, 0]]),
+  hangingMobile: big('大型吊飾', '🪁', [2, 2, 2.8], 3100, 24, { kind: 'spin', at: [0, 2.4, 0], speed: 0.35 }),
+} satisfies Record<string, Furniture>;
+
+const SPOOKY_PLUS = {
+  witchHat: counter('女巫帽糖盒', '🧙', [0.35, 0.35, 0.45], 240, 3),
+  pumpkinBed: petcare('南瓜貓窩', '🎃', [0.9, 0.9, 0.8], 440, 6, 'cat', [[0, 0.16, 0.05]]),
+  cauldronDog: petcare('大鍋狗窩', '🫕', [1.1, 1.1, 0.6], 440, 6, 'dog', [[0, 0.4, 0]]),
+  ghostTree: big('幽靈繞圈樹', '👻', [2.1, 2.1, 2.6], 3300, 24, { kind: 'spin', at: [0, 0, 0], speed: 0.6 }),
+} satisfies Record<string, Furniture>;
+
+const SPORTS_PLUS = {
+  miniHoop: counter('桌上小籃框', '🏀', [0.3, 0.25, 0.5], 220, 3),
+  bleacherCat: petcare('看台貓跳台', '🏟️', [1.1, 0.9, 0.9], 480, 6, 'cat', [[0.3, 0.32, 0.2], [-0.3, 0.92, -0.2]]),
+  goalBed: petcare('球門狗窩', '🥅', [1.3, 0.8, 0.9], 460, 6, 'dog', [[0, 0.12, 0]]),
+  tetherball: big('繞柱球', '🏐', [2, 2, 2.6], 3000, 23, { kind: 'spin', at: [0, 0, 0], speed: 1.4 }),
+} satisfies Record<string, Furniture>;
+
+const ART_PLUS = {
+  brushRinse: counter('洗筆罐組', '🖌️', [0.4, 0.25, 0.35], 200, 3),
+  bucketBed: petcare('油漆桶貓窩', '🪣', [0.9, 0.9, 0.7], 420, 6, 'cat', [[0, 0.4, 0]]),
+  canvasTent: petcare('畫布帳篷狗窩', '🖼️', [1.1, 1.1, 1.1], 480, 6, 'dog', [[0, 0.08, 0.1]]),
+  spinArt: big('旋轉彩繪台', '🎨', [2, 2, 1.7], 3100, 24, { kind: 'spin', at: [0, 0.75, 0], speed: 1.6 }),
+} satisfies Record<string, Furniture>;
+
+const BAKERY_PLUS = {
+  standMixer: counter('攪拌機', '🥣', [0.35, 0.3, 0.45], 260, 3),
+  ovenBed: petcare('烤爐貓窩', '🍞', [1, 0.9, 1.1], 500, 7, 'cat', [[0, 1.12, -0.05], [0, 0.2, 0.15]]),
+  pretzelBed: petcare('蝴蝶餅狗墊', '🥨', [1.3, 1, 0.3], 400, 5, 'dog', [[0, 0.16, 0]]),
+  flourMill: big('麵粉磨坊', '🌾', [2, 1.7, 3], 3300, 24, { kind: 'roll', at: [0, 2.0, 0.72], speed: 0.6 }),
+} satisfies Record<string, Furniture>;
+
+const ROBOT_PLUS = {
+  coffeeBot: counter('咖啡小機器人', '🤖', [0.3, 0.3, 0.5], 280, 3),
+  chargePod: petcare('充電艙貓窩', '🔋', [0.9, 0.9, 1], 500, 7, 'cat', [[0, 0.2, 0.05]]),
+  metalKennel: petcare('金屬狗屋', '🏠', [1.1, 1, 1.2], 520, 7, 'dog', [[0, 0.06, 0.4]]),
+  gyroRings: big('陀螺儀環', '🌀', [1.8, 1.8, 2.7], 3400, 25, { kind: 'spin', at: [0, 1.5, 0], speed: 0.9 }),
+} satisfies Record<string, Furniture>;
+
+const WEST_PLUS = {
+  campKettle: counter('營火咖啡壺', '☕', [0.35, 0.3, 0.4], 230, 3),
+  barrelBed: petcare('木桶貓窩', '🛢️', [1, 0.8, 0.8], 440, 6, 'cat', [[0, 0.14, 0.05], [0, 0.82, 0]]),
+  wagonBed: petcare('篷車狗窩', '🐎', [1.4, 0.9, 1.2], 500, 7, 'dog', [[0, 0.34, 0.05]]),
+  windPump: big('西部風車水泵', '🌬️', [1.8, 1.6, 3], 3200, 24, { kind: 'roll', at: [0, 2.55, 0.25], speed: 0.8 }),
+} satisfies Record<string, Furniture>;
+
 export type SweetKind = keyof typeof SWEETS;
 export type StarKind = keyof typeof STARS_SET;
 export type ForestKind = keyof typeof FOREST;
@@ -1094,11 +1236,31 @@ export type WinterPlusKind = keyof typeof WINTER_PLUS;
 export type MagicPlusKind = keyof typeof MAGIC_PLUS;
 export type OceanPlusKind = keyof typeof OCEAN_PLUS;
 export type RetroPlusKind = keyof typeof RETRO_PLUS;
+export type CircusPlusKind = keyof typeof CIRCUS_PLUS;
+export type SpacePlusKind = keyof typeof SPACE_PLUS;
+export type ChinesePlusKind = keyof typeof CHINESE_PLUS;
+export type JunglePlusKind = keyof typeof JUNGLE_PLUS;
+export type ToyboxPlusKind = keyof typeof TOYBOX_PLUS;
+export type LibraryPlusKind = keyof typeof LIBRARY_PLUS;
+export type DesertPlusKind = keyof typeof DESERT_PLUS;
+export type SteamPlusKind = keyof typeof STEAM_PLUS;
+export type FarmPlusKind = keyof typeof FARM_PLUS;
+export type MusicPlusKind = keyof typeof MUSIC_PLUS;
+export type DinoPlusKind = keyof typeof DINO_PLUS;
+export type TikiPlusKind = keyof typeof TIKI_PLUS;
+export type PalacePlusKind = keyof typeof PALACE_PLUS;
+export type NordicPlusKind = keyof typeof NORDIC_PLUS;
+export type SpookyPlusKind = keyof typeof SPOOKY_PLUS;
+export type SportsPlusKind = keyof typeof SPORTS_PLUS;
+export type ArtPlusKind = keyof typeof ART_PLUS;
+export type BakeryPlusKind = keyof typeof BAKERY_PLUS;
+export type RobotPlusKind = keyof typeof ROBOT_PLUS;
+export type WestPlusKind = keyof typeof WEST_PLUS;
 /** 商店裡的家具 */
-export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind | SweetPlusKind | StarPlusKind | ForestPlusKind | TeaPlusKind | SkyPlusKind | GardenPlusKind | WinterPlusKind | MagicPlusKind | OceanPlusKind | RetroPlusKind;
+export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind | SweetPlusKind | StarPlusKind | ForestPlusKind | TeaPlusKind | SkyPlusKind | GardenPlusKind | WinterPlusKind | MagicPlusKind | OceanPlusKind | RetroPlusKind | CircusPlusKind | SpacePlusKind | ChinesePlusKind | JunglePlusKind | ToyboxPlusKind | LibraryPlusKind | DesertPlusKind | SteamPlusKind | FarmPlusKind | MusicPlusKind | DinoPlusKind | TikiPlusKind | PalacePlusKind | NordicPlusKind | SpookyPlusKind | SportsPlusKind | ArtPlusKind | BakeryPlusKind | RobotPlusKind | WestPlusKind;
 export type ItemKind = BaseKind | SaleKind;
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS };
+export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS, ...CIRCUS_PLUS, ...SPACE_PLUS, ...CHINESE_PLUS, ...JUNGLE_PLUS, ...TOYBOX_PLUS, ...LIBRARY_PLUS, ...DESERT_PLUS, ...STEAM_PLUS, ...FARM_PLUS, ...MUSIC_PLUS, ...DINO_PLUS, ...TIKI_PLUS, ...PALACE_PLUS, ...NORDIC_PLUS, ...SPOOKY_PLUS, ...SPORTS_PLUS, ...ART_PLUS, ...BAKERY_PLUS, ...ROBOT_PLUS, ...WEST_PLUS };
 
 export const STYLES = {
   sweets: { name: '🍓 草莓甜點屋', kinds: [...Object.keys(SWEETS), ...Object.keys(SWEETS_PLUS)] as SaleKind[] },
@@ -1111,26 +1273,26 @@ export const STYLES = {
   magic: { name: '🏰 魔法城堡', kinds: [...Object.keys(MAGIC), ...Object.keys(MAGIC_PLUS)] as SaleKind[] },
   ocean: { name: '🌊 海洋世界', kinds: [...Object.keys(OCEAN), ...Object.keys(OCEAN_PLUS)] as SaleKind[] },
   retro: { name: '📻 復古懷舊', kinds: [...Object.keys(RETRO), ...Object.keys(RETRO_PLUS)] as SaleKind[] },
-  circus: { name: '🎪 馬戲團', kinds: Object.keys(CIRCUS) as SaleKind[] },
-  space: { name: '🚀 太空站', kinds: Object.keys(SPACE) as SaleKind[] },
-  chinese: { name: '🏮 中華茶樓', kinds: Object.keys(CHINESE) as SaleKind[] },
-  jungle: { name: '🌴 叢林探險', kinds: Object.keys(JUNGLE) as SaleKind[] },
-  toybox: { name: '🧸 玩具積木', kinds: Object.keys(TOYBOX) as SaleKind[] },
-  library: { name: '📚 圖書館書房', kinds: Object.keys(LIBRARY) as SaleKind[] },
-  desert: { name: '🏜️ 沙漠綠洲', kinds: Object.keys(DESERT) as SaleKind[] },
-  steam: { name: '⚙️ 蒸氣龐克', kinds: Object.keys(STEAM) as SaleKind[] },
-  farm: { name: '🐄 快樂農場', kinds: Object.keys(FARM) as SaleKind[] },
-  music: { name: '🎻 音樂廳', kinds: Object.keys(MUSIC) as SaleKind[] },
-  dino: { name: '🦕 恐龍樂園', kinds: Object.keys(DINO) as SaleKind[] },
-  tiki: { name: '🏝️ 熱帶海灘', kinds: Object.keys(TIKI) as SaleKind[] },
-  palace: { name: '⚜️ 法式宮廷', kinds: Object.keys(PALACE) as SaleKind[] },
-  nordic: { name: '🌲 北歐簡約', kinds: Object.keys(NORDIC) as SaleKind[] },
-  spooky: { name: '🎃 萬聖南瓜', kinds: Object.keys(SPOOKY) as SaleKind[] },
-  sports: { name: '⚽ 運動場', kinds: Object.keys(SPORTS) as SaleKind[] },
-  art: { name: '🎨 美術工作室', kinds: Object.keys(ART) as SaleKind[] },
-  bakery: { name: '🥐 歐風麵包坊', kinds: Object.keys(BAKERY) as SaleKind[] },
-  robot: { name: '🤖 機器人實驗室', kinds: Object.keys(ROBOT) as SaleKind[] },
-  west: { name: '🤠 西部牛仔', kinds: Object.keys(WEST) as SaleKind[] },
+  circus: { name: '🎪 馬戲團', kinds: [...Object.keys(CIRCUS), ...Object.keys(CIRCUS_PLUS)] as SaleKind[] },
+  space: { name: '🚀 太空站', kinds: [...Object.keys(SPACE), ...Object.keys(SPACE_PLUS)] as SaleKind[] },
+  chinese: { name: '🏮 中華茶樓', kinds: [...Object.keys(CHINESE), ...Object.keys(CHINESE_PLUS)] as SaleKind[] },
+  jungle: { name: '🌴 叢林探險', kinds: [...Object.keys(JUNGLE), ...Object.keys(JUNGLE_PLUS)] as SaleKind[] },
+  toybox: { name: '🧸 玩具積木', kinds: [...Object.keys(TOYBOX), ...Object.keys(TOYBOX_PLUS)] as SaleKind[] },
+  library: { name: '📚 圖書館書房', kinds: [...Object.keys(LIBRARY), ...Object.keys(LIBRARY_PLUS)] as SaleKind[] },
+  desert: { name: '🏜️ 沙漠綠洲', kinds: [...Object.keys(DESERT), ...Object.keys(DESERT_PLUS)] as SaleKind[] },
+  steam: { name: '⚙️ 蒸氣龐克', kinds: [...Object.keys(STEAM), ...Object.keys(STEAM_PLUS)] as SaleKind[] },
+  farm: { name: '🐄 快樂農場', kinds: [...Object.keys(FARM), ...Object.keys(FARM_PLUS)] as SaleKind[] },
+  music: { name: '🎻 音樂廳', kinds: [...Object.keys(MUSIC), ...Object.keys(MUSIC_PLUS)] as SaleKind[] },
+  dino: { name: '🦕 恐龍樂園', kinds: [...Object.keys(DINO), ...Object.keys(DINO_PLUS)] as SaleKind[] },
+  tiki: { name: '🏝️ 熱帶海灘', kinds: [...Object.keys(TIKI), ...Object.keys(TIKI_PLUS)] as SaleKind[] },
+  palace: { name: '⚜️ 法式宮廷', kinds: [...Object.keys(PALACE), ...Object.keys(PALACE_PLUS)] as SaleKind[] },
+  nordic: { name: '🌲 北歐簡約', kinds: [...Object.keys(NORDIC), ...Object.keys(NORDIC_PLUS)] as SaleKind[] },
+  spooky: { name: '🎃 萬聖南瓜', kinds: [...Object.keys(SPOOKY), ...Object.keys(SPOOKY_PLUS)] as SaleKind[] },
+  sports: { name: '⚽ 運動場', kinds: [...Object.keys(SPORTS), ...Object.keys(SPORTS_PLUS)] as SaleKind[] },
+  art: { name: '🎨 美術工作室', kinds: [...Object.keys(ART), ...Object.keys(ART_PLUS)] as SaleKind[] },
+  bakery: { name: '🥐 歐風麵包坊', kinds: [...Object.keys(BAKERY), ...Object.keys(BAKERY_PLUS)] as SaleKind[] },
+  robot: { name: '🤖 機器人實驗室', kinds: [...Object.keys(ROBOT), ...Object.keys(ROBOT_PLUS)] as SaleKind[] },
+  west: { name: '🤠 西部牛仔', kinds: [...Object.keys(WEST), ...Object.keys(WEST_PLUS)] as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);
