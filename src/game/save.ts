@@ -25,7 +25,21 @@ import { KEEP_PHOTOS, KEEP_POSTS, type Post } from './social.ts';
 import { RATING_DAYS, ratingsFrom, type Rating } from './reviews.ts';
 import { PLACES as AWARD_PLACES, type Award } from './contest.ts';
 
-const KEY = 'coffee-save-solo';
+/** 單人和雙人（自己當店長）的店分開存 */
+let KEY = 'coffee-save-solo';
+/** 加入朋友的店時，店在朋友手機上，這支手機不存檔 */
+let readOnly = false;
+
+/** 換成雙人的店：要在讀存檔之前呼叫 */
+export function useCoopSlot(): void {
+  KEY = 'coffee-save-coop';
+  PHOTO_KEY = 'coffee-photos-coop';
+}
+
+/** 當店員時不存檔，免得蓋掉自己單人的店 */
+export function stopSaving(): void {
+  readOnly = true;
+}
 
 /** 一種商品的庫存、定價，和有沒有上架 */
 export interface Owned {
@@ -357,7 +371,7 @@ export function parseSave(text: string): Save | null {
 // ---------- 相簿 ----------
 
 /** 發文的照片另外存，存檔才不會變得太大 */
-const PHOTO_KEY = 'coffee-photos-solo';
+let PHOTO_KEY = 'coffee-photos-solo';
 
 export interface Photo {
   day: number;
@@ -377,6 +391,7 @@ export function loadPhotos(): Photo[] {
 
 /** 存不下就少存幾張；全部存不進去回傳 false */
 export function writePhotos(photos: Photo[]): boolean {
+  if (readOnly) return true;
   for (let n = Math.min(photos.length, KEEP_PHOTOS); n >= 0; n--) {
     try {
       localStorage.setItem(PHOTO_KEY, JSON.stringify(photos.slice(0, n)));
@@ -389,6 +404,7 @@ export function writePhotos(photos: Photo[]): boolean {
 }
 
 export function writeSave(save: Save): boolean {
+  if (readOnly) return true;
   try {
     localStorage.setItem(KEY, JSON.stringify(save));
     return true;

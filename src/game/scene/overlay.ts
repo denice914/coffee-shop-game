@@ -26,6 +26,8 @@ const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sa
 
 export class Overlay {
   private readonly ctx: CanvasRenderingContext2D;
+  /** 雙人模式：另一位玩家的編號和頭上的名字 */
+  partner: { id: string; name: string } | null = null;
   private floaters: Floater[] = [];
   private time = 0;
   private width = 0;
@@ -123,6 +125,9 @@ export class Overlay {
         else this.tasks(p, layout, state);
       }
     } else for (const p of state.players) this.tasks(p, layout, state);
+    // 雙人模式：另一位玩家頭上標名字
+    const partner = this.partner && state.players.find((p) => p.id === this.partner!.id);
+    if (partner) this.tag(this.partner!.name, this.project(partner, 2.15), 'rgba(232, 90, 140, .9)');
     this.drawFloaters(dt);
   }
 

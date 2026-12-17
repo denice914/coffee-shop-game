@@ -22,8 +22,12 @@ export class Peer {
   private closed = false;
   private readonly events: PeerEvents;
 
-  constructor(role: Role, useStun: boolean, events: PeerEvents) {
+  private readonly gatherMs: number;
+
+  /** gatherMs：等 STUN 找位址最多幾毫秒（測試頁用 10 秒，遊戲用 3 秒就夠） */
+  constructor(role: Role, useStun: boolean, events: PeerEvents, gatherMs = GATHER_TIMEOUT_MS) {
     this.events = events;
+    this.gatherMs = gatherMs;
     this.pc = new RTCPeerConnection({ iceServers: useStun ? [{ urls: STUN_URL }] : [] });
     const report = (name: string, state: () => string) => () => {
       if (!this.closed) events.onState(name, state());
@@ -90,14 +94,14 @@ export class Peer {
     channel.addEventListener('message', (event) => !this.closed && this.events.onMessage(event.data));
   }
 
-  /** 等 ICE gathering 完成。STUN 連不上時最多等 10 秒，用已經找到的 candidate 繼續。 */
+  /** 等 ICE gathering 完成。STUN 連不上時最多等 gatherMs，用已經找到的 candidate 繼續。 */
   private async gathered(): Promise<RTCSessionDescription> {
     if (this.pc.iceGatheringState !== 'complete') {
       await new Promise<void>((resolve) => {
         const timer = setTimeout(() => {
           this.events.onState('ICE gathering', '逾時，用目前找到的位址繼續');
           resolve();
-        }, GATHER_TIMEOUT_MS);
+        }, this.gatherMs);
         this.pc.addEventListener('icegatheringstatechange', () => {
           if (this.pc.iceGatheringState !== 'complete') return;
           clearTimeout(timer);

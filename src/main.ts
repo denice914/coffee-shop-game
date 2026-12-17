@@ -35,7 +35,11 @@ import {
   type StuffId,
 } from './game/kitchen.ts';
 import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, buyChance, highestPrice, shelfRoom, type GoodsId, type Stock } from './game/goods.ts';
-import { loadPhotos, loadSave, newSave, newWeek, writePhotos, writeSave, type Owned, type Photo, type Save } from './game/save.ts';
+import { loadPhotos, loadSave, newSave, newWeek, stopSaving, useCoopSlot, writePhotos, writeSave, type Owned, type Photo, type Save } from './game/save.ts';
+import { Coop } from './coop.ts';
+import { Help } from './help.ts';
+import type { Message } from './net/protocol.ts';
+import type { Shop } from './game/shop.ts';
 import { DECOR_IDS, DECOR_INFO, ownsDecor, type DecorId, type StyleDecorId } from './game/decors.ts';
 import { LEVELS, PLACES, PLACE_IDS, comfortStars, decorOf, expanded, layoutOf, petComfort } from './game/shop.ts';
 import {
@@ -64,7 +68,6 @@ import { COUNTER_BACK, ROOMS, findSpot, flipped, isShelfBlocked, problem, resetI
 import {
   DAY_SECONDS,
   LAST_ENTRY_SECONDS,
-  HELPER,
   act,
   createDay,
   flair,
@@ -83,7 +86,7 @@ import {
 import { HAPPY_MOOD, MOOD_DROP, PETS, PET_COMFORT, PET_HEARTS, PET_IDS, TREATS, TREAT_IDS, careOf, moodText, petHeartsOf, petLimit, type PetId, type PetTreat } from './game/pets.ts';
 import { loadAvatars } from './game/scene/people.ts';
 import { View } from './game/view.ts';
-import { EMOTES, PLAYER_EMOTES } from './game/emotes.ts';
+import { EMOTES, PLAYER_EMOTES, type EmoteId } from './game/emotes.ts';
 import { Wardrobe } from './wardrobe.ts';
 import { ArtGame, type Grade } from './artgame.ts';
 import { clockIcon, clockText } from './game/clock.ts';
@@ -95,7 +98,15 @@ import { ACCESSORY_IDS, GIFTS, OUTFIT_IDS, type Look, type OwnedId } from './gam
 import { isSoundOn, playEffect, playSong, setMusic, setSound, unlockSound } from './sound.ts';
 
 const STEP = 1 / 30;
-const ME = 'solo';
+/** 雙人模式：host 是自己開店（店長），guest 是加入朋友的店（店員）；null 是單人 */
+const COOP = sessionStorage.getItem('coop') as 'host' | 'guest' | null;
+if (COOP === 'host') useCoopSlot();
+if (COOP === 'guest') stopSaving();
+/** 店長在規則裡叫 solo，店員叫 friend */
+const HOST_ID = 'solo';
+const FRIEND = 'friend';
+const ME = COOP === 'guest' ? FRIEND : HOST_ID;
+const playerIds = (): string[] => (COOP ? [HOST_ID, FRIEND] : [HOST_ID]);
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
@@ -103,6 +114,9 @@ const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'pantry' | 'arrange' | 'wardrobe' | 'trophies' | 'book' | 'garden' | 'photo' | 'contest' | 'backup';
 
 let save: Save = loadSave() ?? newSave();
+/** 店員自己的人物造型（之後 save 會換成店長的店） */
+const myLook: Look = save.looks.me;
+const help = new Help();
 const view = createView();
 let state: GameState = newDay();
 let screen: Screen = 'title';
@@ -110,7 +124,7 @@ let picking: StationId | MachineId | 'pet' | null = null;
 let ready = false;
 
 function newDay(): GameState {
-  return createDay(save.day, crypto.getRandomValues(new Uint32Array(1))[0]!, save.shop, [ME], shelfStock(), save.pantry, dayExtras());
+  return createDay(save.day, crypto.getRandomValues(new Uint32Array(1))[0]!, save.shop, playerIds(), shelfStock(), save.pantry, dayExtras());
 }
 
 /** 排班店員的個性，和今天有幾隻開心的寵物 */
@@ -172,7 +186,7 @@ function shelfStock(): Stock[] {
 /** 打烊後的店：沒有客人，照目前的店型和地點顯示。機器和菜單看明天的。 */
 function closedShop(): GameState {
   keepPantry();
-  return { ...createDay(Math.max(1, save.day - 1), 0, save.shop, [ME], shelfStock(), save.pantry, { showcase: plannedShowcase() }), phase: 'closed', timeLeft: 0, menuDay: save.day };
+  return { ...createDay(Math.max(1, save.day - 1), 0, save.shop, playerIds(), shelfStock(), save.pantry, { showcase: plannedShowcase() }), phase: 'closed', timeLeft: 0, menuDay: save.day };
 }
 
 /** 打烊後備的料：機器裡的先收好，再存進存檔。換掉打烊後的店之前一定要先做。 */
@@ -214,7 +228,9 @@ function go(next: Screen): void {
   $('pause').hidden = next !== 'playing';
   $('sound').hidden = next !== 'playing' && next !== 'evening';
   $('emote-pill').hidden = next !== 'playing' && next !== 'evening';
+  $('help-pill').hidden = next !== 'playing' && next !== 'evening';
   showEmotes(false);
+  coopScreen(next);
   $('dock').hidden = next !== 'playing';
   closePicker();
   if (next === 'title') showTitle();
@@ -232,7 +248,10 @@ for (const id of PLAYER_EMOTES) {
   const { icon, name } = EMOTES[id];
   const button = document.createElement('button');
   button.append(Object.assign(document.createElement('i'), { textContent: icon }), Object.assign(document.createElement('b'), { textContent: name }));
-  button.addEventListener('click', () => view.emote(id, state));
+  button.addEventListener('click', () => {
+    view.emote(id, state, ME);
+    coop?.send({ t: 'emote', id, who: ME });
+  });
   $('emotes').append(button);
 }
 $('emote-pill').addEventListener('click', () => showEmotes($('emotes').hidden === true));
@@ -245,9 +264,224 @@ function showTitle(): void {
   $('play').textContent = started ? '繼續經營' : '開店';
   $('reset').hidden = !started;
   $('title-wardrobe').hidden = !ready;
+  $('coop-buttons').hidden = COOP !== null;
+  $('leave-coop').hidden = COOP === null;
+  if (!COOP) return;
+  // 雙人：店長的店另外存；店員不存檔，也不換自己單人的造型
+  $('title-info').textContent =
+    COOP === 'host'
+      ? `雙人的店（你是店長）｜第 ${save.day} 天｜🪙 ${save.coins}`
+      : '加入朋友的店（你是店員）｜店長負責存檔、採買和布置';
+  $('play').textContent = ready ? '連線' : $('play').textContent;
+  $('reset').hidden = COOP === 'guest' || !started;
+  $('title-wardrobe').hidden = COOP === 'guest' || !ready;
+  $('open-backup').hidden = COOP === 'guest';
+}
+
+// ---------- 雙人模式 ----------
+
+/** 店長每隔幾毫秒送一次店裡的狀況 */
+const SNAP_MS = 100;
+/** 存檔就算沒變，也隔幾毫秒重送一次 */
+const SAVE_EVERY_MS = 3000;
+let friendReady = false;
+let meReady = false;
+let outbox: GameEvent[] = [];
+let snapAt = 0;
+let sentShop: Shop | null = null;
+let sentSave: Save | null = null;
+let sentSaveAt = 0;
+let looksJson = '';
+/** 店員：店長一開始送來的店面還沒到 */
+let waitingSnap = true;
+
+const coop: Coop | null = COOP
+  ? new Coop(COOP, {
+      helloLook: () => (COOP === 'guest' ? myLook : undefined),
+      onHelloLook: (look) => {
+        if (COOP === 'host') view.setPlayerLook(FRIEND, look as Look);
+      },
+      onConnected,
+      onLost,
+      onMessage: (message) => (COOP === 'host' ? hostReceive(message) : guestReceive(message)),
+      onLeave: () => {
+        sessionStorage.removeItem('coop');
+        location.reload();
+      },
+    })
+  : null;
+if (COOP) {
+  document.body.classList.add('guest-' + COOP);
+  if (COOP === 'guest') document.body.classList.add('guest');
+  view.setPartner(COOP === 'host' ? FRIEND : HOST_ID, COOP === 'host' ? '朋友' : '店長');
+  if (COOP === 'guest') view.setPlayerLook(FRIEND, myLook);
+}
+
+function onConnected(): void {
+  if (COOP === 'host') {
+    sentShop = sentSave = null;
+    friendReady = false;
+    if (screen === 'title') showEvening();
+    else if (screen === 'evening') nextDayLabel();
+    if (screen === 'paused') coopScreen('paused');
+  } else waitingSnap = true;
+  if (help.isNew) help.open();
+}
+
+function onLost(): void {
+  if (COOP === 'host') {
+    friendReady = false;
+    if (screen === 'playing') go('paused');
+    else if (screen === 'paused') coopScreen('paused');
+    else if (screen === 'evening') nextDayLabel();
+    tell('朋友斷線了');
+    return;
+  }
+  // 店員：重新掃店長的新碼就能接回
+  meReady = false;
+  void coop!.open('和店長的連線中斷了（手機切走或關螢幕太久會這樣）。\n請店長在暫停畫面按「重新連線朋友」，再掃新的碼。\n\n');
+}
+
+function hostReceive(message: Message): void {
+  switch (message.t) {
+    case 'act':
+      act(state, FRIEND, message.action as Action);
+      break;
+    case 'flair':
+      if (screen === 'playing') showEvents(flair(state, FRIEND, message.item as ItemId, message.grade as Grade));
+      break;
+    case 'emote':
+      view.emote(message.id as EmoteId, state, FRIEND);
+      break;
+    case 'ready':
+      friendReady = message.on;
+      if (screen === 'evening') nextDayLabel();
+      if (message.on) tell('朋友準備好了！');
+      break;
+  }
+}
+
+function guestReceive(message: Message): void {
+  switch (message.t) {
+    case 'snap': {
+      // 店面沒變就沿用同一個物件，畫面才不會重蓋整間店。
+      const shop = (message.shop as Shop | undefined) ?? state.shop;
+      if (message.save) {
+        save = message.save as Save;
+        const json = JSON.stringify(save.looks);
+        if (json !== looksJson) {
+          looksJson = json;
+          view.wear(save.looks);
+        }
+      }
+      state = { ...(message.state as Omit<GameState, 'shop'>), shop };
+      pending = 0;
+      waitingSnap = false;
+      showEvents(message.events as GameEvent[]);
+      follow(message.screen);
+      break;
+    }
+    case 'result':
+      $('result-title').textContent = message.title;
+      $('result-table').replaceChildren(
+        ...message.rows.map((cells) => {
+          const row = document.createElement('tr');
+          row.append(...cells.map((text) => Object.assign(document.createElement('td'), { textContent: text })));
+          return row;
+        }),
+      );
+      $('result-note').textContent = message.note;
+      go('result');
+      break;
+    case 'emote':
+      view.emote(message.id as EmoteId, state, message.who);
+      break;
+  }
+}
+
+/** 店長的畫面：營業、暫停、結算或打烊後 */
+function hostScreen(): string {
+  if (screen === 'playing') return help.isOpen ? 'paused' : 'playing';
+  if (screen === 'paused' || screen === 'result') return screen;
+  return 'evening';
+}
+
+function sendSnap(now: number): void {
+  snapAt = now;
+  const { shop, ...rest } = state;
+  const message: Extract<Message, { t: 'snap' }> = { t: 'snap', state: rest, screen: hostScreen(), events: outbox };
+  outbox = [];
+  if (shop !== sentShop) {
+    message.shop = shop;
+    sentShop = shop;
+  }
+  if (save !== sentSave || now - sentSaveAt > SAVE_EVERY_MS) {
+    message.save = save;
+    sentSave = save;
+    sentSaveAt = now;
+  }
+  coop!.send(message);
+}
+
+/** 店員跟著店長換畫面 */
+function follow(host: string): void {
+  if (host === 'playing') {
+    if (screen !== 'playing') {
+      meReady = false;
+      go('playing');
+    }
+  } else if (host === 'paused') {
+    if (screen === 'playing') go('paused');
+  } else if (host === 'evening') {
+    if (screen === 'playing' || screen === 'paused' || screen === 'title') guestEvening();
+  }
+}
+
+/** 店員的打烊後：只能逛逛、備料、做表情，準備好就按「準備好了」 */
+function guestEvening(): void {
+  if (waitingSnap) return;
+  go('evening');
+  nextDayLabel();
+}
+
+function toggleReady(): void {
+  meReady = !meReady;
+  coop?.send({ t: 'ready', on: meReady });
+  nextDayLabel();
+}
+
+function nextDayLabel(): void {
+  const text =
+    COOP === 'guest'
+      ? meReady
+        ? '已準備好，等店長開店…'
+        : '準備好了 ✋'
+      : COOP === 'host' && coop?.connected && !friendReady
+        ? `開始第 ${save.day} 天（等朋友準備）`
+        : `開始第 ${save.day} 天`;
+  $('next-day').textContent = text;
+}
+
+/** 雙人模式下各個畫面要多顯示或藏起來的東西 */
+function coopScreen(next: Screen): void {
+  if (!COOP) return;
+  if (next === 'paused') {
+    const guest = COOP === 'guest';
+    const lost = COOP === 'host' && !coop?.connected;
+    $('resume').hidden = guest;
+    $('quit').hidden = guest;
+    $('relink').hidden = !lost;
+    $('pause-note').hidden = !guest && !lost;
+    $('pause-note').textContent = guest ? '店長按了暫停，等店長回來' : '朋友斷線了。按「重新連線朋友」再互掃一次 QR 碼，就能接著玩。';
+  }
+  if (COOP === 'host' && next === 'result' && coop?.connected) {
+    const rows = [...$('result-table').querySelectorAll('tr')].map((tr) => [...tr.cells].map((td) => td.textContent ?? ''));
+    coop.send({ t: 'result', title: $('result-title').textContent ?? '', rows, note: $('result-note').textContent ?? '' });
+  }
 }
 
 function startDay(): void {
+  friendReady = false;
   keepPantry();
   state = newDay();
   // 櫥窗：每格用掉一份材料做展示品，材料不夠的那格今天空著。
@@ -423,7 +657,7 @@ function finishDay(): void {
 function showEvening(): void {
   ensureParty();
   state = closedShop();
-  $('next-day').textContent = `開始第 ${save.day} 天`;
+  nextDayLabel();
   $('open-store').textContent = SALE_KINDS.some(canClaim) ? '家具商店 🎁' : '家具商店';
   // 上架的商品賣完了，提醒去補貨。
   $('open-goods').textContent = state.goods.some((s) => s.count === 0) ? '貨架商品 ❗' : '貨架商品';
@@ -1620,7 +1854,7 @@ function treatPet(index: number, id: PetId, treat: PetTreat, key: string): void 
   const after = { mood: Math.min(100, care.mood + mood), love: care.love + love };
   if (!pay(price, { petCare: { ...save.petCare, [id]: after } })) return;
   treated.add(key);
-  view.treatPet(index, treat, state.players.find((p) => p.id !== HELPER)!);
+  view.treatPet(index, treat, me());
   playEffect(treat === 'ball' ? 'boing' : PETS[id].kind);
   if (petHeartsOf(after.love) > before) {
     playEffect('sparkle');
@@ -1631,7 +1865,9 @@ function treatPet(index: number, id: PetId, treat: PetTreat, key: string): void 
 // ---------- 拉花和擺盤 ----------
 
 const art = new ArtGame($('art'), (item, grade) => {
-  if (screen === 'playing') showEvents(flair(state, ME, item, grade));
+  if (screen !== 'playing') return;
+  if (COOP === 'guest') coop?.send({ t: 'flair', item, grade });
+  else showEvents(flair(state, ME, item, grade));
 });
 
 // ---------- 布置店面 ----------
@@ -1754,6 +1990,7 @@ function dragEnd(event: PointerEvent): void {
 
 function doAction(action: Action): void {
   act(state, ME, action);
+  if (COOP === 'guest') coop?.send({ t: 'act', action });
 }
 
 const me = () => state.players.find((p) => p.id === ME)!;
@@ -1851,9 +2088,10 @@ let lastRequest = -Infinity;
 /** 店裡發生的事：畫面上的反應，加上互動家具的聲音。 */
 function showEvents(events: GameEvent[]): void {
   view.addEvents(events);
+  if (COOP === 'host' && coop?.connected) outbox.push(...events);
   // 打烊後備好的料馬上存起來。
   const batches = events.filter((e) => e.kind === 'prepped').length;
-  if (state.phase === 'closed' && batches > 0) {
+  if (state.phase === 'closed' && batches > 0 && COOP !== 'guest') {
     const index = weekOf(save.day - 1);
     const week = save.week.index === index ? save.week : newWeek(index);
     save = { ...save, record: { ...save.record, prepped: save.record.prepped + batches }, week: { ...week, tally: { ...week.tally, prepped: week.tally.prepped + batches } } };
@@ -1912,10 +2150,11 @@ $('shop').addEventListener('pointerdown', (event) => {
   }
   closePicker();
   if (hit?.kind === 'pet') {
-    const pet = view.callPet(hit.pet, state.players.find((p) => p.id !== HELPER)!);
+    const pet = view.callPet(hit.pet, me());
     if (pet) {
       playEffect(PETS[pet].kind);
-      openPetMenu(hit.pet, pet);
+      // 寵物的照顧記在店長的存檔裡，店員只能叫牠過來玩
+      if (COOP !== 'guest') openPetMenu(hit.pet, pet);
     }
   } else if (hit?.kind === 'staff') {
     view.greet(hit.staff);
@@ -1935,9 +2174,12 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('#dock button'
 }
 // 有進度時先回到打烊後的店，可以先擴建再開始下一天。
 $('play').addEventListener('click', () => {
-  if (!ready) location.reload();
-  else if (save.day > 1) showEvening();
-  else startDay();
+  if (!ready) return location.reload();
+  if (COOP) return void coop!.open();
+  // 第一次開店先看教學
+  const enter = () => (save.day > 1 ? showEvening() : startDay());
+  if (help.isNew) help.open(enter);
+  else enter();
 });
 /** 從哪個畫面打開試衣間，關掉就回到那裡 */
 let fromTitle = false;
@@ -2011,12 +2253,34 @@ $('store-place').addEventListener('click', () => {
   if (index >= 0) bringOut(index);
 });
 $('close-manage').addEventListener('click', showEvening);
-$('next-day').addEventListener('click', startDay);
-$('to-evening').addEventListener('click', showEvening);
+$('next-day').addEventListener('click', () => {
+  if (COOP === 'guest') return toggleReady();
+  if (COOP === 'host' && coop?.connected && !friendReady) return tell('等朋友按「準備好了」');
+  startDay();
+});
+$('to-evening').addEventListener('click', () => (COOP === 'guest' ? guestEvening() : showEvening()));
 $('book-pill').addEventListener('click', showBook);
 $('close-book').addEventListener('click', showEvening);
 $('pause').addEventListener('click', () => go('paused'));
 $('resume').addEventListener('click', () => go('playing'));
+$('relink').addEventListener('click', () => void coop?.open());
+$('coop-host').addEventListener('click', () => {
+  sessionStorage.setItem('coop', 'host');
+  location.reload();
+});
+$('coop-join').addEventListener('click', () => {
+  sessionStorage.setItem('coop', 'guest');
+  location.reload();
+});
+$('leave-coop').addEventListener('click', () => {
+  sessionStorage.removeItem('coop');
+  location.reload();
+});
+$('title-help').addEventListener('click', () => help.open());
+$('help-pill').addEventListener('click', () => {
+  showEmotes(false);
+  help.open();
+});
 $('photo-pill').addEventListener('click', () => {
   if (posted()) {
     alert('今天已經發過文了，明天再拍吧！');
@@ -2187,7 +2451,7 @@ async function loadBackup(code: string): Promise<void> {
 
 // 切到背景或鎖螢幕就暫停，回來再自己按繼續。
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && screen === 'playing') go('paused');
+  if (document.hidden && screen === 'playing' && COOP !== 'guest') go('paused');
 });
 
 // ---------- 上方資訊和提示 ----------
@@ -2229,7 +2493,7 @@ function alertFor(text: string): void {
 
 /** 打烊後的提示：前幾天教怎麼備料 */
 function eveningText(): string {
-  if (state.players[0]!.tasks.length > 0 || save.day > 4) return '';
+  if (me().tasks.length > 0 || save.day > 4) return '';
   if (rawsOn(save.day).some((id) => have(state.pantry, id) === 0)) return '有原料用完了，到「食材進貨」補貨';
   return '打烊後可以點後面廚房的機器慢慢備料，明天就不用急';
 }
@@ -2284,7 +2548,7 @@ function guideMachine(): MachineId | null {
 
 /** 第一天的操作提示：看目前最該做什麼。 */
 function hintText(): string {
-  const { hands, tasks } = state.players[0]!;
+  const { hands, tasks } = me();
   if (tasks.length > 0) return '';
   const smoking = (Object.keys(state.machines) as MachineId[]).find((id) => state.machines[id] && isSmoking(id, state.machines[id]!));
   if (smoking) return `${MACHINES[smoking].name}冒煙了！快點它把東西拿出來`;
@@ -2323,7 +2587,10 @@ function frame(now: number): void {
   // 剛開始的那一格，瀏覽器給的時間可能比 last 還早。
   const dt = Math.min(Math.max(0, now - last) / 1000, 0.1);
   last = now;
-  if (screen === 'playing' && !portrait.matches) {
+  if (COOP === 'guest') {
+    // 店員：規則由店長算，這裡只先往前算一點，畫面才不會等網路；收到店長的狀況就換掉。
+    if ((screen === 'playing' || screen === 'evening') && !portrait.matches && coop?.connected) for (pending += dt; pending >= STEP; pending -= STEP) step(state, STEP);
+  } else if (screen === 'playing' && !portrait.matches && !help.isOpen) {
     pending += dt;
     while (pending >= STEP && state.phase === 'open') {
       pending -= STEP;
@@ -2337,11 +2604,12 @@ function frame(now: number): void {
     // 打烊後玩家可以在店裡走走、玩家具。
     for (pending += dt; pending >= STEP; pending -= STEP) showEvents(step(state, STEP));
   }
+  if (COOP === 'host' && coop?.connected && now - snapAt >= SNAP_MS) sendSnap(now);
   art.update(screen === 'playing' && !portrait.matches ? dt : 0);
   contestArt.update(screen === 'contest' ? dt : 0);
   updateHud();
   // 前兩天，玩家閒著時指出該點的機器。
-  view.guide(screen === 'playing' && state.day <= 2 && state.players[0]!.tasks.length === 0 ? guideMachine() : null);
+  view.guide(screen === 'playing' && state.day <= 2 && me().tasks.length === 0 ? guideMachine() : null);
   view.draw(state, dt, screen !== 'paused' && screen !== 'photo');
   // 按鈕要不要讓位，和螢幕大小、桌子位置有關；有變才重算。
   const bar = screen === 'playing' ? 'dock' : screen === 'evening' ? 'evening' : '';
@@ -2366,6 +2634,8 @@ async function prepare(): Promise<void> {
     });
     ready = true;
     showTitle();
+    // 雙人模式：一進來就打開連線畫面
+    if (COOP) void coop!.open();
   } catch {
     failed = true;
     $('title-info').textContent = '人物下載失敗，請確認網路後再試一次';
@@ -2379,4 +2649,4 @@ void prepare();
 requestAnimationFrame(frame);
 
 // 只有 `vite build --mode test` 會留下，正式版會整段移除。
-if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, act: (a: Action) => act(state, ME, a), kitchen: { NEEDS, lacking, recipesOn, recipeOf, machines: MACHINES }, missing: missingItems, layout: () => layoutOf(state.shop), draft: () => draft, save: () => save, art, contestArt } });
+if (import.meta.env.MODE === 'test') Object.assign(window, { game: { coop, screen: () => screen, me: () => ME, doAction, view, state: () => state, act: (a: Action) => act(state, ME, a), kitchen: { NEEDS, lacking, recipesOn, recipeOf, machines: MACHINES }, missing: missingItems, layout: () => layoutOf(state.shop), draft: () => draft, save: () => save, art, contestArt } });

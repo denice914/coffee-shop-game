@@ -287,6 +287,21 @@ export class View {
     this.crew.reset(this.stage.layout, shop.pets ?? []);
   }
 
+  // ---------- 雙人模式 ----------
+
+  /** 某位玩家用自己的造型（雙人模式的朋友）；沒設定的用「我」的造型 */
+  private playerLooks: Record<string, Look> = {};
+
+  setPlayerLook(id: string, look: Look): void {
+    this.playerLooks[id] = look;
+    this.removeActor(`p-${id}`);
+  }
+
+  /** 雙人模式：另一位玩家頭上標名字 */
+  setPartner(id: string, name: string): void {
+    this.overlay.partner = { id, name };
+  }
+
   // ---------- 造型 ----------
 
   /** 換上新的造型；沒變的人不動。 */
@@ -524,9 +539,9 @@ export class View {
     actor.flash = { mood, act, from, until: from + seconds, mine };
   }
 
-  /** 玩家按了表情按鈕：自己做動作，旁邊的客人、店員和寵物會回應。 */
-  emote(id: EmoteId, state: GameState): void {
-    const me = state.players.find((p) => p.id !== HELPER);
+  /** 玩家按了表情按鈕：自己做動作，旁邊的客人、店員和寵物會回應。who 是做動作的玩家 */
+  emote(id: EmoteId, state: GameState, who: string): void {
+    const me = state.players.find((p) => p.id === who);
     const actor = me && this.people.get(`p-${me.id}`);
     if (!me || !actor) return;
     this.act(actor, id, true);
@@ -904,7 +919,7 @@ export class View {
     }
 
     for (const p of state.players) {
-      const actor = this.actor(`p-${p.id}`, () => new Person(p.id === HELPER ? this.looks.helper : this.looks.me), p);
+      const actor = this.actor(`p-${p.id}`, () => new Person(p.id === HELPER ? this.looks.helper : (this.playerLooks[p.id] ?? this.looks.me)), p);
       // 打烊後的店員自己在店裡逛，位置由 crew 決定。
       const stroll = p.id === HELPER && state.phase === 'closed' ? this.crew.staff.find((s) => s.id === 'helper' && s.out) : undefined;
       const walking = this.moveActor(actor, stroll ?? p, stroll ? stroll.angle : this.playerAngle(p), dt);
@@ -1175,7 +1190,7 @@ export class View {
 
   hitTest(state: GameState, playerId: string, clientX: number, clientY: number): Hit | null {
     const { tables, stations, trash } = this.stage.layout;
-    if (state.phase === 'closed') return this.machineTest(state, clientX, clientY)?.hit ?? this.funTest(state, clientX, clientY);
+    if (state.phase === 'closed') return this.machineTest(state, clientX, clientY)?.hit ?? this.funTest(state, clientX, clientY, playerId);
     const box = this.canvas.getBoundingClientRect();
     const at = { x: clientX - box.left, y: clientY - box.top };
     if (incidentAt((p, h) => this.toScreen(p, h), state, at)) return { kind: 'fix' };
@@ -1226,12 +1241,12 @@ export class View {
     const first = found[0]?.hit;
     // 正事優先；點到沒事做的桌子或空地時，才看是不是想找寵物、家具或走過去。
     if (first && (first.kind !== 'table' || isUseful(state, playerId, first.seat))) return first;
-    const fun = this.funTest(state, clientX, clientY);
+    const fun = this.funTest(state, clientX, clientY, playerId);
     return fun && fun.kind !== 'walk' ? fun : (first ?? fun);
   }
 
   /** 和營業無關的：寵物、走出吧台的人員、互動家具，都沒有就是走過去。 */
-  private funTest(state: GameState, clientX: number, clientY: number): Hit | null {
+  private funTest(state: GameState, clientX: number, clientY: number, playerId: string): Hit | null {
     const { items, nav, width, depth } = this.stage.layout;
     const { ray } = this.aim(clientX, clientY);
     let best: Hit | null = null;
@@ -1255,7 +1270,7 @@ export class View {
     if (best) return best;
     const { x, y } = this.floorAt(clientX, clientY);
     if (x < 0 || y < 0 || x > width || y > depth) return null;
-    return isReachable(nav, state.players[0]!)({ x, y }) || state.phase === 'closed' ? { kind: 'walk', x, y } : null;
+    return isReachable(nav, state.players.find((p) => p.id === playerId) ?? state.players[0]!)({ x, y }) || state.phase === 'closed' ? { kind: 'walk', x, y } : null;
   }
 }
 

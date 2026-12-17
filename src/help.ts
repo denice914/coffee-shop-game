@@ -1,0 +1,114 @@
+// 遊戲教學：第一次開店前看一次，之後隨時可以從右上角的 ❓ 再看。
+const SEEN_KEY = 'coffee-help-seen';
+
+interface Page {
+  icon: string;
+  title: string;
+  text: string;
+}
+
+const PAGES: Page[] = [
+  {
+    icon: '☕',
+    title: '歡迎來到咖啡店！',
+    text: '一天分成「營業」和「打烊後」。\n營業約 3 分鐘，讓客人吃到想吃的、開心離開，就能賺金幣。\n金幣可以買家具、擴建店面、換造型。',
+  },
+  {
+    icon: '🙋',
+    title: '幫客人點單',
+    text: '客人坐下後會舉手，點他就能幫他點單。\n客人頭上冒 💧 代表等有點久，冒 💢 就快生氣離開了，要快一點！',
+  },
+  {
+    icon: '🫘',
+    title: '在廚房備料',
+    text: '餐點要用原料做：咖啡豆要烘、要磨，麵團要烤……\n點後面廚房的機器開始做，做好了再點一次收起來。\n機器冒煙就是快燒焦了，要趕快拿出來！',
+  },
+  {
+    icon: '🍰',
+    title: '做飲品和甜點',
+    text: '按畫面下方的「飲品製作」或「甜點製作」，選要做的餐點。\n有時會跳出拉花、擺盤的小遊戲，做得好客人會多給小費；不玩也沒關係。',
+  },
+  {
+    icon: '🛎️',
+    title: '送餐和收桌',
+    text: '點做好的餐點拿到手上，再點要這份餐點的客人送過去。\n客人吃完離開後，點有髒盤子的桌子收乾淨，下一位才能坐。\n拿錯了就點垃圾桶丟掉。',
+  },
+  {
+    icon: '🌙',
+    title: '打烊後',
+    text: '打烊後不限時間：可以慢慢備料、進貨、買家具、布置店面、換人物造型、去菜園種菜。\n準備好了，就按「開始第幾天」。',
+  },
+  {
+    icon: '😊',
+    title: '小技巧',
+    text: '右上角的 😊 可以做表情動作，旁邊的客人和店員會回應你。\n點寵物可以摸摸牠、餵零食；📒 手帳裡有熟客的故事、每週任務和評論。',
+  },
+  {
+    icon: '👫',
+    title: '和朋友一起開店',
+    text: '首頁按「雙人：我開店」，朋友按「加入朋友的店」，互相掃一次 QR 碼就連上了（兩支手機都要有網路）。\n兩人共用金幣，店長負責採買和布置；下一天要兩人都準備好才開始。\n手機切走或關螢幕太久會斷線，重新互掃一次就能接回。',
+  },
+  {
+    icon: '❓',
+    title: '隨時可以回來看',
+    text: '右上角的 ❓ 可以再看一次這份教學。\n祝你的咖啡店生意興隆！',
+  },
+];
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export class Help {
+  private page = 0;
+  private done: (() => void) | null = null;
+
+  constructor() {
+    $('help-back').addEventListener('click', () => this.show(this.page - 1));
+    $('help-next').addEventListener('click', () => (this.page >= PAGES.length - 1 ? this.close() : this.show(this.page + 1)));
+    $('help-skip').addEventListener('click', () => this.close());
+  }
+
+  /** 還沒看過教學 */
+  get isNew(): boolean {
+    try {
+      return localStorage.getItem(SEEN_KEY) === null;
+    } catch {
+      return false;
+    }
+  }
+
+  get isOpen(): boolean {
+    return !$('help').hidden;
+  }
+
+  /** 打開教學；看完或跳過時呼叫 done */
+  open(done: () => void = () => {}): void {
+    this.done = done;
+    $('help').hidden = false;
+    this.show(0);
+  }
+
+  private show(page: number): void {
+    this.page = Math.max(0, Math.min(PAGES.length - 1, page));
+    const { icon, title, text } = PAGES[this.page]!;
+    $('help-icon').textContent = icon;
+    $('help-title').textContent = title;
+    $('help-text').textContent = text;
+    $('help-step').textContent = `${this.page + 1} / ${PAGES.length}`;
+    $('help-back').hidden = this.page === 0;
+    const last = this.page === PAGES.length - 1;
+    $('help-next').textContent = last ? '開始！' : '下一頁';
+    $('help-skip').hidden = last;
+  }
+
+  private close(): void {
+    $('help').hidden = true;
+    try {
+      localStorage.setItem(SEEN_KEY, '1');
+    } catch {
+      // 不能存也沒關係，下次再看一次
+    }
+    const done = this.done;
+    this.done = null;
+    done?.();
+  }
+}

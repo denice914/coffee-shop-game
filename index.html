@@ -26,6 +26,7 @@
       <button id="photo-pill" class="pill" aria-label="拍照發文">📸</button>
       <button id="contest-pill" class="pill" hidden>🏅 比賽</button>
       <button id="emote-pill" class="pill" aria-label="表情動作">😊</button>
+      <button id="help-pill" class="pill" aria-label="遊戲教學">❓</button>
       <button id="sound" class="pill"></button>
       <button id="pause" class="pill" aria-label="暫停">⏸</button>
     </div>
@@ -44,7 +45,13 @@
         <p id="title-info"></p>
         <button id="play" class="big"></button>
         <button id="title-wardrobe" class="big second" hidden>人物造型 🎁</button>
+        <div id="coop-buttons" class="row">
+          <button id="coop-host" class="big second">👫 雙人：我開店</button>
+          <button id="coop-join" class="big second">👫 加入朋友的店</button>
+        </div>
         <p class="links">
+          <button id="leave-coop" class="link" hidden>回單人模式</button>
+          <button id="title-help" class="link">❓ 遊戲教學</button>
           <button id="open-backup" class="link">💾 存檔備份</button>
           <button id="reset" class="link" hidden>重新開店</button>
           <a href="./p0.html">雙人連線測試</a>
@@ -52,10 +59,42 @@
       </div>
     </div>
 
+    <div id="link" class="overlay" hidden>
+      <div class="card">
+        <h2 id="link-title"></h2>
+        <div class="link-body">
+          <canvas id="link-qr" hidden></canvas>
+          <video id="link-video" playsinline muted hidden></video>
+          <div class="link-side">
+            <p id="link-text"></p>
+            <button id="link-scan" class="big" hidden>掃朋友的碼</button>
+            <button id="link-retry" class="big second" hidden>再試一次</button>
+            <p><button id="link-leave" class="link">離開雙人模式</button></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="help" class="overlay" hidden>
+      <div class="card">
+        <p id="help-step" class="small"></p>
+        <div id="help-icon"></div>
+        <h2 id="help-title"></h2>
+        <p id="help-text"></p>
+        <div class="row">
+          <button id="help-back" class="big second">上一頁</button>
+          <button id="help-next" class="big">下一頁</button>
+        </div>
+        <p><button id="help-skip" class="link">跳過教學</button></p>
+      </div>
+    </div>
+
     <div id="paused" class="overlay" hidden>
       <div class="card">
         <h2>暫停中</h2>
+        <p id="pause-note" hidden></p>
         <button id="resume" class="big">繼續營業</button>
+        <button id="relink" class="big second" hidden>重新連線朋友</button>
         <p><button id="quit" class="link">回首頁（今天要重來）</button></p>
       </div>
     </div>
