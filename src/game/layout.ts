@@ -33,6 +33,8 @@ export interface Room {
   depth: number;
   stations: Record<StationId, Station>;
   trash: Point;
+  /** 外送箱，在飲品吧台左邊 */
+  ship: Point;
   /** 預設的擺法 */
   items: Item[];
 }
@@ -95,6 +97,7 @@ function room(width: number, depth: number, rows: number[][], slots: number): Ro
     depth,
     stations: { drink, dessert },
     trash: { x: dessert.right + 0.9, y: COUNTER_Y },
+    ship: { x: drink.left - 0.62, y: COUNTER_Y },
     items: [
       ...rows.flatMap((xs, row) => xs.map((x) => item('table', x, row === 0 ? FIRST_ROW : SECOND_ROW))),
       item('planter', 5.1, front),
@@ -164,12 +167,13 @@ function shelvesOf(items: Item[], nav: Nav): Shelf[] {
   });
 }
 
-function navFor({ width, depth, stations, trash }: Room, items: Item[]): Nav {
+function navFor({ width, depth, stations, trash, ship }: Room, items: Item[]): Nav {
   return buildNav(width, depth, [
     [0, 0, 1.7, 2],
     [KITCHEN_FROM, 0, width - KITCHEN_RIGHT, MACHINE_DEPTH],
     ...Object.values(stations).map(({ left, right }): Box => [left, COUNTER_Y - 0.5, right, COUNTER_Y + 0.5]),
     [trash.x - 0.3, trash.y - 0.3, trash.x + 0.3, trash.y + 0.3],
+    [ship.x - 0.3, ship.y - 0.3, ship.x + 0.3, ship.y + 0.3],
     ...items.filter((i) => !i.away).flatMap((i) => KINDS[i.kind].solids.map((box) => placed(box, i))),
   ]);
 }

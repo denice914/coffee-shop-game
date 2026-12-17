@@ -6,7 +6,7 @@ import { COUNTER_Y, KITCHEN, START, atMachine, boxOf, chair, type Layout, type P
 import { machineAt, machinesOn, type MachineId } from '../kitchen.ts';
 import type { StationId } from '../menu.ts';
 import { findPath, reachableCells } from '../nav.ts';
-import type { PetId } from '../pets.ts';
+import type { PetId, PetTreat } from '../pets.ts';
 import { LEVELS, layoutOf } from '../shop.ts';
 import type { GameState, Slot } from '../sim.ts';
 import { Person, type Act, type Mood } from './people.ts';
@@ -49,6 +49,8 @@ interface PetBody extends Body {
   /** 被叫過來撒嬌的剩餘秒數 */
   love: number;
   icon: number;
+  /** 撿到球之後要跑回來的地方 */
+  back?: Point;
 }
 
 /** 走到定點後做什麼 */
@@ -167,6 +169,29 @@ export class Crew {
     body.mood = 'happy';
     this.events.emote(body, 0.95, '❗');
     return body.id;
+  }
+
+  /** 摸摸、餵零食或丟球：寵物先跑過來，再做各自的反應 */
+  treatPet(index: number, treat: PetTreat, player: Point): void {
+    const body = this.pets[index];
+    if (!body || !this.layout) return;
+    if (treat === 'ball') {
+      // 球丟到玩家前面一段距離，寵物追過去再叼回來。
+      const side = body.x < player.x ? 1 : -1;
+      const ball = this.nearest({ x: player.x + side * random(1.6, 2.6), y: player.y + random(0.6, 1.6) });
+      const back = this.nearest({ x: player.x - side * 0.7, y: player.y + 0.35 });
+      body.path = findPath(this.layout.nav, body, [ball]);
+      body.back = back;
+      body.love = 3;
+      body.mood = 'walk';
+      this.events.emote(player, 2.05, '🎾');
+      return;
+    }
+    this.callPet(index, player);
+    body.back = undefined;
+    body.love = treat === 'snack' ? 5 : 4;
+    this.events.emote(body, 0.95, treat === 'snack' ? '🍖' : '💗');
+    body.icon = 1.2;
   }
 
   greet(id: StaffId): void {
@@ -370,9 +395,15 @@ export class Crew {
 
   private stepPet(p: PetBody, state: GameState, dt: number, time: number): void {
     const loved = p.love > 0;
-    if (advance(p, (loved ? 4.6 : 1.5) * dt)) {
+    if (advance(p, (loved || p.back ? 4.6 : 1.5) * dt)) {
       p.mood = 'walk';
-      if (p.path.length === 0) {
+      if (p.path.length === 0 && p.back) {
+        // 撿到球了，叼著跑回來。
+        this.events.emote(p, 0.95, '🎾');
+        p.path = far(p, p.back) > 0.2 ? findPath(this.layout!.nav, p, [p.back]) : [];
+        p.back = undefined;
+        p.love = 3.5;
+      } else if (p.path.length === 0) {
         p.wait = random(4, 10);
         p.mood = pick(['sit', 'sit', 'stand'] as const);
       }

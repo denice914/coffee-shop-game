@@ -22,7 +22,7 @@ declare module 'three' {
   export class Ray { intersectBox(box: Box3, target: Vector3): Vector3 | null; origin: Vector3; direction: Vector3 }
   export class Raycaster { ray: Ray; setFromCamera(p: Vector2, camera: Camera): void }
 
-  export class BufferAttribute { constructor(a: ArrayLike<number>, size: number, normalized?: boolean); count: number; array: ArrayLike<number>; getY(i: number): number }
+  export class BufferAttribute { constructor(a: ArrayLike<number>, size: number, normalized?: boolean); count: number; array: ArrayLike<number>; needsUpdate: boolean; getY(i: number): number }
   export class Float32BufferAttribute extends BufferAttribute { constructor(a: ArrayLike<number>, size: number) }
   export class BufferGeometry {
     index: unknown;
@@ -73,6 +73,8 @@ declare module 'three' {
   export class MeshBasicMaterial extends Material { constructor(p?: Params) }
   export class MeshStandardMaterial extends Material { constructor(p?: Params) }
   export class MeshToonMaterial extends Material { constructor(p?: Params) }
+  export class PointsMaterial extends Material { constructor(p?: Params); size: number }
+  export class LineBasicMaterial extends Material { constructor(p?: Params) }
 
   export class Object3D {
     position: Vector3; rotation: Euler; scale: Vector3; visible: boolean; children: Object3D[];
@@ -84,6 +86,8 @@ declare module 'three' {
     lookAt(v: Vector3): void;
   }
   export class Group extends Object3D {}
+  export class Points extends Object3D { constructor(g: BufferGeometry, m: Material); geometry: BufferGeometry; material: Material }
+  export class LineSegments extends Object3D { constructor(g: BufferGeometry, m: Material); geometry: BufferGeometry; material: Material }
   export class Mesh extends Object3D { constructor(g: BufferGeometry, m: Material); geometry: BufferGeometry; material: Material }
   export class Bone extends Object3D {}
   export class Skeleton { constructor(bones: Bone[], inverses?: Matrix4[]) }
@@ -121,6 +125,7 @@ declare module 'three' {
   export const NearestFilter: number;
   export const BackSide: number;
   export const DoubleSide: number;
+  export const AdditiveBlending: number;
   export const PCFSoftShadowMap: number;
   export const PCFShadowMap: number;
 }

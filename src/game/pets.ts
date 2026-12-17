@@ -1,5 +1,5 @@
 // 寵物目錄。外觀在 scene/pets.ts，走來走去和撒嬌在 scene/crew.ts。
-// 只是加一點舒適度，不用餵食照顧。
+// 加一點舒適度；摸摸、餵零食、丟球讓牠們開心，開心的寵物會招來客人。
 
 export interface PetInfo {
   kind: 'cat' | 'dog';
@@ -25,3 +25,36 @@ export const PET_IDS = Object.keys(PETS) as PetId[];
 export const PET_COMFORT = 8;
 /** 開店時最多養 1 隻，每擴建一次多 1 隻 */
 export const petLimit = (level: number): number => level + 1;
+
+// ---------- 照顧寵物 ----------
+
+/** 每隻寵物的心情（0～100）和累積的親密度 */
+export interface PetCare {
+  mood: number;
+  love: number;
+}
+
+export type PetTreat = 'pat' | 'snack' | 'ball';
+
+export const TREATS: Record<PetTreat, { name: string; icon: string; price: number; mood: number; love: number }> = {
+  pat: { name: '摸摸', icon: '🤚', price: 0, mood: 8, love: 1 },
+  snack: { name: '餵零食', icon: '🍖', price: 30, mood: 30, love: 2 },
+  ball: { name: '丟球', icon: '🎾', price: 0, mood: 15, love: 1 },
+};
+export const TREAT_IDS = Object.keys(TREATS) as PetTreat[];
+
+/** 新來的寵物心情；每過一天掉多少 */
+export const NEW_CARE: PetCare = { mood: 60, love: 0 };
+export const MOOD_DROP = 20;
+/** 心情到這裡算開心：開心的寵物會招來客人 */
+export const HAPPY_MOOD = 60;
+/** 每隻開心的寵物讓來客間隔短多少 */
+export const PET_LURE = 0.05;
+/** 親密度到這些數字多一顆心 */
+export const PET_HEARTS = [5, 15, 30, 50, 80];
+export const petHeartsOf = (love: number): number => PET_HEARTS.filter((need) => love >= need).length;
+export const careOf = (care: Partial<Record<PetId, PetCare>>, id: PetId): PetCare => care[id] ?? NEW_CARE;
+
+export function moodText(mood: number): string {
+  return mood >= 85 ? '超開心 🥰' : mood >= HAPPY_MOOD ? '開心 😊' : mood >= 30 ? '普通 🙂' : '無聊 😿';
+}

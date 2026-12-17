@@ -464,7 +464,41 @@ export function comfortOf(items: { kind: ItemKind; away?: boolean }[]): number {
     counts.set(kind, count);
     if (count <= COMFORT_REPEAT) total += KINDS[kind].comfort;
   }
-  return total;
+  return total + setComfort(items);
 }
+
+// ---------- 成套收藏 ----------
+
+export const STYLE_IDS = Object.keys(STYLES) as StyleId[];
+/** 這件家具是哪一套的；原本就有的家具不算 */
+export const styleOf = (kind: ItemKind): StyleId | undefined => STYLE_IDS.find((id) => STYLES[id].kinds.includes(kind as SaleKind));
+
+/** 同一套擺出幾種不同的家具，就有「成套擺設」加成 */
+export const SET_SIZE = 6;
+export const SET_COMFORT = 10;
+/** 一整套都收齊（倉庫裡的也算），客人消費多一點 */
+export const SET_SPENDING = 0.03;
+
+/** 每一套擺出來了幾種不同的家具 */
+export function placedKinds(items: { kind: ItemKind; away?: boolean }[]): Map<StyleId, number> {
+  const kinds = new Map<StyleId, Set<ItemKind>>();
+  for (const { kind, away } of items) {
+    const style = away ? undefined : styleOf(kind);
+    if (style) kinds.set(style, (kinds.get(style) ?? new Set()).add(kind));
+  }
+  return new Map([...kinds].map(([style, set]) => [style, set.size]));
+}
+
+export function setComfort(items: { kind: ItemKind; away?: boolean }[]): number {
+  return [...placedKinds(items).values()].filter((n) => n >= SET_SIZE).length * SET_COMFORT;
+}
+
+/** 每一套收了幾種（倉庫裡的也算） */
+export function ownedKinds(items: { kind: ItemKind }[], style: StyleId): number {
+  return STYLES[style].kinds.filter((kind) => items.some((i) => i.kind === kind)).length;
+}
+
+export const completeSets = (items: { kind: ItemKind }[]): StyleId[] => STYLE_IDS.filter((id) => ownedKinds(items, id) === STYLES[id].kinds.length);
+
 
 export const starsOf = (comfort: number): number => STARS.filter((need) => comfort >= need).length;

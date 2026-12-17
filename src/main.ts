@@ -1,5 +1,9 @@
 import './style.css';
-import { MENU, daysToNewItem, itemsFor, newItems, type StationId } from './game/menu.ts';
+import { ITEM_IDS, MENU, daysToNewItem, itemsFor, menuOf, newItems, type StationId } from './game/menu.ts';
+import { FESTIVALS, SEASONS, WEATHERS, dayInfo, nextFestival } from './game/calendar.ts';
+import { GUEST_IDS, REGULARS, SPECIALS, SPECIAL_IDS, FAVOURITE_POINTS, VISIT_POINTS, favouriteOf, heartGift, heartsOf } from './game/guests.ts';
+import { TASKS, WEEK_BONUS, WEEK_KEYS, orderOf, tasksOf, weekOf, type WeekTally } from './game/orders.ts';
+import { CREW_ROLES, CREW_ROLE_NAMES, STAFF, STAFF_IDS, isWorking, ratings, type CrewRole, type StaffId } from './game/staff.ts';
 import {
   MACHINES,
   NEEDS,
@@ -21,7 +25,7 @@ import {
   type StuffId,
 } from './game/kitchen.ts';
 import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, buyChance, highestPrice, shelfRoom, type GoodsId, type Stock } from './game/goods.ts';
-import { loadSave, newSave, writeSave, type Owned, type Save } from './game/save.ts';
+import { loadSave, newSave, newWeek, writeSave, type Owned, type Save } from './game/save.ts';
 import { DECOR_IDS, DECOR_INFO, ownsDecor, type DecorId, type StyleDecorId } from './game/decors.ts';
 import { LEVELS, PLACES, PLACE_IDS, comfortStars, decorOf, expanded, layoutOf, petComfort } from './game/shop.ts';
 import {
@@ -33,8 +37,13 @@ import {
   STYLES,
   STAR_PATIENCE,
   STAR_SPENDING,
+  SET_COMFORT,
+  SET_SIZE,
+  STYLE_IDS,
   comfortOf,
   mostOf,
+  ownedKinds,
+  placedKinds,
   starsOf,
   type Category,
   type Goal,
@@ -54,16 +63,17 @@ import {
   settleKitchen,
   step,
   type Action,
+  type DayExtras,
   type GameEvent,
   type GameState,
 } from './game/sim.ts';
-import { PETS, PET_COMFORT, PET_IDS, petLimit, type PetId } from './game/pets.ts';
+import { HAPPY_MOOD, MOOD_DROP, PETS, PET_COMFORT, PET_HEARTS, PET_IDS, TREATS, TREAT_IDS, careOf, moodText, petHeartsOf, petLimit, type PetId, type PetTreat } from './game/pets.ts';
 import { loadAvatars } from './game/scene/people.ts';
 import { View } from './game/view.ts';
 import { Wardrobe } from './wardrobe.ts';
 import { ArtGame } from './artgame.ts';
 import { TROPHIES, TROPHY_IDS, TROPHY_TEXT, isDone, measureOf, setGiftCount, type TrophyId } from './game/trophies.ts';
-import { GIFTS } from './game/outfits.ts';
+import { ACCESSORY_IDS, GIFTS, OUTFIT_IDS, type Look, type OwnedId } from './game/outfits.ts';
 import { isSoundOn, playEffect, playSong, setSound, unlockSound } from './sound.ts';
 
 const STEP = 1 / 30;
@@ -72,17 +82,24 @@ const ME = 'solo';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 
-type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'pantry' | 'arrange' | 'wardrobe' | 'trophies';
+type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'pantry' | 'arrange' | 'wardrobe' | 'trophies' | 'book';
 
 let save: Save = loadSave() ?? newSave();
 const view = createView();
 let state: GameState = newDay();
 let screen: Screen = 'title';
-let picking: StationId | MachineId | null = null;
+let picking: StationId | MachineId | 'pet' | null = null;
 let ready = false;
 
 function newDay(): GameState {
-  return createDay(save.day, crypto.getRandomValues(new Uint32Array(1))[0]!, save.shop, [ME], shelfStock(), save.pantry);
+  return createDay(save.day, crypto.getRandomValues(new Uint32Array(1))[0]!, save.shop, [ME], shelfStock(), save.pantry, dayExtras());
+}
+
+/** 排班店員的個性，和今天有幾隻開心的寵物 */
+function dayExtras(): DayExtras {
+  const crew = Object.fromEntries(CREW_ROLES.map((role) => [role, STAFF[save.staff.roles[role]].traits]));
+  const lure = (save.shop.pets ?? []).filter((id) => careOf(save.petCare, id).mood >= HAPPY_MOOD).length;
+  return { crew, lure };
 }
 
 /** 上架中的商品，照目錄順序；貨架放不下的，開店時會略過。 */
@@ -122,11 +139,11 @@ function createView(): View {
 
 function go(next: Screen): void {
   screen = next;
-  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'store', 'goods', 'pantry', 'arrange', 'wardrobe', 'trophies'] as const) $(name).hidden = name !== next;
+  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'store', 'goods', 'pantry', 'arrange', 'wardrobe', 'trophies', 'book'] as const) $(name).hidden = name !== next;
   $('hud').hidden = next === 'title' || next === 'arrange' || next === 'wardrobe';
   // 商店的說明會用到左上角的位置。
-  $('day').hidden = $('clock').hidden = next === 'store' || next === 'goods' || next === 'pantry' || next === 'trophies';
-  $('trophy').hidden = next !== 'evening';
+  $('day').hidden = $('clock').hidden = next === 'store' || next === 'goods' || next === 'pantry' || next === 'trophies' || next === 'book';
+  $('trophy').hidden = $('book-pill').hidden = next !== 'evening';
   if (next !== 'playing') art.cancel();
   $('pause').hidden = next !== 'playing';
   $('sound').hidden = next !== 'playing' && next !== 'evening';
@@ -157,7 +174,57 @@ function finishDay(): void {
   const record = { made: r.made + made, prepped: r.prepped + prepped, arts: r.arts + arts, perfect: r.perfect + (lost === 0 && served >= 8 ? 1 : 0), tips: r.tips + tips, best: Math.max(r.best, sales + tips + goodsSales) };
   const goods = { ...save.goods };
   for (const { id, count } of state.goods) goods[id] = { ...goods[id]!, count };
-  save = { ...save, day: save.day + 1, coins: save.coins + sales + tips + goodsSales, served: save.served + served, goods, sold: save.sold + sold, pantry: { ...state.pantry }, record };
+  const { orders, shipped, bonus, regulars } = state.stats;
+  const income = sales + tips + goodsSales + orders + bonus;
+
+  // 熟客的好感：開心離開加分，吃到最愛再加；多一顆心就送禮物。
+  const friends = { ...save.friends };
+  const met = new Set(save.met);
+  const hearts: [string, string][] = [];
+  let gifts = 0;
+  for (const visit of state.visits) {
+    if (visit.special) met.add(visit.special);
+    if (!visit.guest) continue;
+    met.add(visit.guest);
+    if (!visit.happy) continue;
+    const before = friends[visit.guest] ?? 0;
+    const after = before + VISIT_POINTS + (visit.favourite ? FAVOURITE_POINTS : 0);
+    friends[visit.guest] = after;
+    for (let heart = heartsOf(before) + 1; heart <= heartsOf(after); heart++) {
+      gifts += heartGift(heart);
+      hearts.push([`${REGULARS[visit.guest].icon} ${REGULARS[visit.guest].name} 變成 ${heart} 顆心`, `🎁 🪙 ${heartGift(heart)}`]);
+    }
+  }
+  const dishes = { ...save.dishes };
+  for (const [id, n] of Object.entries(state.dishes) as [keyof typeof dishes, number][]) dishes[id] = (dishes[id] ?? 0) + n;
+
+  // 週任務：換週就從頭算。
+  const index = weekOf(state.day);
+  const week = save.week.index === index ? save.week : newWeek(index);
+  const add: WeekTally = { served, arts, sold, regulars, prepped, orders: shipped, calm: lost === 0 && served > 0 ? 1 : 0, income };
+  const tally = Object.fromEntries(WEEK_KEYS.map((key) => [key, week.tally[key] + add[key]])) as unknown as WeekTally;
+
+  // 寵物過一天心情會掉一點，要常常陪牠們玩。
+  const petCare = { ...save.petCare };
+  for (const id of save.shop.pets ?? []) {
+    const care = careOf(save.petCare, id);
+    petCare[id] = { ...care, mood: Math.max(0, care.mood - MOOD_DROP) };
+  }
+  save = {
+    ...save,
+    day: save.day + 1,
+    coins: save.coins + income + gifts,
+    served: save.served + served,
+    goods,
+    sold: save.sold + sold,
+    pantry: { ...state.pantry },
+    record,
+    friends,
+    met: [...met],
+    dishes,
+    week: { ...week, tally },
+    petCare,
+  };
   const saved = writeSave(save);
 
   $('result-title').textContent = `第 ${state.day} 天打烊`;
@@ -165,9 +232,12 @@ function finishDay(): void {
     ['餐點收入', `🪙 ${sales}`],
     ['小費', `🪙 ${tips}`],
     ...(state.goods.length > 0 ? ([[`貨架商品（賣出 ${sold} 件）`, `🪙 ${goodsSales}`]] as [string, string][]) : []),
-    ['今天營收', `🪙 ${sales + tips + goodsSales}`],
-    ['服務客人', `${served} 位`],
+    ...(shipped > 0 ? ([[`🛵 外送單（${state.order!.from}）`, `🪙 ${orders}`]] as [string, string][]) : []),
+    ...(bonus > 0 ? ([['📝 評論家的好評獎金', `🪙 ${bonus}`]] as [string, string][]) : []),
+    ['今天營收', `🪙 ${income}`],
+    ['服務客人', `${served} 位${regulars > 0 ? `（熟客 ${regulars} 位）` : ''}`],
     ['等太久離開', `${lost} 位`],
+    ...hearts,
   ];
   $('result-table').replaceChildren(
     ...rows.map((cells) => {
@@ -179,7 +249,8 @@ function finishDay(): void {
   const fresh = newItems(save.day).map((id) => `${MENU[id].icon} ${MENU[id].name}`);
   const wait = daysToNewItem(save.day);
   const menuNote = fresh.length > 0 ? `🎉 明天的新菜單：${fresh.join('、')}` : wait === null ? '' : `再營業 ${wait} 天就有新菜單`;
-  $('result-note').textContent = saved ? menuNote : '⚠️ 這支手機不能存檔（可能是無痕模式），關掉後進度會消失';
+  const heartNote = hearts.length > 0 ? '💕 熟客說了新的小故事，到「📒 手帳」看看' : '';
+  $('result-note').textContent = saved ? [menuNote, heartNote].filter(Boolean).join('｜') : '⚠️ 這支手機不能存檔（可能是無痕模式），關掉後進度會消失';
   go('result');
 }
 
@@ -190,6 +261,7 @@ function showEvening(): void {
   // 上架的商品賣完了，提醒去補貨。
   $('open-goods').textContent = state.goods.some((s) => s.count === 0) ? '貨架商品 ❗' : '貨架商品';
   showTrophyButton();
+  showBookButton();
   $('open-pantry').textContent = rawsOn(save.day).some((id) => have(save.pantry, id) === 0) ? '食材進貨 ❗' : '食材進貨';
   go('evening');
 }
@@ -674,6 +746,282 @@ function showTrophies(): void {
   cards.scrollLeft = scrollLeft;
 }
 
+// ---------- 手帳：任務、熟客、圖鑑、店員、寵物 ----------
+
+const BOOK_TABS = { tasks: '📋 任務', friends: '💕 熟客', dex: '📖 圖鑑', staff: '🧑‍🍳 店員', pets: '🐾 寵物' };
+type BookTab = keyof typeof BOOK_TABS;
+let booking: BookTab = 'tasks';
+
+const weekTasks = () => tasksOf(save.week.index);
+const taskDone = (count: number, measure: keyof WeekTally) => save.week.tally[measure] >= count;
+const canTakeTask = (i: number) => {
+  const task = weekTasks()[i]!;
+  return !save.week.claimed.includes(task.id) && taskDone(task.count, TASKS[task.id].measure);
+};
+const canTakeBonus = () => !save.week.bonus && weekTasks().every((t) => save.week.claimed.includes(t.id));
+const bookReady = () => weekTasks().filter((_, i) => canTakeTask(i)).length + (canTakeBonus() ? 1 : 0);
+
+function showBookButton(): void {
+  const ready = bookReady();
+  $('book-pill').textContent = ready > 0 ? `📒 ${ready}` : '📒';
+  $('book-pill').classList.toggle('ready', ready > 0);
+}
+
+/** 一張卡：大圖示、標題、幾行字，還可以加進度條和按鈕 */
+function bookCard(icon: string, title: string, lines: string[], extra: { className?: string; meter?: number; buttons?: HTMLElement[] } = {}): HTMLElement {
+  const box = document.createElement('section');
+  box.className = extra.className ?? '';
+  box.append(Object.assign(document.createElement('i'), { textContent: icon }), Object.assign(document.createElement('h3'), { textContent: title }));
+  for (const line of lines) box.append(Object.assign(document.createElement('p'), { textContent: line }));
+  if (extra.meter !== undefined) {
+    const meter = Object.assign(document.createElement('div'), { className: 'meter' });
+    const bar = document.createElement('b');
+    bar.style.width = `${Math.min(1, extra.meter) * 100}%`;
+    meter.append(bar);
+    box.append(meter);
+  }
+  if (extra.buttons) {
+    const row = Object.assign(document.createElement('div'), { className: 'row' });
+    row.append(...extra.buttons);
+    box.append(row);
+  }
+  return box;
+}
+
+function bookButton(text: string, run: () => void, disabled = false): HTMLButtonElement {
+  const button = Object.assign(document.createElement('button'), { className: 'buy', textContent: text, disabled });
+  button.addEventListener('click', run);
+  return button;
+}
+
+const heartText = (hearts: number) => '💗'.repeat(hearts) + '🤍'.repeat(5 - hearts);
+
+function taskCards(): HTMLElement[] {
+  const cards: HTMLElement[] = [];
+  const tomorrow = dayInfo(save.day);
+  const festival = nextFestival(save.day);
+  cards.push(
+    bookCard(tomorrow.festival ? FESTIVALS[tomorrow.festival].icon : WEATHERS[tomorrow.weather].icon, `第 ${save.day} 天的天氣`, [
+      `${SEASONS[tomorrow.season].icon} ${SEASONS[tomorrow.season].name}｜${WEATHERS[tomorrow.weather].name}`,
+      tomorrow.news,
+      festival.days === 0 ? '今天就是節日！' : `再 ${festival.days} 天是${FESTIVALS[festival.id].icon}${FESTIVALS[festival.id].name}`,
+    ], { className: 'info' }),
+  );
+  const order = orderOf(save.day);
+  cards.push(
+    order
+      ? bookCard('🛵', '明天的外送單', [`${order.icon} ${order.from}`, `要 ${MENU[order.item].icon}${MENU[order.item].name} × ${order.count}`, `湊齊給 🪙 ${order.reward}`], { className: 'info' })
+      : bookCard('🛵', '外送單', ['開店第 3 天起，偶爾會有人訂外送', '做好放進櫃台旁的外送箱'], { className: 'info' }),
+  );
+  const fresh = weekOf(save.day) !== save.week.index;
+  weekTasks().forEach((task, i) => {
+    const { icon, text, measure } = TASKS[task.id];
+    const have = Math.min(task.count, save.week.tally[measure]);
+    const got = save.week.claimed.includes(task.id);
+    const ready = canTakeTask(i);
+    cards.push(
+      bookCard(icon, text(task.count), [`${fresh ? '上週' : '本週'}進度 ${have} / ${task.count}`], {
+        className: got ? 'got' : ready ? 'ready' : '',
+        meter: have / task.count,
+        buttons: [bookButton(got ? '已領取 ✓' : `領取 🪙${task.reward}`, () => takeTask(task.id, task.reward), !ready)],
+      }),
+    );
+  });
+  const all = weekTasks().filter((t) => save.week.claimed.includes(t.id)).length;
+  cards.push(
+    bookCard('🎁', '三個都完成', [`大獎 🪙 ${WEEK_BONUS}`, `已完成 ${all} / 3`], {
+      className: save.week.bonus ? 'got' : canTakeBonus() ? 'ready' : '',
+      meter: all / 3,
+      buttons: [bookButton(save.week.bonus ? '已領取 ✓' : `領取 🪙${WEEK_BONUS}`, takeBonus, !canTakeBonus())],
+    }),
+  );
+  return cards;
+}
+
+function takeTask(id: (typeof save.week.claimed)[number], reward: number): void {
+  if (pay(-reward, { week: { ...save.week, claimed: [...save.week.claimed, id] } })) playEffect('sparkle');
+  showBook();
+}
+
+function takeBonus(): void {
+  if (pay(-WEEK_BONUS, { week: { ...save.week, bonus: true } })) playEffect('sparkle');
+  showBook();
+}
+
+/** 好感到 1、3、5 顆心時說出的小故事 */
+const STORY_HEARTS = [1, 3, 5];
+
+function friendCards(): HTMLElement[] {
+  const menu = menuOf(save.day);
+  const regulars = GUEST_IDS.map((id) => {
+    const { icon, name, about, story, from } = REGULARS[id];
+    if (!save.met.includes(id)) return bookCard('❔', '？？？', [from > save.day ? `第 ${from} 天以後會出現` : '還沒來過，說不定今天會來'], { className: 'unknown' });
+    const points = save.friends[id] ?? 0;
+    const hearts = heartsOf(points);
+    const favourite = favouriteOf(id, menu);
+    return bookCard(icon, name, [heartText(hearts), about, favourite ? `最愛：${MENU[favourite].icon}${MENU[favourite].name}` : '最愛的還沒上菜單', ...story.filter((_, i) => hearts >= STORY_HEARTS[i]!), ...(hearts < 5 ? [`下一段小故事：💗×${STORY_HEARTS.find((n) => n > hearts)}`] : [])], { className: 'friend' });
+  });
+  const specials = SPECIAL_IDS.map((id) => {
+    const { icon, name, about, from } = SPECIALS[id];
+    return save.met.includes(id) ? bookCard(icon, name, ['特別客人', about], { className: 'special' }) : bookCard('❔', '？？？', [from > save.day ? `第 ${from} 天以後偶爾會來` : '偶爾才會來的特別客人'], { className: 'unknown' });
+  });
+  return [...regulars, ...specials];
+}
+
+function dexCards(): HTMLElement[] {
+  const menu = menuOf(save.day);
+  const dishes = ITEM_IDS.map((id) => {
+    const n = save.dishes[id] ?? 0;
+    if (!menu.includes(id)) return bookCard('❔', '？？？', ['還沒解鎖的餐點'], { className: 'unknown' });
+    return bookCard(MENU[id].icon, MENU[id].name, [n > 0 ? `賣出 ${n} 份` : '還沒賣過'], { className: n > 0 ? 'got' : '' });
+  });
+  const items = layoutOf(save.shop).items;
+  const placed = placedKinds(items);
+  const sets = STYLE_IDS.map((style) => {
+    const total = STYLES[style].kinds.length;
+    const have = ownedKinds(items, style);
+    const out = placed.get(style) ?? 0;
+    const [icon, ...rest] = [...STYLES[style].name];
+    return bookCard(icon!, rest.join('').trim(), [`收集 ${have} / ${total}${have === total ? '｜整套收齊：消費 +3%' : ''}`, `擺出 ${out} 種${out >= SET_SIZE ? `｜成套擺設：舒適 +${SET_COMFORT}` : `（擺滿 ${SET_SIZE} 種舒適 +${SET_COMFORT}）`}`], {
+      className: have === total ? 'got' : '',
+      meter: have / total,
+    });
+  });
+  return [...sets, ...dishes];
+}
+
+function staffCards(): HTMLElement[] {
+  const level = save.shop.level;
+  return STAFF_IDS.map((id) => {
+    const { name, about, price, traits } = STAFF[id];
+    const hired = save.staff.hired.includes(id);
+    const role = CREW_ROLES.find((r) => save.staff.roles[r] === id);
+    const rated = ratings(traits).map(({ label, stars }) => `${label}${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}`);
+    const stars = [rated.slice(0, 2).join(' '), rated.slice(2).join(' ')];
+    const now = role ? `現在是${CREW_ROLE_NAMES[role]}${isWorking(role, level) ? '' : '（擴建後才上班）'}` : hired ? '休息中' : '還沒雇用';
+    const buttons = hired
+      ? CREW_ROLES.map((r) => {
+          const button = bookButton(CREW_ROLE_NAMES[r], () => assign(id, r), role === r);
+          button.classList.add('small');
+          return button;
+        })
+      : [bookButton(`雇用 🪙${price}`, () => hire(id), save.coins < price)];
+    return bookCard(role ? '🧑‍🍳' : hired ? '☕' : '📄', name, [about, ...stars, now], { className: role ? 'got' : '', buttons });
+  });
+}
+
+/** 雇用：付錢，連他身上的衣服和配件也一起收進衣櫃 */
+function hire(id: StaffId): void {
+  const { price } = STAFF[id];
+  const look: Look = STAFF[id].look;
+  const wear = [look.body, look.hat, look.glasses, look.back].filter((part): part is OwnedId => !!part && ((OUTFIT_IDS as string[]).includes(part) || (ACCESSORY_IDS as string[]).includes(part)));
+  const owned = [...new Set([...save.owned, ...wear])];
+  if (pay(price, { owned, staff: { ...save.staff, hired: [...save.staff.hired, id] } })) playEffect('sparkle');
+  showBook();
+}
+
+/** 排班：原本在這個位置的人換到他原本的位置（或去休息），各自穿回自己的衣服 */
+function assign(id: StaffId, role: CrewRole): void {
+  const roles = { ...save.staff.roles };
+  const looks = { ...save.staff.looks };
+  for (const r of CREW_ROLES) looks[roles[r]] = save.looks[r];
+  const from = CREW_ROLES.find((r) => roles[r] === id);
+  if (from) roles[from] = roles[role];
+  roles[role] = id;
+  const worn = { ...save.looks };
+  for (const r of CREW_ROLES) worn[r] = looks[roles[r]] ?? STAFF[roles[r]].look;
+  if (pay(0, { staff: { ...save.staff, roles, looks }, looks: worn })) {
+    view.wear(worn);
+    view.greet(role);
+    playEffect('hello');
+  }
+  showBook();
+}
+
+function petCards(): HTMLElement[] {
+  const pets = save.shop.pets ?? [];
+  if (pets.length === 0) return [bookCard('🐾', '還沒有寵物', ['到「家具商店」的寵物分頁帶一隻回家', '開心的寵物會招來更多客人'], { className: 'info' })];
+  return pets.map((id) => {
+    const { mood, love } = careOf(save.petCare, id);
+    const hearts = petHeartsOf(love);
+    const next = PET_HEARTS[hearts];
+    return bookCard(PETS[id].icon, PETS[id].name, [`心情：${moodText(mood)}`, heartText(hearts), next ? `親密度 ${love} / ${next}` : '親密度滿了！', mood >= HAPPY_MOOD ? '開心的時候會招來客人' : '點店裡的牠，摸摸、餵零食或丟球'], {
+      className: mood >= HAPPY_MOOD ? 'got' : '',
+      meter: mood / 100,
+    });
+  });
+}
+
+function showBook(): void {
+  setText('book-coins', `🪙 ${save.coins}`);
+  const ready = bookReady();
+  const info = { tasks: ready > 0 ? `有 ${ready} 個獎勵可以領！` : '每週三個任務，完成就能領金幣', friends: '熟客開心離開會變熟；吃到最愛的餐點更快', dex: '同一套家具擺出 6 種有加成，整套收齊客人更愛花錢', staff: '店員個性都不同，雇來後可以自由排班', pets: '每天心情會掉一點，記得陪牠們玩' };
+  $('book-info').textContent = info[booking];
+  $('book-tabs').replaceChildren(
+    ...(Object.keys(BOOK_TABS) as BookTab[]).map((tab) => {
+      const button = Object.assign(document.createElement('button'), { textContent: BOOK_TABS[tab] + (tab === 'tasks' && ready > 0 ? ' ❗' : ''), className: tab === booking ? 'on' : '' });
+      button.addEventListener('click', () => {
+        booking = tab;
+        showBook();
+        $('book-cards').scrollLeft = 0;
+      });
+      return button;
+    }),
+  );
+  const cards = $('book-cards');
+  const { scrollLeft } = cards;
+  cards.replaceChildren(...{ tasks: taskCards, friends: friendCards, dex: dexCards, staff: staffCards, pets: petCards }[booking]());
+  go('book');
+  cards.scrollLeft = scrollLeft;
+  showBookButton();
+}
+
+// ---------- 寵物互動 ----------
+
+/** 今天已經做過的互動：每隻寵物每種一天一次 */
+const treated = new Set<string>();
+
+function openPetMenu(index: number, id: PetId): void {
+  picking = 'pet';
+  const picker = $('picker');
+  picker.classList.remove('many', 'kitchen');
+  picker.style.gridTemplateColumns = `repeat(${TREAT_IDS.length}, auto)`;
+  picker.replaceChildren(
+    ...TREAT_IDS.map((treat) => {
+      const { icon, name, price } = TREATS[treat];
+      const key = `${save.day}-${id}-${treat}`;
+      const used = treated.has(key);
+      const button = document.createElement('button');
+      button.append(Object.assign(document.createElement('span'), { className: 'icon', textContent: icon }), name, Object.assign(document.createElement('small'), { textContent: used ? '明天再來' : price > 0 ? `🪙 ${price}` : '免費' }));
+      if (used || save.coins < price) button.className = 'short';
+      button.addEventListener('click', () => {
+        closePicker();
+        if (used) return tell(`今天已經${name}過了`);
+        treatPet(index, id, treat, key);
+      });
+      return button;
+    }),
+  );
+  picker.hidden = false;
+  placePicker();
+}
+
+function treatPet(index: number, id: PetId, treat: PetTreat, key: string): void {
+  const { price, mood, love } = TREATS[treat];
+  if (save.coins < price) return tell('金幣不夠');
+  const care = careOf(save.petCare, id);
+  const before = petHeartsOf(care.love);
+  const after = { mood: Math.min(100, care.mood + mood), love: care.love + love };
+  if (!pay(price, { petCare: { ...save.petCare, [id]: after } })) return;
+  treated.add(key);
+  view.treatPet(index, treat, state.players.find((p) => p.id !== HELPER)!);
+  playEffect(treat === 'ball' ? 'boing' : PETS[id].kind);
+  if (petHeartsOf(after.love) > before) {
+    playEffect('sparkle');
+    tell(`${PETS[id].name}跟你更親了！${heartText(petHeartsOf(after.love))}`);
+  }
+}
+
 // ---------- 拉花和擺盤 ----------
 
 const art = new ArtGame($('art'), (item, grade) => {
@@ -896,7 +1244,9 @@ function showEvents(events: GameEvent[]): void {
   // 打烊後備好的料馬上存起來。
   const batches = events.filter((e) => e.kind === 'prepped').length;
   if (state.phase === 'closed' && batches > 0) {
-    save = { ...save, record: { ...save.record, prepped: save.record.prepped + batches } };
+    const index = weekOf(save.day - 1);
+    const week = save.week.index === index ? save.week : newWeek(index);
+    save = { ...save, record: { ...save.record, prepped: save.record.prepped + batches }, week: { ...week, tally: { ...week.tally, prepped: week.tally.prepped + batches } } };
     keepPantry();
     writeSave(save);
   }
@@ -941,7 +1291,10 @@ $('shop').addEventListener('pointerdown', (event) => {
   closePicker();
   if (hit?.kind === 'pet') {
     const pet = view.callPet(hit.pet, state.players.find((p) => p.id !== HELPER)!);
-    if (pet) playEffect(PETS[pet].kind);
+    if (pet) {
+      playEffect(PETS[pet].kind);
+      openPetMenu(hit.pet, pet);
+    }
   } else if (hit?.kind === 'staff') {
     view.greet(hit.staff);
     playEffect('hello');
@@ -1033,6 +1386,8 @@ $('store-place').addEventListener('click', () => {
 $('close-manage').addEventListener('click', showEvening);
 $('next-day').addEventListener('click', startDay);
 $('to-evening').addEventListener('click', showEvening);
+$('book-pill').addEventListener('click', showBook);
+$('close-book').addEventListener('click', showEvening);
 $('pause').addEventListener('click', () => go('paused'));
 $('resume').addEventListener('click', () => go('playing'));
 $('quit').addEventListener('click', () => {
@@ -1061,7 +1416,8 @@ function setText(id: string, text: string): void {
 
 function updateHud(): void {
   const open = state.phase === 'open';
-  setText('day', `第 ${state.day} 天`);
+  const today = dayInfo(state.day);
+  setText('day', `第 ${state.day} 天 ${today.festival ? FESTIVALS[today.festival].icon : ''}${WEATHERS[today.weather].icon}${SEASONS[today.season].icon}`);
   setText('coins', `🪙 ${open ? save.coins + state.stats.sales + state.stats.tips + state.stats.goods : save.coins}`);
   const left = Math.ceil(state.timeLeft);
   const last = open && left <= LAST_ENTRY_SECONDS;
@@ -1069,7 +1425,8 @@ function updateHud(): void {
   $('clock').classList.toggle('last', last);
   $('clock-fill').style.transform = `scaleX(${state.timeLeft / DAY_SECONDS})`;
 
-  const hint = screen === 'evening' ? eveningText() : screen !== 'playing' ? '' : state.day === 1 ? hintText() : state.timeLeft > DAY_SECONDS - NEWS_SECONDS ? newsText() : '';
+  const news = newsText();
+  const hint = screen === 'evening' ? eveningText() : screen !== 'playing' ? '' : state.day === 1 ? hintText() : (news ?? shipText());
   $('hint').hidden = !hint;
   setText('hint', hint);
 }
@@ -1081,12 +1438,29 @@ function eveningText(): string {
   return '打烊後可以點後面廚房的機器慢慢備料，明天就不用急';
 }
 
-/** 開店後，新菜單的消息顯示幾秒 */
-const NEWS_SECONDS = 8;
+/** 開店後，每則消息輪流顯示幾秒 */
+const NEWS_SECONDS = 4;
 
-function newsText(): string {
+/** 今天的天氣或節日、外送單和新菜單，一則一則輪流出現；播完回傳 null */
+function newsText(): string | null {
   const fresh = newItems(state.day).map((id) => `${MENU[id].icon} ${MENU[id].name}`);
-  return fresh.length > 0 ? `🎉 今天開始賣 ${fresh.join('、')}` : '';
+  const { order } = state;
+  const news = [
+    dayInfo(state.day).news,
+    ...(order ? [`🛵 今天有外送單：${order.from}要 ${MENU[order.item].icon}${MENU[order.item].name}×${order.count}，做好放進櫃台旁的外送箱`] : []),
+    ...(fresh.length > 0 ? [`🎉 今天開始賣 ${fresh.join('、')}`] : []),
+  ];
+  const index = Math.floor((DAY_SECONDS - state.timeLeft) / NEWS_SECONDS);
+  return state.phase === 'open' ? (news[index] ?? null) : null;
+}
+
+/** 手上的餐點沒有客人要、但外送單要，就提醒放進外送箱 */
+function shipText(): string {
+  const { order } = state;
+  if (!order || order.done >= order.count || state.phase !== 'open') return '';
+  const wanted = state.customers.filter((c) => c.state === 'waiting').flatMap((c) => c.order.filter((line) => !line.served).map((line) => line.item));
+  const hands = me().hands;
+  return hands.includes(order.item) && !wanted.includes(order.item) ? `🛵 點外送箱，把 ${MENU[order.item].name} 放進去` : '';
 }
 
 /** 新手教學要指的機器：做好的先拿，再來是缺料的下一步。 */
@@ -1114,6 +1488,8 @@ function hintText(): string {
   const waiting = state.customers.filter((c) => c.state === 'waiting');
   const wanted = waiting.flatMap((c) => c.order.filter((line) => !line.served).map((line) => line.item));
   if (hands.some((item) => wanted.includes(item))) return '點要這份餐點的客人，送過去';
+  const ship = shipText();
+  if (ship) return ship;
   const most = LEVELS[state.shop.level]!.hands;
   if (hands.length === most) return '沒有客人要手上的餐點，可以點垃圾桶丟掉';
   const slots = Object.values(state.stations).flat();

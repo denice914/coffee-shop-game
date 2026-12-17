@@ -8,7 +8,10 @@ import { KINDS, type ItemKind, type PlayKind } from './furniture.ts';
 import { shelved, type GoodsId } from './goods.ts';
 import type { ItemId, StationId } from './menu.ts';
 import { isReachable } from './nav.ts';
-import type { PetId } from './pets.ts';
+import type { PetId, PetTreat } from './pets.ts';
+import { dayInfo, type Weather } from './calendar.ts';
+import { REGULARS, SPECIALS } from './guests.ts';
+import { WeatherView } from './scene/weather.ts';
 import { Crew, type StaffId } from './scene/crew.ts';
 import { FoodSpot, dirtyDishes } from './scene/food.ts';
 import { ShelfGoods } from './scene/goods.ts';
@@ -18,7 +21,7 @@ import { DressingRoom } from './scene/dressing.ts';
 import { Person, type Act, type Mood, type Pose } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildRoom, caseSpots, itemObject, type ItemObject, type Room } from './scene/room.ts';
-import { solid } from './scene/shape.ts';
+import { HAND, Shape, picture, solid } from './scene/shape.ts';
 import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLook } from './scene/thumbs.ts';
 import type { DecorId } from './decors.ts';
 import { decorOf, layoutOf, type Shop } from './shop.ts';
@@ -96,6 +99,30 @@ interface Stage {
   display: FoodSpot[];
   /** 機器上會動的零件 */
   parts: Record<MachineId, { object: THREE.Object3D; motion: Motion; base: THREE.Vector3 }>;
+  /** 外送箱，有外送單時才出現 */
+  ship: THREE.Group;
+}
+
+/** 紙箱和插著的小招牌 */
+function shipBox(): THREE.Group {
+  const s = new Shape().box(0.56, 0.42, 0.46, '#c9935e', {}, 0.03).box(0.57, 0.06, 0.47, '#e8c06a', { at: [0, 0.2, 0] }, 0.01);
+  for (const side of [-1, 1]) s.box(0.3, 0.02, 0.46, '#d9a86e', { at: [side * 0.17, 0.42, 0], rot: [0, 0, side * 0.5] }, 0.01);
+  s.tube(0.015, 0.015, 0.75, '#6e4630', { at: [0.2, 0.4, -0.15] }, 5);
+  const group = new THREE.Group().add(s.mesh());
+  group.add(
+    picture(0.5, 0.32, [0.2, 0.95, -0.13], 160, 100, (ctx, w, h) => {
+      ctx.fillStyle = '#ff7a3c';
+      ctx.beginPath();
+      ctx.roundRect(4, 4, w - 8, h - 8, 18);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = `bold 34px ${HAND}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🛵外送', w / 2, h / 2 + 2);
+    }),
+  );
+  return group;
 }
 
 /** 一團煙或蒸氣：慢慢往上飄、變大、變淡 */
@@ -138,6 +165,7 @@ export class View {
   private shows: Show[] = [];
   /** 畫面下方多留的空間（佔畫面一半的比例），讓按鈕不會蓋到桌子 */
   private raise = 0;
+  private readonly weather = new WeatherView();
   private readonly outline = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#35c25c', transparent: true, opacity: 0.55, depthWrite: false }));
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement, shop: Shop, looks: Looks) {
@@ -165,7 +193,7 @@ export class View {
     this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, helpers.drink, helpers.dessert);
     this.outline.rotation.x = -Math.PI / 2;
     this.outline.visible = false;
-    this.scene.add(this.outline);
+    this.scene.add(this.outline, this.weather.root);
     this.crew = new Crew(this.scene, helpers, {
       emote: (at, height, icon) => this.overlay.emote(at, height, icon),
       say: (at, text) => this.overlay.say(at, text),
@@ -312,6 +340,11 @@ export class View {
         return [id, { object, motion, base: object.position.clone() }];
       }),
     ) as Stage['parts'];
+    const ship = shipBox();
+    ship.position.set(layout.ship.x, 0, layout.ship.y);
+    ship.scale.setScalar(1.2);
+    ship.visible = false;
+    root.add(ship);
     this.scene.add(root);
 
     // 太陽、吊燈和吧台人員跟著店面大小移動。
@@ -338,6 +371,7 @@ export class View {
       ovenLight,
       parts,
       display: caseSpots(stations.dessert.center).map(({ at, size }) => spot(at[0], at[1], at[2], size)),
+      ship,
     };
   }
 
@@ -401,6 +435,11 @@ export class View {
     this.crew.greet(staff);
   }
 
+  /** 摸摸、餵零食或丟球給寵物 */
+  treatPet(index: number, treat: PetTreat, player: Point): void {
+    this.crew.treatPet(index, treat, player);
+  }
+
   private updateShows(dt: number): void {
     const { layout, furniture } = this.stage;
     for (const show of this.shows) {
@@ -438,11 +477,15 @@ export class View {
       this.overlay.clear();
       return;
     }
-    // 布置時用白天的光，才看得清楚。
-    this.lighting(state.phase === 'closed' && !this.arranging);
+    // 布置時用白天的光，才看得清楚；天氣和節日也先收起來。
+    const today = dayInfo(state.day);
+    this.weather.set(this.arranging ? 'sunny' : today.weather, this.arranging ? null : today.festival, this.stage.layout);
+    this.lighting(state.phase === 'closed' && !this.arranging, this.arranging ? 'sunny' : today.weather);
+    this.stage.ship.visible = state.phase === 'open' && state.order !== null && !this.arranging;
     if (live && !this.arranging) {
       this.crew.update(state, dt, this.time);
       this.updateShows(dt);
+      this.weather.update(dt, this.time);
     }
     this.updatePeople(state, dt);
     this.updateThings(state, live ? dt : 0);
@@ -608,14 +651,21 @@ export class View {
     return this.ray;
   }
 
-  private lighting(night: boolean): void {
+  private lighting(night: boolean, weather: Weather): void {
     const { place, room } = this.stage;
     this.background.set(night ? place.night : place.day);
+    // 陰天、下雨和下雪的白天灰一點、暗一點。
+    const grey = !night && (weather === 'rain' || weather === 'cloudy' || weather === 'snow');
+    if (grey) {
+      const mix = weather === 'cloudy' ? 0.3 : 0.5;
+      const { r, g, b } = this.background;
+      Object.assign(this.background, { r: r * (1 - mix) + 0.55 * mix, g: g * (1 - mix) + 0.58 * mix, b: b * (1 - mix) + 0.64 * mix });
+    }
     place.update(this.time, night);
     room.views.day.visible = !night;
     room.views.night.visible = night;
-    this.sun.color.set(night ? '#8a90ff' : '#ffe9c4');
-    this.sun.intensity = night ? 0.85 : 2.35;
+    this.sun.color.set(night ? '#8a90ff' : weather === 'hot' ? '#ffd08a' : grey ? '#dfe6f5' : '#ffe9c4');
+    this.sun.intensity = night ? 0.85 : weather === 'hot' ? 2.7 : grey ? (weather === 'cloudy' ? 1.9 : 1.55) : 2.35;
     this.sky.intensity = night ? 0.45 : 0.8;
     this.scene.environmentIntensity = night ? 0.12 : 0.28;
     for (const lamp of this.lamps) lamp.intensity = night ? 8 : 0;
@@ -641,7 +691,7 @@ export class View {
 
     for (const c of state.customers) {
       // 每天的客人編號會重來，所以連同日期一起當名字。
-      const actor = this.actor(`c${state.day}-${c.id}`, () => new Person(this.guestLook(c)), c);
+      const actor = this.actor(`c${state.day}-${c.id}`, () => new Person(c.guest ? REGULARS[c.guest].look : this.guestLook(c)), c);
       const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving';
       const angle = c.seat !== null && this.stage.layout.tables[c.seat]?.flip ? FLIPPED_ANGLE : SIT_ANGLE;
       const walking = this.moveActor(actor, c, sitting ? angle : c.state === 'shopping' ? this.shelfAngle(c) : 0.5, dt);
@@ -675,11 +725,12 @@ export class View {
   }
 
   /** 客人的長相避開店裡的人；髮型和衣服偶爾和別人交換，看起來就不會都一樣。 */
-  private guestLook({ id, look }: Customer): Look {
+  private guestLook({ id, look, special }: Customer): Look {
     const face = this.guests[look % this.guests.length]!;
     const alike = this.guests.filter((name) => isBoy(name) === isBoy(face));
     const other = (step: number) => (id % 3 === 0 ? face : alike[(id + step) % alike.length]!);
-    return { face, hair: other(0), body: other(1) };
+    // 特別客人穿戴固定的衣服和配件，一眼就認得出來。
+    return { face, hair: other(0), body: other(1), ...(special && SPECIALS[special].look) };
   }
 
   private playAct(item: number): Act {
@@ -843,7 +894,7 @@ export class View {
         const slot = state.stations[id][i];
         spot.show(slot?.item ?? null);
         if (!slot) return;
-        const done = 1 - slot.left / cookSeconds(state.shop, slot.item);
+        const done = Math.max(0, 1 - slot.left / cookSeconds(state.shop, slot.item));
         const ready = slot.left <= 0;
         spot.scale.setScalar(ready ? 1.45 : 0.45 + done * 0.6);
         spot.position.y = COUNTER_HEIGHT + 0.04 + (ready ? Math.abs(Math.sin(this.time * 4)) * 0.1 : 0);
@@ -923,6 +974,8 @@ export class View {
       });
     }
     test({ kind: 'trash' }, trash.x - 0.45, trash.x + 0.5, trash.y - 0.45, trash.y + 0.5, 1.1);
+    const { ship } = this.stage.layout;
+    if (state.order) test({ kind: 'ship' }, ship.x - 0.45, ship.x + 0.45, ship.y - 0.45, ship.y + 0.5, 1.4);
     const machine = this.machineTest(state, clientX, clientY);
     if (machine) found.push(machine);
     found.sort((a, b) => a.distance - b.distance);

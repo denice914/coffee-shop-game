@@ -6,6 +6,7 @@ import { MACHINE_HEIGHT, MACHINE_SCALE } from './machines.ts';
 import { MACHINES, MACHINE_IDS, have, machineAt, machinesOn, recipeOf, recipesOn, stuffInfo, type MachineId } from '../kitchen.ts';
 import { MENU, type StationId } from '../menu.ts';
 import { layoutOf } from '../shop.ts';
+import { REGULARS, SPECIALS } from '../guests.ts';
 import { HELPER, cookSeconds, isBurnt, isSmoking, type Action, type Customer, type GameEvent, type GameState, type Player } from '../sim.ts';
 
 interface Floater extends Point {
@@ -59,6 +60,9 @@ export class Overlay {
       else if (e.kind === 'prepped' && e.x > 0) add(e, `${stuffInfo(e.stuff).icon} +${e.count}`, '#1d8f5a');
       else if (e.kind === 'burnt') add(e, '焦掉了… 🔥', '#7a2a1a');
       else if (e.kind === 'flair') add(e, `${e.perfect ? '完美！✨' : '不錯 👍'} +${e.amount}`, e.perfect ? '#d6336c' : '#e0620d');
+      else if (e.kind === 'guest') add(e, e.text, '#b0306a');
+      else if (e.kind === 'shipped') add(e, `🛵 外送完成 +${e.amount}`, '#1d8f5a');
+      else if (e.kind === 'oops') add(e, '手滑了，重做 😵', '#7a4a2a');
     }
   }
 
@@ -92,6 +96,12 @@ export class Overlay {
         this.text('🧹', p.x, p.y - 20, 19);
       });
       state.customers.forEach((c) => this.customer(c));
+      const { order } = state;
+      if (order) {
+        const done = order.done >= order.count;
+        // 貼在外送箱前面、靠地上，不會跟頭上的名牌和泡泡疊在一起。
+        this.tag(done ? '🛵 ✓' : `🛵${MENU[order.item].icon}${order.done}/${order.count}`, this.project({ x: layout.ship.x, y: layout.ship.y + 0.4 }, 0.05), done ? 'rgba(29, 143, 90, .9)' : 'rgba(224, 98, 13, .9)');
+      }
       for (const p of state.players) {
         if (p.id === HELPER) this.tag('店員', this.project(p, 2.05), 'rgba(34, 140, 110, .85)');
         else this.tasks(p, layout);
@@ -151,6 +161,13 @@ export class Overlay {
 
   private customer(c: Customer): void {
     const color = c.patience > 0.5 ? '#35c25c' : c.patience > 0.25 ? '#ffab1f' : '#ff3b4e';
+    // 熟客和特別客人頭上有名牌。
+    const who = c.guest ? REGULARS[c.guest] : c.special ? SPECIALS[c.special] : null;
+    const bubbled = (c.state === 'ready' || c.state === 'waiting' || (c.state === 'shopping' && c.looking !== null && c.path.length === 0)) && c.path.length === 0;
+    if (who && c.state !== 'leaving') {
+      const at = bubbled ? bubblePoint(this.project, c) : this.project(c, 2.05);
+      this.tag(`${who.icon} ${who.name}`, { x: at.x, y: at.y - (bubbled ? 58 : c.state === 'queue' ? 14 : 0) }, c.guest ? 'rgba(214, 51, 108, .88)' : 'rgba(90, 60, 160, .88)', 11);
+    }
     if (c.state === 'queue') {
       const p = this.project(c, 1.95);
       this.bar(p.x - 18, p.y, 36, c.patience, color);
@@ -287,7 +304,7 @@ export function bubbleAt(project: Project, state: GameState, at: Point): { seat:
 }
 
 function markerPoint(layout: Layout, task: Action): [Point, number] {
-  const { tables, stations, trash, items } = layout;
+  const { tables, stations, trash, ship, items } = layout;
   switch (task.kind) {
     case 'table':
       return [{ x: tables[task.seat]!.x + 0.4, y: tables[task.seat]!.y + 0.6 }, 0.75];
@@ -297,6 +314,8 @@ function markerPoint(layout: Layout, task: Action): [Point, number] {
       return [{ x: stations[task.station].slots[task.slot]! - 0.35, y: COUNTER_Y + 0.4 }, 1.1];
     case 'trash':
       return [trash, 1];
+    case 'ship':
+      return [ship, 1];
     case 'walk':
       return [task, 0.05];
     case 'play': {

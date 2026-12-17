@@ -1,5 +1,5 @@
 // 店的擴建等級和地點：名稱、價格和對規則的影響。外觀在 scene/ 底下。
-import { STAR_PATIENCE, STAR_SPENDING, starsOf } from './furniture.ts';
+import { SET_SPENDING, STAR_PATIENCE, STAR_SPENDING, completeSets, starsOf } from './furniture.ts';
 import type { DecorId } from './decors.ts';
 import { ROOMS, buildLayout, growItems, type Item, type Layout } from './layout.ts';
 import type { StationId } from './menu.ts';
@@ -92,6 +92,8 @@ export function expanded({ items, level, ...rest }: Shop): Shop {
 /** 舒適度幾顆星，以及客人的耐心和消費要乘上多少 */
 export const comfortStars = (shop: Shop): number => starsOf(layoutOf(shop).comfort);
 export const patienceOf = (shop: Shop): number => LEVELS[shop.level]!.patience * (1 + comfortStars(shop) * STAR_PATIENCE);
-export const spendingOf = (shop: Shop): number => PLACES[shop.place].spending * LEVELS[shop.level]!.spending * (1 + comfortStars(shop) * STAR_SPENDING);
+export const spendingOf = (shop: Shop): number => PLACES[shop.place].spending * LEVELS[shop.level]!.spending * (1 + comfortStars(shop) * STAR_SPENDING + setSpending(shop));
+/** 收齊幾整套家具，客人就多消費幾個 3% */
+export const setSpending = (shop: Shop): number => completeSets(layoutOf(shop).items).length * SET_SPENDING;
 
 export const newShop = (): Shop => ({ place: 'city', level: 0 });
