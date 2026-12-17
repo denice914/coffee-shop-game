@@ -14,6 +14,7 @@
   </head>
   <body>
     <canvas id="shop"></canvas>
+    <div id="dark" hidden></div>
     <canvas id="overlay"></canvas>
 
     <div id="hud" hidden>
@@ -23,6 +24,7 @@
       <button id="book-pill" class="pill" aria-label="手帳">📒</button>
       <button id="trophy" class="pill" aria-label="成就">🏆</button>
       <button id="photo-pill" class="pill" aria-label="拍照發文">📸</button>
+      <button id="contest-pill" class="pill" hidden>🏅 比賽</button>
       <button id="sound" class="pill"></button>
       <button id="pause" class="pill" aria-label="暫停">⏸</button>
     </div>
@@ -41,6 +43,7 @@
         <button id="play" class="big"></button>
         <button id="title-wardrobe" class="big second" hidden>人物造型 🎁</button>
         <p class="links">
+          <button id="open-backup" class="link">💾 存檔備份</button>
           <button id="reset" class="link" hidden>重新開店</button>
           <a href="./p0.html">雙人連線測試</a>
         </p>
@@ -52,6 +55,51 @@
         <h2>暫停中</h2>
         <button id="resume" class="big">繼續營業</button>
         <p><button id="quit" class="link">回首頁（今天要重來）</button></p>
+      </div>
+    </div>
+
+    <div id="contest" class="overlay" hidden>
+      <div class="card">
+        <h2 id="contest-title"></h2>
+        <p id="contest-info"></p>
+        <div id="contest-entries" class="cards"></div>
+        <div id="contest-play" hidden>
+          <p>做出參賽作品！三位評審都在看喔</p>
+          <div id="contest-art" hidden></div>
+        </div>
+        <div id="contest-result" hidden>
+          <ul id="contest-judges"></ul>
+          <h2 id="contest-place"></h2>
+          <button id="contest-claim" class="big">領獎</button>
+        </div>
+        <p><button id="contest-later" class="link">等一下再來</button></p>
+      </div>
+    </div>
+
+    <div id="backup" class="overlay" hidden>
+      <div class="card">
+        <h2>💾 存檔備份 <button id="backup-close" class="link">關閉</button></h2>
+        <div class="cols">
+          <div>
+            <h3>備份</h3>
+            <p>複製存檔碼或下載成檔案收好，換手機、清掉瀏覽器資料後還能接著玩（照片不會備份）</p>
+            <textarea id="backup-code" readonly rows="2"></textarea>
+            <div class="row">
+              <button id="backup-copy" class="big second">複製存檔碼</button>
+              <button id="backup-save" class="big second">下載成檔案</button>
+            </div>
+          </div>
+          <div>
+            <h3>讀取備份</h3>
+            <p>貼上存檔碼或選擇下載過的檔案。<b>會蓋掉這支手機現在的進度</b></p>
+            <textarea id="backup-input" rows="2" placeholder="把存檔碼貼在這裡"></textarea>
+            <div class="row">
+              <label class="big second file">選擇檔案<input id="backup-file" type="file" accept=".txt,text/plain" hidden /></label>
+              <button id="backup-load" class="big">讀取</button>
+            </div>
+          </div>
+        </div>
+        <p id="backup-note"></p>
       </div>
     </div>
 

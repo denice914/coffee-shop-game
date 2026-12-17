@@ -17,7 +17,7 @@ declare module 'three' {
   export class Euler { constructor(x?: number, y?: number, z?: number); x: number; y: number; z: number; set(x: number, y: number, z: number): this }
   export class Quaternion { setFromEuler(e: Euler): this }
   export class Matrix4 { makeTranslation(x: number, y: number, z: number): this; compose(p: Vector3, q: Quaternion, s: Vector3): this; scale(s: Vector3): this }
-  export class Color { constructor(c?: string | number); r: number; g: number; b: number; set(c: string | number): this; getHex(): number }
+  export class Color { constructor(c?: string | number); r: number; g: number; b: number; set(c: string | number): this; lerp(c: Color, t: number): this; getHex(): number }
   export class Box3 { constructor(min?: Vector3, max?: Vector3) }
   export class Ray { intersectBox(box: Box3, target: Vector3): Vector3 | null; origin: Vector3; direction: Vector3 }
   export class Raycaster { ray: Ray; setFromCamera(p: Vector2, camera: Camera): void }

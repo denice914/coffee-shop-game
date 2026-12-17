@@ -38,6 +38,8 @@ export class ArtGame {
   private pouring = false;
   private swing = 1;
   private showing = 0;
+  /** 比賽用：每道都能玩、不會自己收起來 */
+  private contest = false;
   private readonly done: (item: ItemId, grade: Grade) => void;
 
   constructor(box: HTMLElement, done: (item: ItemId, grade: Grade) => void) {
@@ -63,9 +65,10 @@ export class ArtGame {
     return this.item !== null;
   }
 
-  start(item: ItemId): void {
-    if (this.item !== null || !hasArt(item)) return;
+  start(item: ItemId, contest = false): void {
+    if (this.item !== null || (!contest && !hasArt(item))) return;
     this.item = item;
+    this.contest = contest;
     this.mode = POUR.includes(item) ? 'pour' : 'plate';
     this.at = 0;
     this.age = 0;
@@ -74,7 +77,8 @@ export class ArtGame {
     this.showing = 0;
     this.target = this.mode === 'pour' ? 0.58 + Math.random() * 0.22 : 0.25 + Math.random() * 0.5;
     const { icon, name } = MENU[item];
-    this.title.textContent = this.mode === 'pour' ? `${icon} ${name}拉花：按住倒奶，到粉紅區放開` : `${icon} ${name}擺盤：指針到粉紅區時點一下`;
+    const plate = MENU[item].station === 'dessert' ? '擺盤' : '裝飾';
+    this.title.textContent = this.mode === 'pour' ? `${icon} ${name}拉花：按住倒奶，到粉紅區放開` : `${icon} ${name}${plate}：指針到粉紅區時點一下`;
     this.box.className = this.mode;
     this.place(this.zone, this.target, GOOD);
     this.place(this.sweet, this.target, PERFECT);
@@ -105,14 +109,14 @@ export class ArtGame {
           this.finish('miss');
           return;
         }
-      } else if (this.age > WAIT_SECONDS) return this.quiet();
+      } else if (this.age > WAIT_SECONDS && !this.contest) return this.quiet();
     } else {
       this.at += dt * SWING_SPEED * this.swing;
       if (this.at >= 1 || this.at <= 0) {
         this.at = Math.min(1, Math.max(0, this.at));
         this.swing = -this.swing;
       }
-      if (this.age > WAIT_SECONDS) return this.quiet();
+      if (this.age > WAIT_SECONDS && !this.contest) return this.quiet();
     }
     this.draw();
   }

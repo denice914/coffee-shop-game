@@ -23,6 +23,7 @@ import { CHAPTERS, STORY_IDS, type StoryId } from './stories.ts';
 import { CUP_IDS, FREE_CUPS, FREE_SIGNS, SIGN_IDS, checkBrand, type CupId, type SignId } from './brand.ts';
 import { KEEP_PHOTOS, KEEP_POSTS, type Post } from './social.ts';
 import { RATING_DAYS, ratingsFrom, type Rating } from './reviews.ts';
+import { PLACES as AWARD_PLACES, type Award } from './contest.ts';
 
 const KEY = 'coffee-save-solo';
 
@@ -96,6 +97,9 @@ export interface Save {
   /** 社群帳號：追蹤人數和發過的文 */
   followers: number;
   posts: Post[];
+  /** 比賽拿過的獎；最後一次參加的是第幾天的比賽 */
+  awards: Award[];
+  contest: number;
 }
 
 export interface PartySave {
@@ -127,7 +131,7 @@ export interface StaffSave {
 export const newWeek = (index: number): WeekSave => ({ index, tally: newWeekTally(), claimed: [], bonus: false });
 export const newStaff = (): StaffSave => ({ hired: Object.values(STARTERS), roles: { ...STARTERS }, looks: {}, xp: {}, lesson: {} });
 
-export const newSave = (): Save => ({ version: 2, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petCare: {}, garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], followers: 0, posts: [] });
+export const newSave = (): Save => ({ version: 2, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petCare: {}, garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], followers: 0, posts: [], awards: [], contest: 0 });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
@@ -272,9 +276,26 @@ function checkCare(saved: unknown): Save['petCare'] {
   return clean;
 }
 
+function checkAwards(saved: unknown): Award[] {
+  if (!Array.isArray(saved)) return [];
+  return saved
+    .filter((a: Partial<Award> | null) => a && isCount(a.day) && (a.kind === 'drink' || a.kind === 'dessert') && typeof a.place === 'string' && Object.hasOwn(AWARD_PLACES, a.place) && ITEM_IDS.includes(a.item as ItemId))
+    .map((a: Award) => ({ day: a.day, kind: a.kind, place: a.place, item: a.item }))
+    .slice(0, 200);
+}
+
 export function loadSave(): Save | null {
   try {
-    const data = JSON.parse(localStorage.getItem(KEY) ?? 'null') as (Omit<Partial<Save>, 'version'> & { version?: number }) | null;
+    return parseSave(localStorage.getItem(KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+/** 存檔的文字（也用在匯入備份）。看不懂的項目略過，其他的補齊、檢查後再用；整個看不懂就回傳 null。 */
+export function parseSave(text: string): Save | null {
+  try {
+    const data = JSON.parse(text) as (Omit<Partial<Save>, 'version'> & { version?: number }) | null;
     const ok = (data?.version === 1 || data?.version === 2) && [data.day, data.coins, data.served].every(isCount);
     if (!ok || data.day! < 1) return null;
     // 加入擴建之前的存檔沒有 shop 和 places，用開店時的樣子補上。
@@ -325,6 +346,8 @@ export function loadSave(): Save | null {
       cups,
       followers: isCount(data.followers) ? data.followers : 0,
       posts: checkPosts(data.posts),
+      awards: checkAwards(data.awards),
+      contest: isCount(data.contest) ? data.contest : 0,
     };
   } catch {
     return null;

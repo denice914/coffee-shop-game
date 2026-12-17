@@ -67,10 +67,14 @@ export const GUEST_PETS = {
   dachshund: { kind: 'dog', name: '臘腸狗', icon: '🌭' },
   poodle: { kind: 'dog', name: '貴賓狗', icon: '🐩' },
   bunny: { kind: 'bunny', name: '小白兔', icon: '🐇' },
+  /** 突發事件溜進店裡的野貓，不會跟客人來 */
+  stray: { kind: 'cat', name: '小野貓', icon: '🐈' },
 } as const;
 
 export type GuestPetId = keyof typeof GUEST_PETS;
 export const GUEST_PET_IDS = Object.keys(GUEST_PETS) as GuestPetId[];
+/** 會跟著客人來的 */
+export const VISITING_PET_IDS = GUEST_PET_IDS.filter((id) => id !== 'stray');
 export type AnyPetId = PetId | GuestPetId;
 
 export const kindOf = (id: AnyPetId): 'cat' | 'dog' | 'bunny' => (id in PETS ? PETS[id as PetId].kind : GUEST_PETS[id as GuestPetId].kind);

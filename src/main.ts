@@ -69,6 +69,8 @@ import {
   createDay,
   flair,
   isSmoking,
+  needsFix,
+  isBlackout,
   missingItems,
   partyNeeds,
   settleKitchen,
@@ -82,7 +84,11 @@ import { HAPPY_MOOD, MOOD_DROP, PETS, PET_COMFORT, PET_HEARTS, PET_IDS, TREATS, 
 import { loadAvatars } from './game/scene/people.ts';
 import { View } from './game/view.ts';
 import { Wardrobe } from './wardrobe.ts';
-import { ArtGame } from './artgame.ts';
+import { ArtGame, type Grade } from './artgame.ts';
+import { clockIcon, clockText } from './game/clock.ts';
+import { CONTESTS, CONTEST_EVERY, FLAVOURS, PLACES as AWARD_PLACES, awardArrival, contestKind, entriesOf, hasFlavour, isContestDay, judge, shownAwards, themeOf, type Award } from './game/contest.ts';
+import { INCIDENTS } from './game/incidents.ts';
+import { encodeSave, decodeSave } from './backup.ts';
 import { TROPHIES, TROPHY_IDS, TROPHY_TEXT, isDone, measureOf, setGiftCount, type TrophyId } from './game/trophies.ts';
 import { ACCESSORY_IDS, GIFTS, OUTFIT_IDS, type Look, type OwnedId } from './game/outfits.ts';
 import { isSoundOn, playEffect, playSong, setMusic, setSound, unlockSound } from './sound.ts';
@@ -93,7 +99,7 @@ const ME = 'solo';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 
-type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'pantry' | 'arrange' | 'wardrobe' | 'trophies' | 'book' | 'garden' | 'photo';
+type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'pantry' | 'arrange' | 'wardrobe' | 'trophies' | 'book' | 'garden' | 'photo' | 'contest' | 'backup';
 
 let save: Save = loadSave() ?? newSave();
 const view = createView();
@@ -118,7 +124,7 @@ function dayExtras(): DayExtras {
     party: partyToday(),
     bean: save.bean,
     beans: save.beans,
-    buzz: followerArrival(save.followers),
+    buzz: followerArrival(save.followers) * awardArrival(save.awards),
     influencer: save.followers >= INFLUENCER_FOLLOWERS,
     pairs: STORY_IDS.filter(storyWaiting).flatMap((id) => STORIES[id].pair),
     finale: save.finale ? { story: save.finale, reward: STORIES[save.finale].finale.reward } : null,
@@ -191,8 +197,11 @@ function createView(): View {
 
 function go(next: Screen): void {
   screen = next;
-  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'store', 'goods', 'pantry', 'arrange', 'wardrobe', 'trophies', 'book', 'garden', 'photo'] as const) $(name).hidden = name !== next;
-  $('hud').hidden = next === 'title' || next === 'arrange' || next === 'wardrobe';
+  for (const name of ['title', 'paused', 'result', 'evening', 'manage', 'store', 'goods', 'pantry', 'arrange', 'wardrobe', 'trophies', 'book', 'garden', 'photo', 'contest', 'backup'] as const) $(name).hidden = name !== next;
+  $('hud').hidden = next === 'title' || next === 'arrange' || next === 'wardrobe' || next === 'backup';
+  $('contest-pill').hidden = next !== 'evening' || !contestOpen();
+  if (next !== 'contest') contestArt.cancel();
+  view.setAwards(shownAwards(save.awards).map((a) => a.place));
   // 商店的說明會用到左上角的位置。
   $('day').hidden = $('clock').hidden = next === 'store' || next === 'goods' || next === 'pantry' || next === 'trophies' || next === 'book' || next === 'garden';
   // 背景音樂：首頁和暫停時停下來。
@@ -232,8 +241,9 @@ function finishDay(): void {
   const record = { made: r.made + made, prepped: r.prepped + prepped, arts: r.arts + arts, perfect: r.perfect + (lost === 0 && served >= 8 ? 1 : 0), tips: r.tips + tips, best: Math.max(r.best, sales + tips + goodsSales) };
   const goods = { ...save.goods };
   for (const { id, count } of state.goods) goods[id] = { ...goods[id]!, count };
-  const { orders, shipped, bonus, regulars, party: partyIncome, requests, story: storyIncome, followers: newFollowers, coffee, fans } = state.stats;
-  const income = sales + tips + goodsSales + orders + bonus + partyIncome + storyIncome;
+  const { orders, shipped, bonus, regulars, party: partyIncome, requests, story: storyIncome, followers: newFollowers, coffee, fans, wishes, incident: incidentIncome } = state.stats;
+  const income = sales + tips + goodsSales + orders + bonus + partyIncome + storyIncome + incidentIncome;
+  const incident = state.incident?.started && state.incident.id !== 'crowd' ? state.incident : null;
 
   // 熟客的好感：開心離開加分，吃到最愛再加；多一顆心就送禮物。
   const friends = { ...save.friends };
@@ -360,12 +370,14 @@ function finishDay(): void {
     ...(state.party ? ([[state.party.name, state.party.finished ? `🪙 ${partyIncome}` : '餐點沒送齊 😢']] as [string, string][]) : []),
     ...(requests > 0 ? ([['🎵 客人點歌（小費已算進去）', `${requests} 首`]] as [string, string][]) : []),
     ...storyRows,
+    ...(incident ? ([[`${INCIDENTS[incident.id].icon} 小事件：${INCIDENTS[incident.id].name}`, incident.solved ? (incident.reward > 0 ? `處理好了 🪙 ${incident.reward}` : '處理好了') : '沒處理到']] as [string, string][]) : []),
     ...(cupGoals.map((g) => [`${bean.icon} ${bean.name}煮滿 ${g.cups} 杯`, `🎁 🪙 ${g.reward}`]) as [string, string][]),
     ['今天營收', `🪙 ${income}`],
     ['服務客人', `${served} 位${regulars > 0 ? `（熟客 ${regulars} 位）` : ''}`],
     ['等太久離開', `${lost} 位`],
     ...(coffee > 0 ? ([[`${bean.icon} ${bean.name}的咖啡`, `${coffee} 杯${fans > 0 ? `（${fans} 位咖啡控滿意）` : ''}`]] as [string, string][]) : []),
     ...(newFollowers > 0 ? ([['🤳 網紅發文，新追蹤', `+${newFollowers} 人`]] as [string, string][]) : []),
+    ...(wishes > 0 ? ([['💭 實現客人的小願望', `${wishes} 次`]] as [string, string][]) : []),
     ...(said.length > 0 ? ([['⭐ 今天的評論', `${said.length} 則，平均 ${average} 顆星`]] as [string, string][]) : []),
     ...(picked.map((r) => [`${isGood(r) ? '👍' : '👎'} ${r.who}`, `「${r.text}」`]) as [string, string][]),
     ...hearts,
@@ -383,7 +395,8 @@ function finishDay(): void {
   const menuNote = fresh.length > 0 ? `🎉 明天的新菜單：${fresh.join('、')}` : wait === null ? '' : `再營業 ${wait} 天就有新菜單`;
   const heartNote = hearts.length > 0 ? '💕 熟客說了新的小故事，到「📒 手帳」看看' : '';
   const gardenNote = ripe ? '🌱 菜園有東西成熟了' : '';
-  $('result-note').textContent = saved ? [...storyNotes, menuNote, heartNote, gardenNote].filter(Boolean).join('｜') : '⚠️ 這支手機不能存檔（可能是無痕模式），關掉後進度會消失';
+  const contestNote = contestOpen() ? `🏅 今晚有${CONTESTS[contestKind(state.day)].name}！收店後點上面的「🏅 比賽」報名` : '';
+  $('result-note').textContent = saved ? [contestNote, ...storyNotes, menuNote, heartNote, gardenNote].filter(Boolean).join('｜') : '⚠️ 這支手機不能存檔（可能是無痕模式），關掉後進度會消失';
   go('result');
 }
 
@@ -1828,6 +1841,10 @@ function showEvents(events: GameEvent[]): void {
     writeSave(save);
   }
   for (const e of events) {
+    if (e.kind === 'rush' || (e.kind === 'incident' && e.phase === 'start')) alertFor(e.text);
+    if (e.kind === 'incident' && e.phase === 'start') playEffect('boing');
+    if ((e.kind === 'incident' && e.phase === 'fixed') || (e.kind === 'wish' && e.done)) playEffect('sparkle');
+    if (e.kind === 'wish' && !e.done) playEffect('hello');
     if (e.kind === 'prepped') playEffect('sparkle');
     if (e.kind === 'made' && e.player === ME && screen === 'playing' && picking === null) art.start(e.item);
     if (e.kind === 'flair' && e.perfect) playEffect('sparkle');
@@ -1987,6 +2004,19 @@ $('photo-pill').addEventListener('click', () => {
   }
   takePhoto();
 });
+$('contest-pill').addEventListener('click', showContest);
+$('contest-later').addEventListener('click', showEvening);
+$('contest-claim').addEventListener('click', showEvening);
+$('open-backup').addEventListener('click', () => void showBackup());
+$('backup-close').addEventListener('click', () => go('title'));
+$('backup-copy').addEventListener('click', copyBackup);
+$('backup-save').addEventListener('click', downloadBackup);
+$('backup-load').addEventListener('click', () => void loadBackup($<HTMLTextAreaElement>('backup-input').value));
+$('backup-file').addEventListener('change', () => {
+  const file = $<HTMLInputElement>('backup-file').files?.[0];
+  if (file) void file.text().then(loadBackup);
+  $<HTMLInputElement>('backup-file').value = '';
+});
 $('photo-post').addEventListener('click', postPhoto);
 $('photo-retake').addEventListener('click', closePhoto);
 $('quit').addEventListener('click', () => {
@@ -2002,6 +2032,138 @@ $('reset').addEventListener('click', () => {
   state = newDay();
   showTitle();
 });
+
+// ---------- 每週比賽 ----------
+
+/** 剛打烊的這一天有比賽、還沒參加 */
+function contestOpen(): boolean {
+  const day = save.day - 1;
+  return isContestDay(day) && save.contest !== day;
+}
+
+const contestArt = new ArtGame($('contest-art'), (item, grade) => setTimeout(() => judgeContest(item, grade), 900));
+
+function showContest(): void {
+  if (!contestOpen()) return;
+  const day = save.day - 1;
+  const entries = entriesOf(day);
+  const theme = themeOf(day, entries);
+  const { name, icon } = CONTESTS[contestKind(day)];
+  $('contest-title').textContent = `${icon} 第 ${day / CONTEST_EVERY} 週・${name}`;
+  $('contest-info').textContent = `本週主題：${FLAVOURS[theme].icon} ${FLAVOURS[theme].name}（對得上的餐點，主廚評審多給分）。挑一道參賽，再做拉花或擺盤給評審看`;
+  $('contest-entries').replaceChildren(
+    ...entries.map((item) => {
+      const button = document.createElement('button');
+      const sold = save.dishes[item] ?? 0;
+      button.append(
+        Object.assign(document.createElement('b'), { textContent: MENU[item].icon }),
+        Object.assign(document.createElement('span'), { textContent: MENU[item].name }),
+        ...(hasFlavour(theme, item) ? [Object.assign(document.createElement('i'), { textContent: `${FLAVOURS[theme].icon} 符合主題` })] : []),
+        Object.assign(document.createElement('small'), { textContent: `賣過 ${sold} 份` }),
+      );
+      button.addEventListener('click', () => playContest(item));
+      return button;
+    }),
+  );
+  $('contest-entries').hidden = false;
+  $('contest-play').hidden = true;
+  $('contest-result').hidden = true;
+  $('contest-later').hidden = false;
+  go('contest');
+}
+
+function playContest(item: ItemId): void {
+  $('contest-info').textContent = `參賽作品：${MENU[item].icon} ${MENU[item].name}`;
+  $('contest-entries').hidden = true;
+  $('contest-play').hidden = false;
+  $('contest-later').hidden = true;
+  contestArt.start(item, true);
+}
+
+/** 評審打分，獎金和獎盃馬上存起來（中途關掉也不會不見） */
+function judgeContest(item: ItemId, grade: Grade): void {
+  if (screen !== 'contest' || !contestOpen()) return;
+  const day = save.day - 1;
+  const count = save.ratings.reduce((n, r) => n + r.count, 0);
+  const { judges, total, place } = judge({
+    item,
+    day,
+    theme: themeOf(day, entriesOf(day)),
+    bean: save.bean,
+    grade,
+    cup: (save.shop.brand?.cup ?? 'plain') !== 'plain',
+    practice: save.dishes[item] ?? 0,
+    stars: count > 0 ? fameOfRatings(save.ratings) : 0,
+    luck: Math.random(),
+  });
+  const award: Award = { day, kind: contestKind(day), place, item };
+  const prize = AWARD_PLACES[place].prize;
+  pay(-prize, { awards: [award, ...save.awards], contest: day });
+  $('contest-judges').replaceChildren(
+    ...judges.map((j) => {
+      const li = document.createElement('li');
+      li.append(
+        Object.assign(document.createElement('strong'), { textContent: `${j.icon} ${j.name}` }),
+        Object.assign(document.createElement('em'), { textContent: `${j.score}` }),
+        j.lines.join('、'),
+        Object.assign(document.createElement('q'), { textContent: j.comment }),
+      );
+      return li;
+    }),
+  );
+  const { icon, name } = AWARD_PLACES[place];
+  $('contest-place').textContent = `${icon} ${name}！總分 ${total} / 30　獎金 🪙${prize}`;
+  $('contest-info').textContent = place === 'ribbon' ? '這次沒拿到名次，練習多賣幾份、把拉花擺盤做到完美，下次再來！' : `獎盃會擺在店裡後面牆上的架子，路過的人更願意進來`;
+  $('contest-play').hidden = true;
+  $('contest-result').hidden = false;
+  playEffect('sparkle');
+}
+
+// ---------- 存檔備份 ----------
+
+async function showBackup(): Promise<void> {
+  $<HTMLTextAreaElement>('backup-code').value = '準備中…';
+  $<HTMLTextAreaElement>('backup-input').value = '';
+  $('backup-note').textContent = '';
+  go('backup');
+  $<HTMLTextAreaElement>('backup-code').value = await encodeSave(save);
+}
+
+function copyBackup(): void {
+  const box = $<HTMLTextAreaElement>('backup-code');
+  box.select();
+  const done = () => ($('backup-note').textContent = '已經複製了，貼到記事本或傳給自己收好');
+  if (navigator.clipboard) navigator.clipboard.writeText(box.value).then(done, () => document.execCommand('copy') && done());
+  else if (document.execCommand('copy')) done();
+}
+
+function downloadBackup(): void {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([$<HTMLTextAreaElement>('backup-code').value], { type: 'text/plain' }));
+  link.download = `咖啡店存檔-第${save.day}天.txt`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  $('backup-note').textContent = '檔案下載好了';
+}
+
+async function loadBackup(code: string): Promise<void> {
+  if (!code.trim()) return;
+  const loaded = await decodeSave(code);
+  if (!loaded) {
+    $('backup-note').textContent = '看不懂這個存檔碼，請確認有完整複製';
+    return;
+  }
+  if (!confirm(`要讀取這份存檔嗎？\n第 ${loaded.day} 天、🪙 ${loaded.coins}\n這支手機現在的進度（第 ${save.day} 天）會被蓋掉。`)) return;
+  if (!writeSave(loaded)) {
+    $('backup-note').textContent = '這支手機不能存檔（可能是無痕模式）';
+    return;
+  }
+  save = loaded;
+  state = newDay();
+  $('backup-note').textContent = '';
+  alert(`讀取好了！從第 ${save.day} 天繼續`);
+  go('title');
+}
 
 // 切到背景或鎖螢幕就暫停，回來再自己按繼續。
 document.addEventListener('visibilitychange', () => {
@@ -2022,14 +2184,27 @@ function updateHud(): void {
   setText('coins', `🪙 ${open ? save.coins + state.stats.sales + state.stats.tips + state.stats.goods : save.coins}`);
   const left = Math.ceil(state.timeLeft);
   const last = open && left <= LAST_ENTRY_SECONDS;
-  setText('clock-text', !open ? '已打烊' : `${last ? '快打烊 ' : ''}${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+  const progress = 1 - state.timeLeft / DAY_SECONDS;
+  setText('clock-text', !open ? '已打烊' : `${last ? '快打烊 ' : clockIcon(progress)} ${clockText(progress)}`);
   $('clock').classList.toggle('last', last);
+  $('dark').hidden = !(open && screen === 'playing' && isBlackout(state));
   $('clock-fill').style.transform = `scaleX(${state.timeLeft / DAY_SECONDS})`;
 
   const news = newsText();
-  const hint = screen === 'evening' ? eveningText() : screen !== 'playing' ? '' : state.day === 1 ? hintText() : (news ?? shipText());
+  const alerting = open && screen === 'playing' && performance.now() < alertUntil;
+  const fixing = open && needsFix(state) ? `${INCIDENTS[state.incident!.id].icon} 點「${INCIDENTS[state.incident!.id].marker}」去處理` : '';
+  const hint = screen === 'evening' ? eveningText() : screen !== 'playing' ? '' : alerting ? alertText : fixing || (state.day === 1 ? hintText() : (news ?? shipText()));
   $('hint').hidden = !hint;
   setText('hint', hint);
+}
+
+/** 午餐、放學、突發事件開始時，上面的提示先顯示幾秒 */
+let alertText = '';
+let alertUntil = 0;
+function alertFor(text: string): void {
+  if (!text) return;
+  alertText = text;
+  alertUntil = performance.now() + 4000;
 }
 
 /** 打烊後的提示：前幾天教怎麼備料 */
@@ -2053,6 +2228,7 @@ function newsText(): string | null {
     ...(showcase.length > 0 ? [`🍰 門口櫥窗擺了 ${showcase.map((id) => MENU[id].icon).join('')}，路過的人會被吸引進來`] : []),
     ...(state.finale ? [`${STORIES[state.finale.story].finale.icon} 今天是大日子：${STORIES[state.finale.story].finale.notice}，兩人來了要好好招待`] : []),
     `${BEANS[state.bean].icon} 今天的咖啡豆：${BEANS[state.bean].name}（${BEANS[state.bean].flavor}）`,
+    ...(isContestDay(state.day) ? [`🏅 今晚打烊後有${CONTESTS[contestKind(state.day)].name}，主題是「${FLAVOURS[themeOf(state.day, entriesOf(state.day))].name}」`] : []),
     ...(fresh.length > 0 ? [`🎉 今天開始賣 ${fresh.join('、')}`] : []),
   ];
   const index = Math.floor((DAY_SECONDS - state.timeLeft) / NEWS_SECONDS);
@@ -2142,6 +2318,7 @@ function frame(now: number): void {
     for (pending += dt; pending >= STEP; pending -= STEP) showEvents(step(state, STEP));
   }
   art.update(screen === 'playing' && !portrait.matches ? dt : 0);
+  contestArt.update(screen === 'contest' ? dt : 0);
   updateHud();
   // 前兩天，玩家閒著時指出該點的機器。
   view.guide(screen === 'playing' && state.day <= 2 && state.players[0]!.tasks.length === 0 ? guideMachine() : null);
@@ -2182,4 +2359,4 @@ void prepare();
 requestAnimationFrame(frame);
 
 // 只有 `vite build --mode test` 會留下，正式版會整段移除。
-if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, act: (a: Action) => act(state, ME, a), kitchen: { NEEDS, lacking, recipesOn, recipeOf, machines: MACHINES }, missing: missingItems, layout: () => layoutOf(state.shop), draft: () => draft, save: () => save, art } });
+if (import.meta.env.MODE === 'test') Object.assign(window, { game: { view, state: () => state, act: (a: Action) => act(state, ME, a), kitchen: { NEEDS, lacking, recipesOn, recipeOf, machines: MACHINES }, missing: missingItems, layout: () => layoutOf(state.shop), draft: () => draft, save: () => save, art, contestArt } });

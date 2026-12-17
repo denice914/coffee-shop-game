@@ -15,7 +15,7 @@ import { WeatherView } from './scene/weather.ts';
 import { Crew, type StaffId } from './scene/crew.ts';
 import { FoodSpot, dirtyDishes, setCupStyle } from './scene/food.ts';
 import { ShelfGoods } from './scene/goods.ts';
-import { Overlay, bubbleAt } from './scene/overlay.ts';
+import { Overlay, bubbleAt, incidentAt } from './scene/overlay.ts';
 import { AVATARS, ROLE_IDS, accessory, type AccessoryId, type AvatarName, type Look, type Looks, type Role } from './outfits.ts';
 import { DressingRoom } from './scene/dressing.ts';
 import { Person, type Act, type Mood, type Pose } from './scene/people.ts';
@@ -29,7 +29,12 @@ import type { Brand, CupId } from './brand.ts';
 import type { GuestPetId } from './pets.ts';
 import type { DecorId } from './decors.ts';
 import { decorOf, layoutOf, type Shop } from './shop.ts';
-import { HELPER, cookSeconds, customerAt, isBurnt, isSmoking, isUseful, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
+import { DAY_SECONDS, HELPER, cookSeconds, customerAt, isBlackout, isBurnt, isSmoking, isUseful, needsFix, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
+import { duskAt, sunAt } from './clock.ts';
+
+const DUSK = new THREE.Color('#ffb07a');
+import { awardShelf, breakerBox, puddle } from './scene/awards.ts';
+import type { Place as AwardPlace } from './contest.ts';
 
 export type Hit = { kind: 'menu'; station: StationId } | { kind: 'machine'; machine: MachineId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | Action;
 
@@ -220,6 +225,13 @@ export class View {
   /** 畫面下方多留的空間（佔畫面一半的比例），讓按鈕不會蓋到桌子 */
   private raise = 0;
   private readonly weather = new WeatherView();
+  /** 突發事件的道具：打翻的水、後牆的電箱；牆上的獎盃架 */
+  private readonly puddle = puddle();
+  private readonly breaker = breakerBox();
+  private awards = new THREE.Group();
+  private awardPlaces: AwardPlace[] = [];
+  /** 太陽繞著店轉的中心 */
+  private sunBase = { x: 0, z: 0 };
   private readonly outline = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#35c25c', transparent: true, opacity: 0.55, depthWrite: false }));
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement, shop: Shop, looks: Looks) {
@@ -250,7 +262,8 @@ export class View {
     this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, helpers.drink, helpers.dessert);
     this.outline.rotation.x = -Math.PI / 2;
     this.outline.visible = false;
-    this.scene.add(this.outline, this.weather.root);
+    this.scene.add(this.outline, this.weather.root, this.puddle, this.breaker);
+    this.puddle.visible = this.breaker.visible = false;
     this.crew = new Crew(this.scene, helpers, {
       emote: (at, height, icon) => this.overlay.emote(at, height, icon),
       say: (at, text) => this.overlay.say(at, text),
@@ -420,6 +433,9 @@ export class View {
     // 太陽、吊燈和吧台人員跟著店面大小移動。
     this.sun.position.set(width / 2 + 6, 13, depth / 2 + 7.25);
     this.sun.target.position.set(width / 2, 0, depth / 2 - 0.75);
+    this.sunBase = { x: width / 2, z: depth / 2 + 7.25 };
+    this.breaker.position.set(width - 0.7, 1.75, 0.08);
+    this.placeAwards(layout);
     const { camera } = this.sun.shadow;
     Object.assign(camera, { left: -width / 2 - 4, right: width / 2 + 4, top: depth / 2 + 4.25, bottom: -depth / 2 - 4.25, near: 2, far: 38 });
     camera.updateProjectionMatrix();
@@ -552,7 +568,8 @@ export class View {
     // 布置時用白天的光，才看得清楚；天氣和節日也先收起來。
     const today = dayInfo(state.day);
     this.weather.set(this.arranging ? 'sunny' : today.weather, this.arranging ? null : today.festival, this.stage.layout);
-    this.lighting(state.phase === 'closed' && !this.arranging, this.arranging ? 'sunny' : today.weather);
+    const open = state.phase === 'open' && !this.arranging;
+    this.lighting(state.phase === 'closed' && !this.arranging, this.arranging ? 'sunny' : today.weather, open ? 1 - state.timeLeft / DAY_SECONDS : null, open && isBlackout(state));
     this.stage.ship.visible = state.phase === 'open' && (state.order !== null || state.party !== null) && !this.arranging;
     if (live && !this.arranging) {
       this.crew.update(state, dt, this.time);
@@ -751,7 +768,23 @@ export class View {
     return this.ray;
   }
 
-  private lighting(night: boolean, weather: Weather): void {
+  /** 牆上的獎盃架：拿到新的獎才重做 */
+  setAwards(places: AwardPlace[]): void {
+    if (places.join() === this.awardPlaces.join()) return;
+    this.awardPlaces = [...places];
+    this.placeAwards(this.stage.layout);
+  }
+
+  private placeAwards(layout: Layout): void {
+    this.scene.remove(this.awards);
+    this.awards.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    this.awards = awardShelf(this.awardPlaces);
+    this.awards.position.set(layout.width - 2.3, 1.95, 0.22);
+    this.awards.scale.setScalar(2.1);
+    this.scene.add(this.awards);
+  }
+
+  private lighting(night: boolean, weather: Weather, progress: number | null, blackout: boolean): void {
     const { place, room } = this.stage;
     this.background.set(night ? place.night : place.day);
     // 陰天、下雨和下雪的白天灰一點、暗一點。
@@ -766,9 +799,27 @@ export class View {
     room.views.night.visible = night;
     this.sun.color.set(night ? '#8a90ff' : weather === 'hot' ? '#ffd08a' : grey ? '#dfe6f5' : '#ffe9c4');
     this.sun.intensity = night ? 0.85 : weather === 'hot' ? 2.7 : grey ? (weather === 'cloudy' ? 1.9 : 1.55) : 2.35;
+    // 營業中太陽從右邊（早上）走到左邊（傍晚），早晚偏橘、中午最亮。
+    if (!night && progress !== null) {
+      const sun = sunAt(progress);
+      const [r, g, b] = sun.color;
+      this.sun.color.r *= r;
+      this.sun.color.g *= g;
+      this.sun.color.b *= b;
+      this.sun.intensity *= sun.intensity / 2.35;
+      this.sun.position.set(this.sunBase.x - 6 * sun.side - 0.6, sun.height, this.sunBase.z);
+    } else this.sun.position.set(this.sunBase.x + 6, 13, this.sunBase.z);
     this.sky.intensity = night ? 0.45 : 0.8;
+    this.sky.color.set('#f4ecff').lerp(DUSK, !night && progress !== null ? duskAt(progress) * 0.8 : 0);
     this.scene.environmentIntensity = night ? 0.12 : 0.28;
     for (const lamp of this.lamps) lamp.intensity = night ? 8 : 0;
+    // 停電：屋裡暗下來，只剩一點點暖光。
+    if (blackout) {
+      this.sun.intensity *= 0.3;
+      this.sky.intensity *= 0.4;
+      this.scene.environmentIntensity *= 0.35;
+      for (const lamp of this.lamps) lamp.intensity = 2.5 + Math.sin(this.time * 9 + lamp.position.x) * 0.6;
+    }
     room.glow.emissiveIntensity = night ? 2.2 : 0.6;
     if (this.stage.sign.glow) this.stage.sign.glow.emissiveIntensity = night ? 2.4 : 0.6;
     room.ember.emissiveIntensity = 1.3 + Math.sin(this.time * 7) * 0.25;
@@ -993,6 +1044,10 @@ export class View {
   }
 
   private updateThings(state: GameState, dt: number): void {
+    const inc = state.phase === 'open' && needsFix(state) ? state.incident! : null;
+    this.puddle.visible = inc?.id === 'spill' && !this.arranging;
+    if (inc?.id === 'spill') this.puddle.position.set(inc.x, 0.02, inc.y);
+    this.breaker.visible = inc?.id === 'blackout' && !this.arranging;
     this.updateShowcase(state);
     this.updateMachines(state, dt);
     this.updateDisplay(state);
@@ -1043,6 +1098,7 @@ export class View {
     if (state.phase === 'closed') return this.machineTest(state, clientX, clientY)?.hit ?? this.funTest(state, clientX, clientY);
     const box = this.canvas.getBoundingClientRect();
     const at = { x: clientX - box.left, y: clientY - box.top };
+    if (incidentAt((p, h) => this.toScreen(p, h), state, at)) return { kind: 'fix' };
     const bubble = bubbleAt((p, h) => this.toScreen(p, h), state, at);
     if (bubble) {
       // 小螢幕上泡泡會碰到吧台的餐點，這時算給比較近的那個。

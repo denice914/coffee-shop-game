@@ -218,6 +218,8 @@ const SAUSAGE = '#8a4521';
 const APRICOT = '#f6b27e';
 
 /** 客人帶來的寵物：店裡沒有的品種，外形各自不同 */
+const STREET = '#9aa3ad';
+const STRIPE = '#5f6872';
 const GUEST_MODELS: Record<GuestPetId, Model> = {
   // 柯基：長長矮矮的身體、超短腿、又大又尖的耳朵、圓圓的屁股，尾巴只有一小球
   corgi: {
@@ -311,6 +313,31 @@ const GUEST_MODELS: Record<GuestPetId, Model> = {
       s.ball(0.07, 0.07, 0.07, WHITE, {}, 10).ball(0.045, 0.045, 0.045, '#fff3f6', { at: [0.02, 0.03, -0.02] }, 8);
     },
     tailAt: [0, 0.22, -0.26],
+  },
+
+  // 小野貓：瘦瘦長長的灰色虎斑、一隻耳朵折了一角、尾巴尾端彎彎的，身上沾了一片葉子
+  stray: {
+    body(s) {
+      s.ball(0.12, 0.12, 0.25, STREET, { at: [0, 0.3, -0.03] }, 14).ball(0.08, 0.08, 0.1, '#d9dde3', { at: [0, 0.27, 0.15] }, 10);
+      for (const z of [-0.17, -0.07, 0.03]) s.ball(0.11, 0.03, 0.022, STRIPE, { at: [0, 0.4, z] }, 10);
+      s.ball(0.045, 0.012, 0.03, '#6fbf4a', { at: [0.06, 0.41, -0.1], rot: [0.2, 0.5, 0.3] }, 6);
+    },
+    headAt: [0, 0.46, 0.2],
+    head(s) {
+      s.ball(0.17, 0.15, 0.15, STREET, { at: [0, 0.03, 0] }, 16).ball(0.07, 0.05, 0.05, '#d9dde3', { at: [0, -0.04, 0.12] }, 10);
+      for (const x of [-0.04, 0.04]) s.ball(0.014, 0.05, 0.02, STRIPE, { at: [x, 0.13, 0.08], rot: [-0.4, 0, 0] }, 6);
+      s.ball(0.02, 0.014, 0.016, PINK, { at: [0, 0, 0.165] }, 7);
+      // 右耳完整、左耳折了一角
+      s.tube(0.006, 0.07, 0.13, STREET, { at: [0.1, 0.1, -0.01], rot: [0, 0, -0.3], scale: [1, 1, 0.6] }, 10);
+      s.tube(0.006, 0.07, 0.07, STREET, { at: [-0.1, 0.1, -0.01], rot: [0.5, 0, 0.6], scale: [1, 1, 0.6] }, 10);
+      whiskers(s, 0.13, -0.03, 0.12);
+    },
+    eyes: { x: 0.065, y: 0.04, z: 0.135, size: 0.85, color: '#9ccc3c' },
+    leg: { x: 0.065, front: 0.14, back: -0.18, length: 0.17, r: 0.035, color: STREET, paw: '#d9dde3' },
+    tail(s) {
+      for (let i = 0; i < 8; i++) s.ball(0.03, 0.03, 0.035, i % 2 ? STRIPE : STREET, { at: [i > 5 ? (i - 5) * 0.035 : 0, i * 0.045, -0.02 - i * 0.012] }, 8);
+    },
+    tailAt: [0, 0.33, -0.27],
   },
 };
 

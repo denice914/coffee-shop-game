@@ -7,7 +7,9 @@ import { MACHINES, MACHINE_IDS, have, machineAt, machinesOn, recipeOf, recipesOn
 import { MENU, type StationId } from '../menu.ts';
 import { layoutOf } from '../shop.ts';
 import { REGULARS, SPECIALS } from '../guests.ts';
-import { HELPER, cookSeconds, isBurnt, isSmoking, type Action, type Customer, type GameEvent, type GameState, type Player } from '../sim.ts';
+import { HELPER, cookSeconds, isBurnt, isSmoking, needsFix, type Action, type Customer, type GameEvent, type GameState, type Player } from '../sim.ts';
+import { WISHES } from '../wishes.ts';
+import { INCIDENTS } from '../incidents.ts';
 
 interface Floater extends Point {
   text: string;
@@ -66,6 +68,8 @@ export class Overlay {
       else if (e.kind === 'review') add(e, '⭐'.repeat(e.stars), '#c98a00');
       else if (e.kind === 'request') add(e, `🎵 點歌〈${e.song}〉+${e.amount}`, '#6a3ab0');
       else if (e.kind === 'oops') add(e, '手滑了，重做 😵', '#7a4a2a');
+      else if (e.kind === 'wish' && e.done) add(e, `${WISHES[e.wish].icon} 願望成真！😊`, '#1d8f80');
+      else if (e.kind === 'incident' && e.phase !== 'start') add(e, e.amount > 0 ? `${e.text} +${e.amount}` : e.text, '#1d8f5a');
     }
   }
 
@@ -109,11 +113,16 @@ export class Overlay {
         const text = party.finished ? '🎉 ✓' : `🎉${party.lines.map((l) => `${MENU[l.item].icon}${l.done}/${l.count}`).join(' ')}`;
         this.tag(text, this.project({ x: layout.ship.x, y: layout.ship.y + 0.4 }, order ? 1.05 : 0.05), party.finished ? 'rgba(29, 143, 90, .9)' : 'rgba(214, 51, 108, .9)');
       }
+      if (needsFix(state)) {
+        const p = incidentPoint(this.project, state);
+        const y = p.y - Math.abs(Math.sin(this.time * 5)) * 6;
+        this.tag(INCIDENTS[state.incident!.id].marker, { x: p.x, y }, 'rgba(255, 120, 40, .95)', 13);
+      }
       for (const p of state.players) {
         if (p.id === HELPER) this.tag('店員', this.project(p, 2.05), 'rgba(34, 140, 110, .85)');
-        else this.tasks(p, layout);
+        else this.tasks(p, layout, state);
       }
-    } else for (const p of state.players) this.tasks(p, layout);
+    } else for (const p of state.players) this.tasks(p, layout, state);
     this.drawFloaters(dt);
   }
 
@@ -193,12 +202,40 @@ export class Overlay {
     this.bubble(p, width, color);
     icons.forEach((icon, i) => this.text(icon, p.x + (i - (icons.length - 1) / 2) * 25, p.y - 24, 20));
     this.bar(p.x - width / 2 + 7, p.y - 10, width - 14, c.patience, color);
+    if (c.state === 'waiting' && c.wish?.shown && !c.wish.done) this.thought({ x: p.x + width / 2 + 20, y: p.y - 30 + Math.sin(this.time * 3) * 2 }, WISHES[c.wish.id].icon);
   }
 
-  private tasks(p: Player, layout: Layout): void {
+  /** 雲朵形狀的想法泡泡，左下角兩顆小圓點連到客人 */
+  private thought({ x, y }: Point, icon: string): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.shadowColor = 'rgba(60, 20, 50, .3)';
+    ctx.shadowBlur = 5;
+    ctx.fillStyle = '#fffdf2';
+    ctx.strokeStyle = '#a77bd9';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (const [dx, dy, r] of [[-9, 2, 10], [0, -6, 12], [10, 0, 10], [1, 6, 10]] as const) {
+      ctx.moveTo(x + dx + r, y + dy);
+      ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#fffdf2';
+    for (const [dx, dy, r] of [[-17, 14, 3.5], [-23, 20, 2.2]] as const) {
+      ctx.beginPath();
+      ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    this.text(icon, x, y, 17);
+  }
+
+  private tasks(p: Player, layout: Layout, state: GameState): void {
     const { ctx } = this;
     p.tasks.forEach((task, i) => {
-      const at = this.project(...markerPoint(layout, task));
+      if (task.kind === 'fix' && !state.incident) return;
+      const at = task.kind === 'fix' ? this.project(state.incident!, 0.3) : this.project(...markerPoint(layout, task));
       const idle = task.kind === 'walk' || task.kind === 'play';
       ctx.fillStyle = idle ? 'rgba(53, 201, 181, .9)' : '#4d7cff';
       ctx.strokeStyle = '#fff';
@@ -310,6 +347,19 @@ export function bubbleAt(project: Project, state: GameState, at: Point): { seat:
   return null;
 }
 
+/** 突發事件的標籤在哪裡：電箱在牆上高一點，水攤貼地，野貓在牠頭上 */
+function incidentPoint(project: Project, state: GameState): Point {
+  const inc = state.incident!;
+  return project(inc, inc.id === 'blackout' ? 2.2 : inc.id === 'stray' ? 1 : 0.6);
+}
+
+/** 點到突發事件的標籤 */
+export function incidentAt(project: Project, state: GameState, at: Point): boolean {
+  if (!needsFix(state)) return false;
+  const p = incidentPoint(project, state);
+  return Math.abs(at.x - p.x) <= 48 && Math.abs(at.y - p.y) <= 22;
+}
+
 function markerPoint(layout: Layout, task: Action): [Point, number] {
   const { tables, stations, trash, ship, items } = layout;
   switch (task.kind) {
@@ -333,5 +383,7 @@ function markerPoint(layout: Layout, task: Action): [Point, number] {
     case 'start':
     case 'collect':
       return [{ x: machineAt(layout, task.machine) - 0.4, y: MACHINE_DEPTH }, 0.9];
+    case 'fix':
+      return [{ x: 0, y: 0 }, 0];
   }
 }

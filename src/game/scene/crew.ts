@@ -2,7 +2,7 @@
 // 只影響畫面，不影響規則，所以用一般的亂數就好。
 import type * as THREE from 'three';
 import { KINDS } from '../furniture.ts';
-import { COUNTER_Y, KITCHEN, START, atMachine, boxOf, chair, type Layout, type Point } from '../layout.ts';
+import { COUNTER_Y, DOOR, KITCHEN, START, atMachine, boxOf, chair, type Layout, type Point } from '../layout.ts';
 import { machineAt, machinesOn, type MachineId } from '../kitchen.ts';
 import type { StationId } from '../menu.ts';
 import { findPath, reachableCells } from '../nav.ts';
@@ -168,6 +168,7 @@ export class Crew {
   show(visible: boolean): void {
     for (const { pet } of this.pets) pet.visible = visible;
     for (const { pet } of this.guestPets.values()) pet.visible = visible;
+    if (this.stray) this.stray.pet.visible = visible;
   }
 
   // ---------- 被點到 ----------
@@ -239,6 +240,59 @@ export class Crew {
     }
     for (const p of this.pets) this.stepPet(p, state, dt, time);
     this.stepGuestPets(state, dt, time);
+    this.stepStray(state, dt, time);
+  }
+
+  // ---------- 溜進店裡的野貓 ----------
+
+  private stray: { pet: Pet; x: number; y: number; angle: number; icon: number; day: number } | null = null;
+
+  /** 跟著規則裡野貓的位置走；事件結束後自己走出門口 */
+  private stepStray(state: GameState, dt: number, time: number): void {
+    const inc = state.incident;
+    const inside = state.phase === 'open' && inc?.id === 'stray' && inc.started;
+    if (!inside) {
+      if (this.stray) this.dropStray();
+      return;
+    }
+    if (!this.stray || this.stray.day !== state.day) {
+      if (this.stray) this.dropStray();
+      const pet = new Pet('stray');
+      pet.scale.setScalar(0.85);
+      this.scene.add(pet);
+      this.stray = { pet, x: inc.x, y: inc.y, angle: CAMERA_ANGLE, icon: 2, day: state.day };
+    }
+    const g = this.stray;
+    const target = inc.over ? DOOR : { x: inc.x, y: inc.y };
+    const left = far(g, target);
+    let mood: PetMood = inc.solved && !inc.over ? 'happy' : 'sit';
+    if (left > 0.05) {
+      const move = Math.min(left, (inc.over ? 2.2 : 3) * dt);
+      g.angle = toward(g, target);
+      g.x += ((target.x - g.x) / left) * move;
+      g.y += ((target.y - g.y) / left) * move;
+      mood = 'walk';
+    } else if (inc.over) {
+      this.dropStray();
+      return;
+    } else {
+      g.icon -= dt;
+      if (g.icon <= 0) {
+        g.icon = random(2.5, 4.5);
+        this.events.emote(g, 0.8, pick(['🐾', '😺', '❔']));
+      }
+    }
+    g.pet.position.set(g.x, 0.02, g.y);
+    const turn = Math.atan2(Math.sin(g.angle - g.pet.rotation.y), Math.cos(g.angle - g.pet.rotation.y));
+    g.pet.rotation.y += turn * Math.min(1, dt * 10);
+    g.pet.animate(time, mood);
+  }
+
+  private dropStray(): void {
+    const g = this.stray!;
+    this.scene.remove(g.pet);
+    g.pet.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    this.stray = null;
   }
 
   // ---------- 客人的寵物 ----------
