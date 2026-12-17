@@ -39,6 +39,10 @@ import { TOYBOX_MODELS } from './toybox.ts';
 import { LIBRARY_MODELS } from './library.ts';
 import { DESERT_MODELS } from './desert.ts';
 import { STEAM_MODELS } from './steam.ts';
+import { FARM_MODELS } from './farm.ts';
+import { MUSIC_MODELS } from './music.ts';
+import { DINO_MODELS } from './dino.ts';
+import { TIKI_MODELS } from './tiki.ts';
 import { HAND, Shape, paint, picture, type Draw, type Vec } from './shape.ts';
 
 const WOOD = '#a65a2e';
@@ -259,7 +263,7 @@ function glassCase(x: number): THREE.Mesh {
 
 // ---------- 可以搬動的家具 ----------
 
-const MODELS: Record<SaleKind, Build> = { ...SWEET_MODELS, ...STAR_MODELS, ...FOREST_MODELS , ...TEA_MODELS , ...SKY_MODELS , ...GARDEN_MODELS , ...WINTER_MODELS , ...MAGIC_MODELS , ...OCEAN_MODELS , ...RETRO_MODELS, ...CIRCUS_MODELS, ...SPACE_MODELS, ...CHINESE_MODELS, ...JUNGLE_MODELS, ...TOYBOX_MODELS, ...LIBRARY_MODELS, ...DESERT_MODELS, ...STEAM_MODELS };
+const MODELS: Record<SaleKind, Build> = { ...SWEET_MODELS, ...STAR_MODELS, ...FOREST_MODELS , ...TEA_MODELS , ...SKY_MODELS , ...GARDEN_MODELS , ...WINTER_MODELS , ...MAGIC_MODELS , ...OCEAN_MODELS , ...RETRO_MODELS, ...CIRCUS_MODELS, ...SPACE_MODELS, ...CHINESE_MODELS, ...JUNGLE_MODELS, ...TOYBOX_MODELS, ...LIBRARY_MODELS, ...DESERT_MODELS, ...STEAM_MODELS, ...FARM_MODELS, ...MUSIC_MODELS, ...DINO_MODELS, ...TIKI_MODELS };
 
 export interface ItemObject {
   root: THREE.Group;

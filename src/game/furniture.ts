@@ -630,6 +630,102 @@ const STEAM = {
   copperKettle: counter('銅水壺', '🫖', [0.3, 0.25, 0.35], 200, 3),
 } satisfies Record<string, Furniture>;
 
+/** 第十九套風格：快樂農場，共 20 件。 */
+const FARM = {
+  haySeat: seat('乾草堆沙發座', '🌾', 930, 10),
+  barnSeat: seat('紅穀倉雙人座', '🏚️', 1270, 13),
+  tractorDining: dining('拖拉機桌椅', '🚜', 1100, 12),
+  milkDining: dining('牛奶桶桌椅', '🥛', 0, 16, { kind: 'served', count: 450 }),
+  veggieRug: rug('菜園田埂毯', '🥕', 2.4, 1.6, 220, 4),
+  cowRug: rug('乳牛斑點毯', '🐄', 2.2, 1.7, 240, 5),
+  cornPlant: thing('plant', '玉米盆', '🌽', [0.6, 0.6, 1.7], 300, 5),
+  veggieCrate: thing('plant', '蔬菜木箱', '🥬', [0.8, 0.5, 0.9], 280, 5),
+  postLantern: thing('lamp', '煤油提燈柱', '🏮', [0.5, 0.5, 1.8], 360, 6),
+  windmillLamp: thing('lamp', '小風車燈', '🏠', [0.7, 0.7, 2], 420, 7),
+  eggShelf: shelf('雞蛋木架', '🥚', [1.2, 0.6, 1.7], 700, 10, [[1.1, 0.4, 3], [0.6, 0.4, 3], [0.1, 0.4, 3]]),
+  produceCart: shelf('蔬果推車', '🛒', [1.3, 0.7, 1.4], 520, 8, [[0.75, 0.45, 3]]),
+  piglet: { ...thing('toy', '小豬', '🐷', [0.7, 0.5, 0.7], 500, 8), play: 'hop' },
+  tractor: { ...thing('toy', '紅色小拖拉機', '🚜', [0.9, 1.4, 1.2], 0, 18, { kind: 'days', count: 55 }), play: 'rock' },
+  horseshoe: wall('幸運馬蹄鐵', '🧲', [0.6, 0.6], 200, 3),
+  farmSign: wall('農場木招牌', '🪧', [1.2, 0.7], 260, 4),
+  wheatWreath: wall('麥穗花圈', '🌾', [0.8, 0.8], 240, 4),
+  eggBasket: counter('一籃雞蛋', '🧺', [0.35, 0.3, 0.25], 180, 3),
+  milkBottles: counter('玻璃牛奶瓶', '🍼', [0.35, 0.2, 0.3], 160, 2),
+  jamJars: counter('自製果醬罐', '🫙', [0.35, 0.2, 0.22], 180, 3),
+} satisfies Record<string, Furniture>;
+
+/** 第二十套風格：音樂廳，共 20 件。 */
+const MUSIC = {
+  celloSeat: seat('大提琴沙發座', '🎻', 990, 10),
+  noteSeat: seat('音符雙人座', '🎵', 1310, 13),
+  standDining: dining('譜架桌椅', '🎼', 1140, 12),
+  organDining: dining('管風琴桌椅', '🎹', 0, 16, { kind: 'sold', count: 180 }),
+  keysRug: rug('琴鍵長毯', '🎹', 2.4, 1.3, 240, 5),
+  staffRug: rug('五線譜地毯', '🎼', 2.2, 1.6, 220, 4),
+  tubaPlant: thing('plant', '低音號花盆', '📯', [0.7, 0.6, 1.4], 320, 6),
+  clefTree: thing('plant', '高音譜號樹', '🎼', [0.6, 0.5, 1.8], 360, 6),
+  micLamp: thing('lamp', '復古麥克風燈', '🎙️', [0.5, 0.5, 1.8], 380, 6),
+  metronomeLamp: thing('lamp', '節拍器燈', '⏱️', [0.6, 0.5, 1.6], 400, 7),
+  instrumentCase: shelf('樂器展示櫃', '🎺', [1.3, 0.6, 1.9], 760, 11, [[1.2, 0.45, 3], [0.65, 0.45, 3]]),
+  drumShelf: shelf('定音鼓小攤', '🥁', [1.2, 0.7, 1.2], 540, 8, [[1.0, 0.45, 3]]),
+  harp: { ...thing('toy', '金色豎琴', '🎶', [0.7, 0.6, 1.6], 720, 10), play: 'piano' },
+  gramophone: { ...thing('toy', '大喇叭留聲機', '📯', [0.9, 0.9, 1.6], 0, 18, { kind: 'days', count: 75 }), play: 'jukebox' },
+  violinWall: wall('牆上小提琴', '🎻', [0.5, 1.0], 260, 4),
+  noteGarland: wall('音符掛串', '🎶', [1.4, 0.6], 200, 3),
+  sheetFrame: wall('樂譜畫框', '📜', [1.0, 0.8], 240, 4),
+  maracas: counter('一對沙鈴', '🪇', [0.3, 0.2, 0.28], 160, 2),
+  triangleBell: counter('三角鐵', '🔺', [0.25, 0.15, 0.3], 160, 2),
+  crankBox: counter('手搖音樂盒', '🎵', [0.25, 0.2, 0.2], 220, 3),
+} satisfies Record<string, Furniture>;
+
+/** 第二十一套風格：恐龍樂園，共 20 件。 */
+const DINO = {
+  stegoSeat: seat('劍龍沙發座', '🦕', 960, 10),
+  fossilSeat: seat('化石骨架雙人座', '🦴', 1300, 13),
+  stoneDining: dining('石器桌椅', '🪨', 1100, 12),
+  rexDining: dining('暴龍桌椅', '🦖', 0, 16, { kind: 'served', count: 550 }),
+  footprintRug: rug('恐龍腳印毯', '🐾', 2.3, 1.6, 220, 4),
+  lavaRug: rug('熔岩石板毯', '🌋', 2.2, 2.2, 240, 5),
+  giantFern: thing('plant', '巨型蕨類', '🌿', [0.9, 0.9, 1.7], 340, 6),
+  cycad: thing('plant', '蘇鐵盆', '🌴', [0.7, 0.7, 1.4], 300, 5),
+  volcanoLamp: thing('lamp', '火山燈', '🌋', [0.8, 0.8, 1.3], 420, 7),
+  amberLamp: thing('lamp', '琥珀立燈', '🟠', [0.5, 0.5, 1.8], 400, 6),
+  boneShelf: shelf('骨頭層架', '🦴', [1.3, 0.6, 1.8], 720, 11, [[1.2, 0.45, 3], [0.65, 0.45, 3], [0.15, 0.45, 3]]),
+  rockStall: shelf('岩石小攤', '🪨', [1.3, 0.7, 1.1], 520, 8, [[1.05, 0.45, 3]]),
+  babyDino: { ...thing('toy', '恐龍寶寶', '🐣', [0.7, 0.5, 0.8], 520, 8), play: 'hop' },
+  longNeck: { ...thing('toy', '長頸龍', '🦕', [0.8, 1.6, 2.1], 0, 18, { kind: 'days', count: 90 }), play: 'rock' },
+  fossilFrame: wall('化石標本框', '🦴', [1.1, 0.7], 280, 4),
+  dinoHead: wall('恐龍頭牆飾', '🦖', [0.8, 0.8], 300, 4),
+  leafBanner: wall('蕨葉掛飾', '🍃', [1.2, 0.7], 200, 3),
+  dinoEgg: counter('恐龍蛋', '🥚', [0.25, 0.25, 0.3], 200, 3),
+  amberStone: counter('琥珀原石', '💎', [0.25, 0.2, 0.2], 220, 3),
+  dinoCookies: counter('恐龍餅乾罐', '🍪', [0.25, 0.25, 0.3], 180, 2),
+} satisfies Record<string, Furniture>;
+
+/** 第二十二套風格：熱帶海灘，共 20 件。 */
+const TIKI = {
+  tikiSeat: seat('提基木雕座', '🗿', 950, 10),
+  hammockSeat: seat('吊床雙人座', '🏝️', 1290, 13),
+  surfDining: dining('衝浪板桌椅', '🏄', 1120, 12),
+  pineappleDining: dining('鳳梨桌椅', '🍍', 0, 16, { kind: 'sold', count: 350 }),
+  towelRug: rug('沙灘浴巾毯', '🏖️', 2.3, 1.4, 200, 4),
+  hibiscusRug: rug('扶桑花圓毯', '🌺', 2.2, 2.2, 240, 5),
+  hibiscusPot: thing('plant', '扶桑花盆', '🌺', [0.6, 0.6, 1.2], 300, 5),
+  birdParadise: thing('plant', '天堂鳥', '🐦', [0.7, 0.6, 1.6], 340, 6),
+  floatLamp: thing('lamp', '漁網浮球燈', '🔮', [0.6, 0.6, 1.8], 380, 6),
+  pineLamp: thing('lamp', '鳳梨燈', '🍍', [0.5, 0.5, 1.6], 400, 7),
+  tikiBar: shelf('提基小吧台', '🍹', [1.3, 0.7, 1.7], 560, 9, [[1.0, 0.45, 3]]),
+  surfRack: shelf('衝浪板架', '🏄', [1.2, 0.6, 1.9], 720, 10, [[0.9, 0.4, 3], [0.4, 0.4, 3]]),
+  seaTurtle: { ...thing('toy', '小海龜', '🐢', [0.8, 0.6, 0.5], 500, 8), play: 'hop' },
+  canoe: { ...thing('toy', '獨木舟', '🛶', [0.7, 1.8, 0.9], 0, 18, { kind: 'days', count: 100 }), play: 'rock' },
+  leiWall: wall('花圈掛飾', '🌸', [1.0, 0.7], 220, 3),
+  surfSign: wall('衝浪木招牌', '🏄', [1.2, 0.5], 240, 4),
+  ukulele: wall('牆上烏克麗麗', '🪕', [0.4, 0.9], 260, 4),
+  pineappleCup: counter('鳳梨杯', '🍍', [0.2, 0.2, 0.32], 180, 3),
+  shellDish: counter('貝殼小碟', '🐚', [0.3, 0.25, 0.1], 160, 2),
+  tikiMug: counter('提基馬克杯', '🗿', [0.15, 0.15, 0.22], 180, 3),
+} satisfies Record<string, Furniture>;
+
 export type SweetKind = keyof typeof SWEETS;
 export type StarKind = keyof typeof STARS_SET;
 export type ForestKind = keyof typeof FOREST;
@@ -648,11 +744,15 @@ export type ToyboxKind = keyof typeof TOYBOX;
 export type LibraryKind = keyof typeof LIBRARY;
 export type DesertKind = keyof typeof DESERT;
 export type SteamKind = keyof typeof STEAM;
+export type FarmKind = keyof typeof FARM;
+export type MusicKind = keyof typeof MUSIC;
+export type DinoKind = keyof typeof DINO;
+export type TikiKind = keyof typeof TIKI;
 /** 商店裡的家具 */
-export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind;
+export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind;
 export type ItemKind = BaseKind | SaleKind;
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM };
+export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI };
 
 export const STYLES = {
   sweets: { name: '🍓 草莓甜點屋', kinds: Object.keys(SWEETS) as SaleKind[] },
@@ -673,6 +773,10 @@ export const STYLES = {
   library: { name: '📚 圖書館書房', kinds: Object.keys(LIBRARY) as SaleKind[] },
   desert: { name: '🏜️ 沙漠綠洲', kinds: Object.keys(DESERT) as SaleKind[] },
   steam: { name: '⚙️ 蒸氣龐克', kinds: Object.keys(STEAM) as SaleKind[] },
+  farm: { name: '🐄 快樂農場', kinds: Object.keys(FARM) as SaleKind[] },
+  music: { name: '🎻 音樂廳', kinds: Object.keys(MUSIC) as SaleKind[] },
+  dino: { name: '🦕 恐龍樂園', kinds: Object.keys(DINO) as SaleKind[] },
+  tiki: { name: '🏝️ 熱帶海灘', kinds: Object.keys(TIKI) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);
