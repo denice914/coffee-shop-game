@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { COUNTER_HEIGHT, COUNTER_Y, KITCHEN, type Item, type Layout, type Station } from '../layout.ts';
 import type { DecorId } from '../decors.ts';
-import { isBase, type SaleKind } from '../furniture.ts';
+import { KINDS, isBase, type SaleKind } from '../furniture.ts';
 import { CITY_DECOR } from './decor-city.ts';
 import { FOREST_DECOR } from './decor-forest.ts';
 import { SEASIDE_DECOR } from './decor-seaside.ts';
@@ -31,6 +31,8 @@ import { WINTER_MODELS } from './winter.ts';
 import { GARDEN_MODELS } from './garden.ts';
 import { SKY_MODELS } from './sky.ts';
 import { TEA_MODELS } from './tea.ts';
+import { FOREST_PLUS_MODELS, SKY_PLUS_MODELS, STAR_PLUS_MODELS, SWEET_PLUS_MODELS, TEA_PLUS_MODELS } from './plus-a.ts';
+import { GARDEN_PLUS_MODELS, MAGIC_PLUS_MODELS, OCEAN_PLUS_MODELS, RETRO_PLUS_MODELS, WINTER_PLUS_MODELS } from './plus-b.ts';
 import { CIRCUS_MODELS } from './circus.ts';
 import { SPACE_MODELS } from './space.ts';
 import { CHINESE_MODELS } from './chinese.ts';
@@ -271,12 +273,14 @@ function glassCase(x: number): THREE.Mesh {
 
 // ---------- 可以搬動的家具 ----------
 
-const MODELS: Record<SaleKind, Build> = { ...SWEET_MODELS, ...STAR_MODELS, ...FOREST_MODELS , ...TEA_MODELS , ...SKY_MODELS , ...GARDEN_MODELS , ...WINTER_MODELS , ...MAGIC_MODELS , ...OCEAN_MODELS , ...RETRO_MODELS, ...CIRCUS_MODELS, ...SPACE_MODELS, ...CHINESE_MODELS, ...JUNGLE_MODELS, ...TOYBOX_MODELS, ...LIBRARY_MODELS, ...DESERT_MODELS, ...STEAM_MODELS, ...FARM_MODELS, ...MUSIC_MODELS, ...DINO_MODELS, ...TIKI_MODELS, ...PALACE_MODELS, ...NORDIC_MODELS, ...SPOOKY_MODELS, ...SPORTS_MODELS, ...ART_MODELS, ...BAKERY_MODELS, ...ROBOT_MODELS, ...WEST_MODELS };
+const MODELS: Record<SaleKind, Build> = { ...SWEET_MODELS, ...STAR_MODELS, ...FOREST_MODELS , ...TEA_MODELS , ...SKY_MODELS , ...GARDEN_MODELS , ...WINTER_MODELS , ...MAGIC_MODELS , ...OCEAN_MODELS , ...RETRO_MODELS, ...CIRCUS_MODELS, ...SPACE_MODELS, ...CHINESE_MODELS, ...JUNGLE_MODELS, ...TOYBOX_MODELS, ...LIBRARY_MODELS, ...DESERT_MODELS, ...STEAM_MODELS, ...FARM_MODELS, ...MUSIC_MODELS, ...DINO_MODELS, ...TIKI_MODELS, ...PALACE_MODELS, ...NORDIC_MODELS, ...SPOOKY_MODELS, ...SPORTS_MODELS, ...ART_MODELS, ...BAKERY_MODELS, ...ROBOT_MODELS, ...WEST_MODELS, ...SWEET_PLUS_MODELS, ...STAR_PLUS_MODELS, ...FOREST_PLUS_MODELS, ...TEA_PLUS_MODELS, ...SKY_PLUS_MODELS, ...GARDEN_PLUS_MODELS, ...WINTER_PLUS_MODELS, ...MAGIC_PLUS_MODELS, ...OCEAN_PLUS_MODELS, ...RETRO_PLUS_MODELS };
 
 export interface ItemObject {
   root: THREE.Group;
   /** 貨架上的裝飾；擺了商品就藏起來 */
   deco: THREE.Object3D | null;
+  /** 大型擺設會一直動的部分 */
+  moving?: THREE.Object3D;
 }
 
 /** 一件家具的模型，中心在原點；index 是同類裡的第幾件，用來換款式；glow 是晚上會亮的材質。 */
@@ -286,12 +290,18 @@ export function itemObject({ kind }: Pick<Item, 'kind'>, index: number, theme: T
   if (!isBase(kind)) {
     const light = new Shape();
     const extra = new Shape();
-    MODELS[kind](s, light, extra);
+    const move = new Shape();
+    MODELS[kind](s, light, extra, move);
     if (!light.empty) group.add(new THREE.Mesh(light.geometry(), glow));
     const deco = extra.empty ? null : extra.mesh();
     if (deco) group.add(deco);
     group.add(s.mesh());
-    return { root: group, deco };
+    const motion = KINDS[kind].motion;
+    if (move.empty || !motion) return { root: group, deco };
+    const moving = new THREE.Group().add(move.mesh());
+    moving.position.set(...motion.at);
+    group.add(moving);
+    return { root: group, deco, moving };
   }
   if (kind === 'table') baseSeat(s, theme.sofas[index % theme.sofas.length]!, theme.rugs[index % 2]!);
   else if (kind === 'planter') basePlanter(s, index);

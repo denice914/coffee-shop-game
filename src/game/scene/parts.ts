@@ -6,7 +6,8 @@ export const WHITE = '#ffffff';
 export const GOLD = '#ffc53d';
 
 /** 一件家具的模型：glow 放晚上會亮的零件；deco 放貨架上的裝飾，擺了商品就換成商品。 */
-export type Build = (s: Shape, glow: Shape, deco: Shape) => void;
+/** move 放大型擺設會一直動的部分，原點是轉軸（家具的 motion.at） */
+export type Build = (s: Shape, glow: Shape, deco: Shape, move: Shape) => void;
 
 export const ring = (count: number, place: (angle: number, i: number) => void) => {
   for (let i = 0; i < count; i++) place((i * Math.PI * 2) / count, i);
@@ -63,3 +64,19 @@ export function crescent(size: number, depth: number, color: string, round = Mat
 
 /** 平面圖案：由下往上疊幾層薄片。 */
 export const disc = (s: Shape, rx: number, rz: number, color: string, x: number, z: number, top: number, rot = 0) => s.tube(1, 1, top, color, { at: [x, 0, z], rot: [0, rot, 0], scale: [rx, 1, rz] }, 28);
+
+/**
+ * 玻璃罐：只畫後半圈的罐壁、上下兩圈罐緣和前面兩道反光，從前面看得到裡面裝的東西。
+ * 原點是罐底中心，罐子沿 +y 長高。
+ */
+export function glassJar(s: Shape, r: number, h: number, tint = '#cfeeff', at: [number, number, number] = [0, 0, 0], rot: [number, number, number] = [0, 0, 0]): void {
+  const jar = new Shape().tube(r, r, 0.015, tint, {}, 20);
+  const n = 12;
+  for (let i = 0; i < n; i++) {
+    const a = Math.PI + ((i + 0.5) / n) * Math.PI;
+    jar.box((Math.PI * r) / n + 0.004, h, 0.012, tint, { at: [Math.cos(a) * r, 0, Math.sin(a) * r], rot: [0, -a - Math.PI / 2, 0] }, 0);
+  }
+  for (const y of [0.01, h]) jar.ring(r, Math.max(0.008, r * 0.06), tint, { at: [0, y, 0], rot: [Math.PI / 2, 0, 0] });
+  for (const a of [0.45, 0.75]) jar.box(0.012, h * 0.7, 0.006, '#ffffff', { at: [Math.cos(a) * r, h * 0.15, Math.sin(a) * r], rot: [0, -a - Math.PI / 2, 0] }, 0);
+  s.put(jar, { at, rot });
+}

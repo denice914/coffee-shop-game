@@ -6,7 +6,7 @@ import { COUNTER_Y, DOOR, KITCHEN, START, atMachine, boxOf, chair, type Layout, 
 import { machineAt, machinesOn, type MachineId } from '../kitchen.ts';
 import type { StationId } from '../menu.ts';
 import { findPath, reachableCells } from '../nav.ts';
-import type { GuestPetId, PetId, PetTreat } from '../pets.ts';
+import { PETS, type GuestPetId, type PetId, type PetTreat } from '../pets.ts';
 import { LEVELS, layoutOf } from '../shop.ts';
 import type { GameState, Slot } from '../sim.ts';
 import { Person, type Act, type Mood } from './people.ts';
@@ -51,6 +51,8 @@ interface PetBody extends Body {
   icon: number;
   /** 撿到球之後要跑回來的地方 */
   back?: Point;
+  /** 要去或已經趴在寵物用品上：from 是旁邊走得到的格子，at 是趴的位置，h 是高度 */
+  bed?: { from: Point; at: Point; h: number; on: boolean };
 }
 
 /** 客人牽來的寵物：跟在主人後面，主人坐下就趴在桌邊 */
@@ -161,7 +163,7 @@ export class Crew {
       const at = old ? this.nearest(old) : this.spot();
       const body: PetBody = old ?? { id, pet: new Pet(id), x: 0, y: 0, path: [], wait: 1, angle: CAMERA_ANGLE, mood: 'stand', love: 0, icon: 0 };
       if (!old) this.scene.add(body.pet);
-      return Object.assign(body, { x: at.x, y: at.y, path: [], wait: random(0.5, 3) });
+      return Object.assign(body, { x: at.x, y: at.y, path: [], wait: random(0.5, 3), bed: undefined });
     });
   }
 
@@ -177,6 +179,7 @@ export class Crew {
   callPet(index: number, player: Point): PetId | null {
     const body = this.pets[index];
     if (!body || !this.layout) return null;
+    this.hopDown(body);
     const side = body.x < player.x ? -0.75 : 0.75;
     const at = this.nearest({ x: player.x + side, y: player.y + 0.35 });
     body.path = far(body, at) > 0.3 ? findPath(this.layout.nav, body, [at]) : [];
@@ -191,6 +194,7 @@ export class Crew {
   treatPet(index: number, treat: PetTreat, player: Point): void {
     const body = this.pets[index];
     if (!body || !this.layout) return;
+    this.hopDown(body);
     if (treat === 'ball') {
       // 球丟到玩家前面一段距離，寵物追過去再叼回來。
       const side = body.x < player.x ? 1 : -1;
@@ -536,6 +540,14 @@ export class Crew {
         p.path = far(p, p.back) > 0.2 ? findPath(this.layout!.nav, p, [p.back]) : [];
         p.back = undefined;
         p.love = 3.5;
+      } else if (p.path.length === 0 && p.bed) {
+        // 走到寵物用品旁邊，跳上去趴著
+        Object.assign(p, p.bed.at);
+        p.bed.on = true;
+        p.wait = random(9, 18);
+        p.mood = Math.random() < 0.6 ? 'sleep' : 'sit';
+        p.angle = CAMERA_ANGLE;
+        this.events.emote(p, 0.95 + p.bed.h, pick(['💗', '✨', '💤']));
       } else if (p.path.length === 0) {
         p.wait = random(4, 10);
         p.mood = pick(['sit', 'sit', 'stand'] as const);
@@ -559,14 +571,45 @@ export class Crew {
       else if (p.mood === 'sleep') this.events.emote(p, 0.6, '💤');
       p.icon = loved ? 0.9 : 2.6;
     }
-    p.pet.position.set(p.x, 0.02, p.y);
+    p.pet.position.set(p.x, 0.02 + (p.bed?.on ? p.bed.h : 0), p.y);
     const turn = Math.atan2(Math.sin(p.angle - p.pet.rotation.y), Math.cos(p.angle - p.pet.rotation.y));
     p.pet.rotation.y += turn * Math.min(1, dt * 10);
     p.pet.animate(time, p.mood);
   }
 
+  /** 從寵物用品上跳下來，回到旁邊走得到的格子 */
+  private hopDown(p: PetBody): void {
+    if (p.bed?.on) Object.assign(p, p.bed.from);
+    p.bed = undefined;
+  }
+
+  /** 店裡擺了適合這隻寵物、還沒有別隻佔著的寵物用品 */
+  private freeBeds(p: PetBody): { from: Point; at: Point; h: number }[] {
+    const kind = PETS[p.id].kind;
+    return this.layout!.items.flatMap((item) => {
+      const rest = KINDS[item.kind].rest;
+      if (!rest || item.away || (rest.for !== 'any' && rest.for !== kind)) return [];
+      return rest.spots.flatMap(([sx, h, sy]) => {
+        const at = { x: item.x + (item.flip ? -sx : sx), y: item.y + sy };
+        if (this.pets.some((o) => o !== p && o.bed && far(o.bed.at, at) < 0.2)) return [];
+        const from = this.nearest(at);
+        return far(from, at) < 1.6 ? [{ from, at, h }] : [];
+      });
+    });
+  }
+
   private wander(p: PetBody, state: GameState): void {
     const layout = this.layout!;
+    this.hopDown(p);
+    const beds = this.freeBeds(p);
+    if (beds.length > 0 && Math.random() < 0.35) {
+      const bed = pick(beds);
+      p.path = far(p, bed.from) > 0.2 ? findPath(layout.nav, p, [bed.from]) : [];
+      p.bed = { ...bed, on: false };
+      if (p.path.length === 0) p.wait = 0.01;
+      p.mood = 'walk';
+      return;
+    }
     const go = (at: Point) => {
       p.path = far(p, at) > 0.2 ? findPath(layout.nav, p, [at]) : [];
       p.wait = random(4, 9);

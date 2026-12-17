@@ -1043,7 +1043,22 @@ export class View {
     spots.forEach((spot, i) => spot.show(state.showcase[i] ?? null));
   }
 
+  /** 大型擺設一直在動 */
+  private moveShowpieces(): void {
+    const { furniture, layout } = this.stage;
+    furniture.forEach(({ moving }, i) => {
+      const motion = moving && KINDS[layout.items[i]!.kind].motion;
+      if (!motion) return;
+      const t = this.time * motion.speed;
+      if (motion.kind === 'spin') moving!.rotation.y = t;
+      else if (motion.kind === 'roll') moving!.rotation.z = -t;
+      else if (motion.kind === 'rock') moving!.rotation.z = Math.sin(t) * 0.22;
+      else moving!.position.y = motion.at[1] + Math.sin(t) * 0.08;
+    });
+  }
+
   private updateThings(state: GameState, dt: number): void {
+    if (dt > 0) this.moveShowpieces();
     const inc = state.phase === 'open' && needsFix(state) ? state.incident! : null;
     this.puddle.visible = inc?.id === 'spill' && !this.arranging;
     if (inc?.id === 'spill') this.puddle.position.set(inc.x, 0.02, inc.y);
