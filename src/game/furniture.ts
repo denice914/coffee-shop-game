@@ -1196,6 +1196,60 @@ const WEST_PLUS = {
   windPump: big('西部風車水泵', '🌬️', [1.8, 1.6, 3], 3200, 24, { kind: 'roll', at: [0, 2.55, 0.25], speed: 0.8 }),
 } satisfies Record<string, Furniture>;
 
+/** 第三十一套風格：蜂蜜蜂巢，共 23 件。 */
+const HONEY = {
+  combSeat: seat('蜂巢格沙發座', '🍯', 980, 10),
+  skepSeat: seat('草編蜂籃座', '🧺', 1280, 13),
+  jarDining: dining('蜂蜜罐桌椅', '🍯', 1120, 12),
+  flowerDining: dining('大花朵桌椅', '🌸', 0, 16, { kind: 'served', count: 350 }),
+  combRug: rug('六角蜂巢毯', '⬢', 2.2, 1.8, 220, 4),
+  meadowRug: rug('小花草地毯', '🌼', 2, 2, 240, 5),
+  cloverPot: thing('plant', '幸運草盆栽', '🍀', [0.7, 0.7, 1.4], 300, 5),
+  hexPlanter: thing('plant', '六角花盆組', '🌺', [0.8, 0.6, 1.3], 340, 6),
+  beeLamp: thing('lamp', '小蜜蜂吊燈', '🐝', [1.6, 0.6, 1.8], 400, 7),
+  dripLamp: thing('lamp', '滴蜜立燈', '💧', [0.7, 0.6, 1.9], 420, 7),
+  combShelf: shelf('蜂巢格貨架', '🍯', [1.3, 0.6, 1.9], 740, 11, [[1.25, 0.45, 3], [0.75, 0.45, 3], [0.25, 0.45, 3]]),
+  honeyCart: shelf('蜂蜜小攤車', '🛒', [1.4, 0.8, 1.6], 540, 8, [[0.65, 0.4, 3]]),
+  beeRider: { ...thing('toy', '搖搖大蜜蜂', '🐝', [1.6, 0.8, 1.3], 640, 9), play: 'rock' },
+  potSlide: { ...thing('toy', '蜂蜜罐溜滑梯', '🛝', [2.1, 1.1, 1.8], 0, 18, { kind: 'days', count: 50 }), play: 'hop' },
+  combClock: wall('六角時鐘', '🕰️', [0.8, 1.0], 280, 4),
+  dipperRack: wall('蜂蜜棒掛架', '🥄', [1.0, 0.7], 240, 4),
+  beeGarland: wall('小蜜蜂串飾', '🐝', [1.6, 0.6], 210, 3),
+  honeyJar: counter('玻璃蜂蜜罐', '🍯', [0.3, 0.3, 0.32], 200, 3),
+  dipperCup: counter('蜂蜜棒杯', '🥄', [0.25, 0.25, 0.45], 170, 2),
+  combPlate: counter('蜂巢切片盤', '🍽️', [0.45, 0.4, 0.15], 190, 3),
+  skepBed: petcare('蜂籃貓窩', '🧺', [0.9, 0.9, 0.8], 450, 6, 'cat', [[0, 0.74, 0]]),
+  flowerCushion: petcare('大花狗墊', '🌸', [1.3, 1.3, 0.25], 420, 6, 'dog', [[0, 0.2, 0]]),
+  hiveTree: big('蜜蜂大樹', '🌳', [2.2, 2.2, 2.7], 3300, 24, { kind: 'spin', at: [0, 0, 0], speed: 0.7 }),
+} satisfies Record<string, Furniture>;
+
+/** 第三十二套風格：極地企鵝，共 23 件。 */
+const POLAR = {
+  penguinSeat: seat('大企鵝沙發座', '🐧', 990, 10),
+  bergSeat: seat('尖冰山座', '🏔️', 1260, 13),
+  floeDining: dining('冰塊桌椅', '🧊', 1100, 12),
+  bearDining: dining('北極熊桌椅', '🐻‍❄️', 0, 16, { kind: 'served', count: 400 }),
+  auroraRug: rug('極光夜空毯', '🌌', 2.3, 1.6, 250, 5),
+  floeRug: rug('浮冰海面毯', '🌊', 2.1, 1.7, 230, 4),
+  crystalPlant: thing('plant', '冰晶盆栽', '💎', [0.7, 0.7, 1.5], 340, 6),
+  kelpBucket: thing('plant', '海帶鐵桶', '🌿', [0.7, 0.7, 1.4], 300, 5),
+  auroraLamp: thing('lamp', '極光緞帶燈', '🌈', [0.8, 0.6, 1.9], 430, 7),
+  sealLamp: thing('lamp', '海豹頂球燈', '🦭', [0.7, 0.6, 1.5], 400, 7),
+  bergShelf: shelf('冰柱層架', '🧊', [1.3, 0.6, 1.9], 720, 11, [[1.23, 0.45, 3], [0.73, 0.45, 3], [0.23, 0.45, 3]]),
+  shipShelf: shelf('破冰船貨架', '🚢', [1.6, 0.8, 1.6], 560, 9, [[0.6, 0.4, 3]]),
+  sealBounce: { ...thing('toy', '彈簧小海豹', '🦭', [1.1, 0.7, 1.2], 620, 9), play: 'hop' },
+  bergSlide: { ...thing('toy', '冰山溜滑梯', '🛝', [2.2, 1.8, 2.1], 0, 18, { kind: 'days', count: 55 }), play: 'launch' },
+  auroraWindow: wall('極光圓窗', '🪟', [1.0, 1.4], 300, 4),
+  penguinLedge: wall('企鵝小壁架', '🐧', [1.0, 0.8], 260, 4),
+  expeditionMap: wall('極地探險地圖', '🗺️', [1.0, 0.7], 230, 3),
+  penguinCup: counter('企鵝馬克杯', '☕', [0.3, 0.25, 0.25], 180, 2),
+  fishTins: counter('魚罐頭塔', '🐟', [0.25, 0.2, 0.2], 160, 2),
+  shavedIce: counter('冰山刨冰', '🍧', [0.3, 0.3, 0.3], 190, 3),
+  floeBed: petcare('浮冰貓床', '🧊', [1, 1, 0.4], 430, 6, 'cat', [[0, 0.32, 0]]),
+  boatKennel: petcare('小划船狗窩', '🚣', [1.4, 0.9, 0.6], 480, 7, 'dog', [[0, 0.54, 0]]),
+  penguinParade: big('企鵝遊行冰台', '🐧', [2.1, 2.1, 1.9], 3300, 24, { kind: 'spin', at: [0, 0, 0], speed: 0.6 }),
+} satisfies Record<string, Furniture>;
+
 export type SweetKind = keyof typeof SWEETS;
 export type StarKind = keyof typeof STARS_SET;
 export type ForestKind = keyof typeof FOREST;
@@ -1257,10 +1311,12 @@ export type BakeryPlusKind = keyof typeof BAKERY_PLUS;
 export type RobotPlusKind = keyof typeof ROBOT_PLUS;
 export type WestPlusKind = keyof typeof WEST_PLUS;
 /** 商店裡的家具 */
-export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind | SweetPlusKind | StarPlusKind | ForestPlusKind | TeaPlusKind | SkyPlusKind | GardenPlusKind | WinterPlusKind | MagicPlusKind | OceanPlusKind | RetroPlusKind | CircusPlusKind | SpacePlusKind | ChinesePlusKind | JunglePlusKind | ToyboxPlusKind | LibraryPlusKind | DesertPlusKind | SteamPlusKind | FarmPlusKind | MusicPlusKind | DinoPlusKind | TikiPlusKind | PalacePlusKind | NordicPlusKind | SpookyPlusKind | SportsPlusKind | ArtPlusKind | BakeryPlusKind | RobotPlusKind | WestPlusKind;
+export type HoneyKind = keyof typeof HONEY;
+export type PolarKind = keyof typeof POLAR;
+export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind | SweetPlusKind | StarPlusKind | ForestPlusKind | TeaPlusKind | SkyPlusKind | GardenPlusKind | WinterPlusKind | MagicPlusKind | OceanPlusKind | RetroPlusKind | CircusPlusKind | SpacePlusKind | ChinesePlusKind | JunglePlusKind | ToyboxPlusKind | LibraryPlusKind | DesertPlusKind | SteamPlusKind | FarmPlusKind | MusicPlusKind | DinoPlusKind | TikiPlusKind | PalacePlusKind | NordicPlusKind | SpookyPlusKind | SportsPlusKind | ArtPlusKind | BakeryPlusKind | RobotPlusKind | WestPlusKind | HoneyKind | PolarKind;
 export type ItemKind = BaseKind | SaleKind;
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS, ...CIRCUS_PLUS, ...SPACE_PLUS, ...CHINESE_PLUS, ...JUNGLE_PLUS, ...TOYBOX_PLUS, ...LIBRARY_PLUS, ...DESERT_PLUS, ...STEAM_PLUS, ...FARM_PLUS, ...MUSIC_PLUS, ...DINO_PLUS, ...TIKI_PLUS, ...PALACE_PLUS, ...NORDIC_PLUS, ...SPOOKY_PLUS, ...SPORTS_PLUS, ...ART_PLUS, ...BAKERY_PLUS, ...ROBOT_PLUS, ...WEST_PLUS };
+export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS, ...CIRCUS_PLUS, ...SPACE_PLUS, ...CHINESE_PLUS, ...JUNGLE_PLUS, ...TOYBOX_PLUS, ...LIBRARY_PLUS, ...DESERT_PLUS, ...STEAM_PLUS, ...FARM_PLUS, ...MUSIC_PLUS, ...DINO_PLUS, ...TIKI_PLUS, ...PALACE_PLUS, ...NORDIC_PLUS, ...SPOOKY_PLUS, ...SPORTS_PLUS, ...ART_PLUS, ...BAKERY_PLUS, ...ROBOT_PLUS, ...WEST_PLUS, ...HONEY, ...POLAR };
 
 export const STYLES = {
   sweets: { name: '🍓 草莓甜點屋', kinds: [...Object.keys(SWEETS), ...Object.keys(SWEETS_PLUS)] as SaleKind[] },
@@ -1293,6 +1349,8 @@ export const STYLES = {
   bakery: { name: '🥐 歐風麵包坊', kinds: [...Object.keys(BAKERY), ...Object.keys(BAKERY_PLUS)] as SaleKind[] },
   robot: { name: '🤖 機器人實驗室', kinds: [...Object.keys(ROBOT), ...Object.keys(ROBOT_PLUS)] as SaleKind[] },
   west: { name: '🤠 西部牛仔', kinds: [...Object.keys(WEST), ...Object.keys(WEST_PLUS)] as SaleKind[] },
+  honey: { name: '🐝 蜂蜜蜂巢', kinds: Object.keys(HONEY) as SaleKind[] },
+  polar: { name: '🐧 極地企鵝', kinds: Object.keys(POLAR) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);
