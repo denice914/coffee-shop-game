@@ -114,8 +114,18 @@ const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'pantry' | 'arrange' | 'wardrobe' | 'trophies' | 'book' | 'garden' | 'photo' | 'contest' | 'backup';
 
 let save: Save = loadSave() ?? newSave();
+/** 店員在雙人模式裡換過的造型另外記，不改到自己單人的店 */
+const COOP_LOOK_KEY = 'coffee-coop-look';
 /** 店員自己的人物造型（之後 save 會換成店長的店） */
-const myLook: Look = save.looks.me;
+let myLook: Look = (COOP === 'guest' && readCoopLook()) || save.looks.me;
+
+function readCoopLook(): Look | null {
+  try {
+    return JSON.parse(localStorage.getItem(COOP_LOOK_KEY) ?? 'null') as Look | null;
+  } catch {
+    return null;
+  }
+}
 const help = new Help();
 const view = createView();
 let state: GameState = newDay();
@@ -192,6 +202,11 @@ function closedShop(): GameState {
 /** 打烊後備的料：機器裡的先收好，再存進存檔。換掉打烊後的店之前一定要先做。 */
 function keepPantry(): void {
   if (state?.phase !== 'closed') return;
+  // 店員：店裡的食材以店長送來的為準，只拿來顯示，不另外存
+  if (COOP === 'guest') {
+    save = { ...save, pantry: { ...state.pantry } };
+    return;
+  }
   settleKitchen(state);
   if (JSON.stringify(state.pantry) === JSON.stringify(save.pantry)) return;
   save = { ...save, pantry: { ...state.pantry } };
@@ -271,7 +286,7 @@ function showTitle(): void {
   $('title-info').textContent =
     COOP === 'host'
       ? `雙人的店（你是店長）｜第 ${save.day} 天｜🪙 ${save.coins}`
-      : '加入朋友的店（你是店員）｜店長負責存檔、採買和布置';
+      : '加入朋友的店（你是店員）｜進度存在店長的手機';
   $('play').textContent = ready ? '連線' : $('play').textContent;
   $('reset').hidden = COOP === 'guest' || !started;
   $('title-wardrobe').hidden = COOP === 'guest' || !ready;
@@ -294,6 +309,9 @@ let sentSaveAt = 0;
 let looksJson = '';
 /** 店員：店長一開始送來的店面還沒到 */
 let waitingSnap = true;
+/** 店員送出的第幾筆花費；店長收到後在 ack 回報，店員才接受新的存檔 */
+let paySeq = 0;
+let ackSeq = 0;
 
 const coop: Coop | null = COOP
   ? new Coop(COOP, {
@@ -318,6 +336,7 @@ if (COOP) {
 }
 
 function onConnected(): void {
+  paySeq = ackSeq = 0;
   if (COOP === 'host') {
     sentShop = sentSave = null;
     friendReady = false;
@@ -353,6 +372,16 @@ function hostReceive(message: Message): void {
     case 'emote':
       view.emote(message.id as EmoteId, state, FRIEND);
       break;
+    case 'pay':
+      friendPaid(message.price, message.change as Partial<Save>, message.pantry);
+      ackSeq = message.seq;
+      break;
+    case 'look':
+      view.setPlayerLook(FRIEND, message.look as Look);
+      break;
+    case 'treat':
+      showTreat(message.index, message.treat as PetTreat, FRIEND);
+      break;
     case 'ready':
       friendReady = message.on;
       if (screen === 'evening') nextDayLabel();
@@ -366,7 +395,8 @@ function guestReceive(message: Message): void {
     case 'snap': {
       // 店面沒變就沿用同一個物件，畫面才不會重蓋整間店。
       const shop = (message.shop as Shop | undefined) ?? state.shop;
-      if (message.save) {
+      // 自己剛花的錢店長還沒收到時，先不換存檔，免得畫面跳回去
+      if (message.save && (message.ack ?? 0) >= paySeq) {
         save = message.save as Save;
         const json = JSON.stringify(save.looks);
         if (json !== looksJson) {
@@ -375,6 +405,7 @@ function guestReceive(message: Message): void {
         }
       }
       state = { ...(message.state as Omit<GameState, 'shop'>), shop };
+      if (state.phase === 'closed') save = { ...save, pantry: { ...state.pantry } };
       pending = 0;
       waitingSnap = false;
       showEvents(message.events as GameEvent[]);
@@ -396,7 +427,37 @@ function guestReceive(message: Message): void {
     case 'emote':
       view.emote(message.id as EmoteId, state, message.who);
       break;
+    case 'treat':
+      showTreat(message.index, message.treat as PetTreat, message.who);
+      break;
   }
+}
+
+/** 店長收到朋友打烊後的花費：金幣照扣，食材照增減，其他照朋友改的換掉 */
+function friendPaid(price: number, change: Partial<Save>, add?: Record<string, number>): void {
+  if (price > save.coins) return tell('金幣不夠，朋友這次沒買成');
+  const players = state.players;
+  keepPantry();
+  if (add) {
+    const pantry: Pantry = { ...save.pantry };
+    for (const [id, n] of Object.entries(add) as [keyof Pantry, number][]) pantry[id] = Math.max(0, have(pantry, id) + n);
+    change = { ...change, pantry };
+  }
+  if (!pay(price, change)) return;
+  if (change.looks) view.wear(save.looks);
+  if (state.phase !== 'closed') return;
+  // 先把新的食材放進打烊後的店，重蓋店面時才不會被舊的蓋回去
+  state.pantry = { ...save.pantry };
+  // 店面沒變就讓兩人留在原地，不要跳回門口
+  const moved = change.shop !== undefined;
+  state = closedShop();
+  if (!moved) state.players = players;
+}
+
+/** 餵寵物的動畫，誰餵的就從誰那裡丟 */
+function showTreat(index: number, treat: PetTreat, who: string): void {
+  const player = state.players.find((p) => p.id === who);
+  if (player) view.treatPet(index, treat, player);
 }
 
 /** 店長的畫面：營業、暫停、結算或打烊後 */
@@ -409,7 +470,7 @@ function hostScreen(): string {
 function sendSnap(now: number): void {
   snapAt = now;
   const { shop, ...rest } = state;
-  const message: Extract<Message, { t: 'snap' }> = { t: 'snap', state: rest, screen: hostScreen(), events: outbox };
+  const message: Extract<Message, { t: 'snap' }> = { t: 'snap', state: rest, screen: hostScreen(), events: outbox, ack: ackSeq };
   outbox = [];
   if (shop !== sentShop) {
     message.shop = shop;
@@ -437,11 +498,10 @@ function follow(host: string): void {
   }
 }
 
-/** 店員的打烊後：只能逛逛、備料、做表情，準備好就按「準備好了」 */
+/** 店員的打烊後：和店長一樣能逛逛、備料、採買和布置，準備好就按「準備好了」 */
 function guestEvening(): void {
   if (waitingSnap) return;
-  go('evening');
-  nextDayLabel();
+  showEvening();
 }
 
 function toggleReady(): void {
@@ -655,8 +715,11 @@ function finishDay(): void {
 }
 
 function showEvening(): void {
-  ensureParty();
-  state = closedShop();
+  // 店員的店以店長送來的為準
+  if (COOP !== 'guest') {
+    ensureParty();
+    state = closedShop();
+  }
   nextDayLabel();
   $('open-store').textContent = SALE_KINDS.some(canClaim) ? '家具商店 🎁' : '家具商店';
   // 上架的商品賣完了，提醒去補貨。
@@ -683,10 +746,21 @@ function ensureParty(): void {
 const wardrobe = new Wardrobe({
   view,
   coins: () => save.coins,
-  looks: () => save.looks,
+  // 店員：「我」是自己的人物，不是店長
+  looks: () => (COOP === 'guest' ? { ...save.looks, me: myLook } : save.looks),
+  shown: () => save.looks,
   owned: () => save.owned,
   hasHelper: () => LEVELS[save.shop.level]!.helper.length > 0,
-  save: (price, change) => pay(price, change),
+  save: (price, change) => {
+    if (COOP !== 'guest') return pay(price, change);
+    if (JSON.stringify(change.looks.me) !== JSON.stringify(myLook)) {
+      myLook = change.looks.me;
+      localStorage.setItem(COOP_LOOK_KEY, JSON.stringify(myLook));
+      view.setPlayerLook(FRIEND, myLook);
+      coop?.send({ t: 'look', look: myLook });
+    }
+    return pay(price, { looks: { ...change.looks, me: save.looks.me }, owned: change.owned });
+  },
 });
 
 /** 在試衣間拖曳，讓人物轉身 */
@@ -696,6 +770,7 @@ let turning: number | null = null;
 
 /** 付錢並存檔；存不進去就還原，免得扣了錢卻沒留下。 */
 function pay(price: number, change: Partial<Save>): boolean {
+  if (COOP === 'guest') return guestPay(price, change);
   const before = save;
   save = { ...save, ...change, coins: save.coins - price };
   if (!writeSave(save)) {
@@ -703,6 +778,27 @@ function pay(price: number, change: Partial<Save>): boolean {
     alert('這支手機不能存檔（可能是無痕模式），所以沒有扣款');
     return false;
   }
+  return true;
+}
+
+/** 店員花錢：自己先改，再交給店長存；食材只送增減，才不會蓋掉店長剛備的料 */
+function guestPay(price: number, change: Partial<Save>): boolean {
+  if (!coop?.connected) {
+    tell('和店長斷線了，連回來才能買');
+    return false;
+  }
+  let pantry: Record<string, number> | undefined;
+  if (change.pantry) {
+    pantry = {};
+    const next = change.pantry;
+    for (const id of new Set([...Object.keys(next), ...Object.keys(save.pantry)]) as Set<keyof Pantry>) {
+      const n = have(next, id) - have(save.pantry, id);
+      if (n !== 0) pantry[id] = n;
+    }
+  }
+  const { pantry: _skip, ...rest } = change;
+  save = { ...save, ...change, coins: save.coins - price };
+  coop.send({ t: 'pay', seq: ++paySeq, price, change: rest, ...(pantry && { pantry }) });
   return true;
 }
 
@@ -1855,6 +1951,7 @@ function treatPet(index: number, id: PetId, treat: PetTreat, key: string): void 
   if (!pay(price, { petCare: { ...save.petCare, [id]: after } })) return;
   treated.add(key);
   view.treatPet(index, treat, me());
+  coop?.send({ t: 'treat', index, treat, who: ME });
   playEffect(treat === 'ball' ? 'boing' : PETS[id].kind);
   if (petHeartsOf(after.love) > before) {
     playEffect('sparkle');
@@ -1941,11 +2038,14 @@ function bringOut(index: number): void {
 
 function endArrange(keep: boolean): void {
   if (keep) {
-    const before = save;
-    save = { ...save, shop: { ...save.shop, items: draft } };
-    if (!writeSave(save)) {
-      save = before;
-      alert('這支手機不能存檔（可能是無痕模式），這次的擺法沒有存下來');
+    if (COOP === 'guest') pay(0, { shop: { ...save.shop, items: draft } });
+    else {
+      const before = save;
+      save = { ...save, shop: { ...save.shop, items: draft } };
+      if (!writeSave(save)) {
+        save = before;
+        alert('這支手機不能存檔（可能是無痕模式），這次的擺法沒有存下來');
+      }
     }
   }
   // 取消時把家具放回存檔裡的位置。
@@ -2153,8 +2253,7 @@ $('shop').addEventListener('pointerdown', (event) => {
     const pet = view.callPet(hit.pet, me());
     if (pet) {
       playEffect(PETS[pet].kind);
-      // 寵物的照顧記在店長的存檔裡，店員只能叫牠過來玩
-      if (COOP !== 'guest') openPetMenu(hit.pet, pet);
+      openPetMenu(hit.pet, pet);
     }
   } else if (hit?.kind === 'staff') {
     view.greet(hit.staff);

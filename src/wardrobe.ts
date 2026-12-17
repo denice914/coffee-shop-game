@@ -29,6 +29,8 @@ export interface WardrobeHost {
   view: View;
   coins(): number;
   looks(): Looks;
+  /** 離開試衣間後店裡要穿的；沒給就用 looks() */
+  shown?(): Looks;
   owned(): readonly OwnedId[];
   hasHelper(): boolean;
   /** 付錢並存檔；存不進去回傳 false。 */
@@ -58,7 +60,7 @@ export class Wardrobe {
 
   close(): void {
     this.host.view.dress(null);
-    this.host.view.wear(this.host.looks());
+    this.host.view.wear(this.host.shown?.() ?? this.host.looks());
   }
 
   /** 身上還沒買的東西；套裝附贈的帽子算在那套服裝裡。 */
