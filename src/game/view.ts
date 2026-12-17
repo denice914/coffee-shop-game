@@ -616,8 +616,17 @@ export class View {
     this.outline.visible = item !== null && !item.away;
     if (!item) return;
     const [x0, y0, x1, y1] = boxOf(item);
-    this.outline.position.set((x0 + x1) / 2, 0.045, (y0 + y1) / 2);
-    this.outline.scale.set(x1 - x0, y1 - y0, 1);
+    const { mount, lift = 0, height } = KINDS[item.kind];
+    if (mount === 'wall') {
+      // 牆上的裝飾：範圍畫在牆面上
+      this.outline.rotation.set(0, Math.PI / 2, 0);
+      this.outline.position.set(0.04, lift + height / 2, (y0 + y1) / 2);
+      this.outline.scale.set(y1 - y0, height, 1);
+    } else {
+      this.outline.rotation.set(-Math.PI / 2, 0, 0);
+      this.outline.position.set((x0 + x1) / 2, lift + 0.045, (y0 + y1) / 2);
+      this.outline.scale.set(x1 - x0, y1 - y0, 1);
+    }
     this.outline.material.color!.set(ok ? '#35c25c' : '#ff2f4f');
   }
 
@@ -629,7 +638,8 @@ export class View {
     items.forEach((item, i) => {
       if (item.away) return;
       const [x0, y0, x1, y1] = boxOf(item);
-      const at = ray.intersectBox(new THREE.Box3(new THREE.Vector3(x0, 0, y0), new THREE.Vector3(x1, KINDS[item.kind].height, y1)), new THREE.Vector3());
+      const { lift = 0, height } = KINDS[item.kind];
+      const at = ray.intersectBox(new THREE.Box3(new THREE.Vector3(x0, lift, y0), new THREE.Vector3(x1, lift + height, y1)), new THREE.Vector3());
       if (!at) return;
       const distance = Math.hypot(at.x - ray.origin.x, at.y - ray.origin.y, at.z - ray.origin.z);
       if (distance < bestDistance) [best, bestDistance] = [i, distance];
@@ -1065,9 +1075,11 @@ function moveShow(root: THREE.Group, { x, y, flip }: Item, kind: PlayKind, k: nu
   }
 }
 
-function putItem({ root }: ItemObject, { x, y, flip, away }: Item): void {
-  root.position.set(x, 0, y);
-  root.rotation.set(0, 0, 0);
+function putItem({ root }: ItemObject, { x, y, flip, away, kind }: Item): void {
+  const { mount, lift = 0 } = KINDS[kind];
+  root.position.set(x, lift, y);
+  // 牆面裝飾的模型正面朝 +z，轉過來貼在左牆上。
+  root.rotation.set(0, mount === 'wall' ? Math.PI / 2 : 0, 0);
   root.scale.set(flip ? -1 : 1, 1, 1);
   root.visible = !away;
 }

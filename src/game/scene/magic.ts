@@ -230,7 +230,7 @@ export const MAGIC_MODELS: Record<MagicKind, Build> = {
     s.put(broom, { at: [0, 0.7, 0], rot: [0, 0.3, 0.15] });
     for (const [x, y] of [[-0.55, 0.55], [-0.6, 0.85]] as const) s.put(star(0.05, 0.02, GOLD), { at: [x, y, 0.1] });
   },
-  owl(s) {
+  magicOwl(s) {
     // 戴小眼鏡的貓頭鷹，站在書堆上
     for (let i = 0; i < 3; i++) s.box(0.5 - i * 0.04, 0.12, 0.36, [VELVET, PURPLE, '#2e8a64'][i]!, { at: [0, i * 0.12, 0], rot: [0, i * 0.15, 0] }, 0.02);
     s.ball(0.24, 0.3, 0.22, '#a8784c', { at: [0, 0.66, 0] }, 16).ball(0.16, 0.22, 0.1, '#f3e0b0', { at: [0, 0.62, 0.14] }, 14);

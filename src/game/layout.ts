@@ -1,6 +1,6 @@
 // 店內座標，單位約等於公尺；x 往右、y 往鏡頭方向。畫面和規則共用。
 // 房間大小和吧台看擴建等級（ROOMS），家具看玩家的擺法（Item[]）。
-import { KINDS, comfortOf, isBase, type ItemKind } from './furniture.ts';
+import { COUNTER_TOP, KINDS, comfortOf, isBase, type ItemKind } from './furniture.ts';
 import type { StationId } from './menu.ts';
 import { buildNav, isReachable, findPath, nearestReachable, type Box, type Nav } from './nav.ts';
 
@@ -64,7 +64,7 @@ export const WALL = 3;
 /** 吧台後面的廚房有多深；機器靠後牆排一排 */
 export const KITCHEN = 3.2;
 export const COUNTER_Y = KITCHEN + 1.3;
-export const COUNTER_HEIGHT = 0.95;
+export const COUNTER_HEIGHT = COUNTER_TOP;
 /** 沙發在桌子左邊（翻轉後在右邊） */
 export const SOFA_OFFSET = -1.05;
 const COUNTER_AISLE_Y = COUNTER_Y + 1;
@@ -178,15 +178,16 @@ function navFor({ width, depth, stations, trash, ship }: Room, items: Item[]): N
   ]);
 }
 
-/** 家具的範圍換成店內座標，翻轉時左右對調。 */
-function placed([x0, y0, x1, y1]: Box, { x, y, flip }: Item): Box {
-  return flip ? [x - x1, y + y0, x - x0, y + y1] : [x + x0, y + y0, x + x1, y + y1];
+/** 家具的範圍換成店內座標，翻轉時左右對調；掛牆和放吧台的翻轉只換模型方向。 */
+function placed([x0, y0, x1, y1]: Box, { x, y, flip, kind }: Item): Box {
+  return flip && !KINDS[kind].mount ? [x - x1, y + y0, x - x0, y + y1] : [x + x0, y + y0, x + x1, y + y1];
 }
 
 export const boxOf = (item: Item): Box => placed(KINDS[item.kind].box, item);
 
 /** 原地左右翻轉：佔地範圍不變，只有方向對調。 */
 export function flipped(item: Item): Item {
+  if (KINDS[item.kind].mount) return { ...item, flip: !item.flip };
   const [x0, , x1] = boxOf(item);
   return { ...item, x: Math.round((x0 + x1 - item.x) * 100) / 100, flip: !item.flip };
 }
@@ -207,9 +208,66 @@ const RUG_FROM = KITCHEN + 1.85;
 
 const overlaps = (a: Box, b: Box) => a[0] < b[2] - 0.01 && b[0] < a[2] - 0.01 && a[1] < b[3] - 0.01 && b[1] < a[3] - 0.01;
 
+// ---------- 牆面和吧台 ----------
+
+/** 吧台小物放在檯面後半邊這一條線上 */
+export const COUNTER_BACK = COUNTER_Y - 0.28;
+/** 左牆的燈 */
+const WALL_LAMP = KITCHEN + 4.6;
+
+/** 左牆可以掛東西的範圍：用餐區那一段，避開門和壁燈 */
+export function wallRuns({ depth }: Room): [number, number][] {
+  return cut([[KITCHEN + 1.3, depth - 0.25]], [[WALL_LAMP - 0.3, WALL_LAMP + 0.3], [DOOR.y - 1, DOOR.y + 1]]);
+}
+
+/** 吧台檯面空著的範圍：避開咖啡機、磨豆機、茶壺和甜點玻璃櫃 */
+export function counterRuns({ stations: { drink, dessert } }: Room): [number, number][] {
+  return cut([[drink.left + 0.1, drink.right - 0.1], [dessert.left + 0.1, dessert.right - 0.1]], [[drink.left + 0.2, drink.left + 2.3], [dessert.center - 0.92, dessert.center + 0.92]]);
+}
+
+/** 從幾段範圍裡挖掉一些範圍 */
+function cut(runs: [number, number][], holes: [number, number][]): [number, number][] {
+  let left = runs;
+  for (const [h0, h1] of holes) left = left.flatMap(([a, b]): [number, number][] => (h1 <= a || h0 >= b ? [[a, b]] : ([[a, h0], [h1, b]] as [number, number][]).filter(([c, d]) => d - c > 0.05)));
+  return left;
+}
+
+/** 掛牆、放吧台的東西有什麼問題 */
+function mountProblem(base: Room, items: Item[]): string | null {
+  const mounted = items.filter((i) => !i.away && KINDS[i.kind].mount);
+  for (const [i, item] of mounted.entries()) {
+    const wall = KINDS[item.kind].mount === 'wall';
+    const [x0, y0, x1, y1] = boxOf(item);
+    const [from, to] = wall ? [y0, y1] : [x0, x1];
+    const runs = wall ? wallRuns(base) : counterRuns(base);
+    const onLine = wall ? item.x === 0 : item.y === COUNTER_BACK;
+    if (!onLine || !runs.some(([a, b]) => from >= a - 0.01 && to <= b + 0.01)) return wall ? '牆上這裡掛不下（門、燈和廚房那段不能掛）' : '吧台上這裡放不下（機器和玻璃櫃旁邊不能放）';
+    if (mounted.some((other, j) => j > i && KINDS[other.kind].mount === KINDS[item.kind].mount && overlaps(boxOf(other), [x0, y0, x1, y1]))) return wall ? '和牆上其他裝飾重疊了' : '和吧台上其他小物重疊了';
+  }
+  return null;
+}
+
+/** 掛牆、放吧台的東西沿著那條線找空位 */
+function mountSpot(base: Room, items: Item[], item: Item): Item | null {
+  const wall = KINDS[item.kind].mount === 'wall';
+  const fits = (spot: Item) => mountProblem(base, [...items, spot]) === null;
+  const start = { ...item, away: undefined, ...(wall ? { x: 0 } : { y: COUNTER_BACK }) };
+  delete start.away;
+  if (fits(start)) return start;
+  for (const [a, b] of wall ? wallRuns(base) : counterRuns(base)) {
+    for (let v = a; v <= b; v += 0.1) {
+      const spot = { ...start, ...(wall ? { y: Math.round(v * 10) / 10 } : { x: Math.round(v * 10) / 10 }) };
+      if (fits(spot)) return spot;
+    }
+  }
+  return null;
+}
+
 /** 這樣擺有什麼問題；沒問題回傳 null。 */
 export function problem(base: Room, items: Item[]): string | null {
-  const out = items.filter((i) => !i.away);
+  const mount = mountProblem(base, items);
+  if (mount) return mount;
+  const out = items.filter((i) => !i.away && !KINDS[i.kind].mount);
   const boxes = out.map(boxOf);
   const clear = keepClear(base);
   for (const [i, box] of boxes.entries()) {
@@ -238,6 +296,7 @@ const SHELF_TRIES = 40;
 
 /** 幫一件家具找空位，先試它原本的位置，再從前面往後找；貨架盡量找客人走得到的。找不到回傳 null。 */
 export function findSpot(base: Room, items: Item[], item: Item): Item | null {
+  if (KINDS[item.kind].mount) return mountSpot(base, items, item);
   const fits = (spot: Item) => problem(base, [...items, spot]) === null;
   const blocked = (spot: Item) => isShelfBlocked(base, [...items, spot], items.length);
   const { away: _, ...start } = item;

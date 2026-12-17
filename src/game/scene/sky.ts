@@ -102,11 +102,11 @@ const WING_SEAT: SeatLook = {
 // ---------- 全部 20 件 ----------
 
 export const SKY_MODELS: Record<SkyKind, Build> = {
-  cloudSeat: (s) => seatSet(s, CLOUD_SEAT),
+  puffSeat: (s) => seatSet(s, CLOUD_SEAT),
   balloonSeat: (s) => seatSet(s, BALLOON_SEAT),
   wingSeat: (s) => seatSet(s, WING_SEAT),
 
-  cloudRug(s) {
+  puffRug(s) {
     // 白色的雲，外面一圈淡藍邊
     const blobs = [[0, 0, 0.62, 0.5], [-0.65, 0.12, 0.45, 0.38], [0.68, 0.1, 0.45, 0.38], [-0.3, -0.35, 0.42, 0.34], [0.35, -0.38, 0.4, 0.33], [0.05, 0.38, 0.45, 0.3]] as const;
     for (const [grow, color, top] of [[0.06, SKY, 0.02], [0, WHITE, 0.026]] as const) for (const [x, z, rx, rz] of blobs) disc(s, rx + grow, rz + grow, color, x, z, top);

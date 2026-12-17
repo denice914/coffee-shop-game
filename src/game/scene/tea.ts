@@ -248,7 +248,7 @@ export const TEA_MODELS: Record<TeaKind, Build> = {
     deco.ball(0.12, 0.1, 0.12, '#a0704a', { at: [0.3, 0.98, 0.06] }, 12).tube(0.02, 0.02, 0.1, DARK, { at: [0.42, 0.98, 0.06], rot: [0, 0, -1] }, 6);
     deco.tube(0.05, 0.05, 0.22, '#3e3a36', { at: [-0.2, 1.33, -0.1] }, 10).tube(0.07, 0.04, 0.12, '#e8d6b4', { at: [0.2, 1.33, -0.1] }, 10);
   },
-  teaCart(s, _glow, deco) {
+  snackCart(s, _glow, deco) {
     // 木頭推車：兩個大輪子、兩層板、小小的布簾屋頂
     s.box(1.0, 0.05, 0.5, WOOD, { at: [0, 0.28, 0] }, 0.015).box(1.0, 0.05, 0.5, WOOD, { at: [0, 0.76, 0] }, 0.015);
     for (const x of [-0.47, 0.47]) for (const z of [-0.22, 0.22]) s.box(0.04, 1.06, 0.04, DARK, { at: [x, 0.04, z] }, 0.01);
@@ -311,7 +311,7 @@ export const TEA_MODELS: Record<TeaKind, Build> = {
     s.ball(0.16, 0.08, 0.03, GOLD, { at: [0, 0.25, 0.3] }, 12).ball(0.1, 0.05, 0.02, '#fff3e3', { at: [0, 0.25, 0.325] }, 10);
     s.ring(0.2, 0.015, GOLD, { at: [0, 0.4, 0.02], rot: [0.25, 0, 0] });
   },
-  fountain(s) {
+  bambooFountain(s) {
     // 添水：竹筒蓄水後敲到石頭；前面是石盆和小水池
     disc(s, 0.55, 0.36, '#8e8a80', 0.05, 0.05, 0.03);
     disc(s, 0.46, 0.28, '#7fcbe4', 0.05, 0.05, 0.035);

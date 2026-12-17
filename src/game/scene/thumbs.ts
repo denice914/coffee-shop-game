@@ -112,11 +112,13 @@ export function photoOf(kind: ItemKind, theme: Theme): string {
   let photo = photos.get(kind);
   if (photo) return photo;
   studio ??= openStudio();
-  const { box, height, flat } = KINDS[kind];
+  const { box, height, flat, mount } = KINDS[kind];
   const { root } = itemObject({ kind }, 0, theme, studio.glow);
-  const radius = Math.hypot(box[2] - box[0], box[3] - box[1], height) / 2;
+  // 牆面裝飾的模型沿著 x 排、正面朝 +z，從正前方拍。
+  const wall = mount === 'wall';
+  const radius = wall ? Math.hypot(box[3] - box[1], height) / 2 : Math.hypot(box[2] - box[0], box[3] - box[1], height) / 2;
   // 鏡頭角度和店裡差不多；地毯從比較高的地方拍才看得到圖案。
-  photo = shoot(root, [(box[0] + box[2]) / 2, height / 2, (box[1] + box[3]) / 2], radius, flat ? 0.95 : 0.42);
+  photo = shoot(root, wall ? [0, height / 2, 0.1] : [(box[0] + box[2]) / 2, height / 2, (box[1] + box[3]) / 2], radius, flat ? 0.95 : wall ? 0.15 : 0.42);
   photos.set(kind, photo);
   return photo;
 }

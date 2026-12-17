@@ -50,7 +50,7 @@ import {
   type SaleKind,
   type StyleId,
 } from './game/furniture.ts';
-import { ROOMS, findSpot, flipped, isShelfBlocked, problem, resetItems, seatLimit, type Item } from './game/layout.ts';
+import { COUNTER_BACK, ROOMS, findSpot, flipped, isShelfBlocked, problem, resetItems, seatLimit, type Item } from './game/layout.ts';
 import {
   DAY_SECONDS,
   LAST_ENTRY_SECONDS,
@@ -1128,7 +1128,9 @@ function dragMove(event: PointerEvent): void {
   const at = view.floorAt(event.clientX, event.clientY);
   const { width, depth } = ROOMS[save.shop.level]!;
   const snap = (value: number, max: number) => Math.round(Math.max(0, Math.min(max, value)) * 10) / 10;
-  draft[selected] = { ...drag.from, x: snap(at.x + drag.dx, width), y: snap(at.y + drag.dy, depth) };
+  const mount = KINDS[drag.from.kind].mount;
+  // 牆面裝飾只能沿著左牆移動，吧台小物只能沿著吧台移動。
+  draft[selected] = { ...drag.from, x: mount === 'wall' ? 0 : snap(at.x + drag.dx, width), y: mount === 'counter' ? COUNTER_BACK : snap(at.y + drag.dy, depth) };
   showArrange();
 }
 

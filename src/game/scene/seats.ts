@@ -325,3 +325,32 @@ export function seatSet(s: Shape, look: SeatLook): void {
   s.put(look.center(), { at: [0.12, 0.685, -0.46] });
   stool(s, forms.stool, look.stool, look.leg);
 }
+
+// ---------- 家具商店賣的桌椅組 ----------
+
+export interface DiningLook {
+  /** 地毯和桌子的外形 */
+  forms: { rug: RugForm; table: TableForm };
+  rug: [string, string];
+  top: string;
+  edge: string;
+  leg: string;
+  /** 一張椅子，原點是椅子中心、正面朝 +x；坐墊頂端約 0.48，左右寬不超過 0.9 */
+  chair(s: Shape): void;
+  /** 桌子；沒寫就用 forms.table */
+  table?(s: Shape): void;
+  /** 桌上的小擺設 */
+  center(): Shape;
+}
+
+/** 客人坐左邊的椅子，對面再擺一張小一點的同款椅子 */
+export function diningSet(s: Shape, look: DiningLook): void {
+  rug(s, look.forms.rug, look.rug[0], look.rug[1]);
+  const chair = new Shape();
+  look.chair(chair);
+  s.put(chair, { at: [SOFA_OFFSET + 0.05, 0, 0] });
+  s.put(chair, { at: [0.74, 0, 0.12], rot: [0, Math.PI, 0], scale: [0.8, 0.9, 0.8] });
+  if (look.table) look.table(s);
+  else table(s, look.forms.table, look.top, look.edge, look.leg);
+  s.put(look.center(), { at: [0.12, 0.685, -0.46] });
+}

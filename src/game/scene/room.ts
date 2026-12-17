@@ -31,6 +31,10 @@ import { WINTER_MODELS } from './winter.ts';
 import { GARDEN_MODELS } from './garden.ts';
 import { SKY_MODELS } from './sky.ts';
 import { TEA_MODELS } from './tea.ts';
+import { CIRCUS_MODELS } from './circus.ts';
+import { SPACE_MODELS } from './space.ts';
+import { CHINESE_MODELS } from './chinese.ts';
+import { JUNGLE_MODELS } from './jungle.ts';
 import { HAND, Shape, paint, picture, type Draw, type Vec } from './shape.ts';
 
 const WOOD = '#a65a2e';
@@ -251,7 +255,7 @@ function glassCase(x: number): THREE.Mesh {
 
 // ---------- 可以搬動的家具 ----------
 
-const MODELS: Record<SaleKind, Build> = { ...SWEET_MODELS, ...STAR_MODELS, ...FOREST_MODELS , ...TEA_MODELS , ...SKY_MODELS , ...GARDEN_MODELS , ...WINTER_MODELS , ...MAGIC_MODELS , ...OCEAN_MODELS , ...RETRO_MODELS };
+const MODELS: Record<SaleKind, Build> = { ...SWEET_MODELS, ...STAR_MODELS, ...FOREST_MODELS , ...TEA_MODELS , ...SKY_MODELS , ...GARDEN_MODELS , ...WINTER_MODELS , ...MAGIC_MODELS , ...OCEAN_MODELS , ...RETRO_MODELS, ...CIRCUS_MODELS, ...SPACE_MODELS, ...CHINESE_MODELS, ...JUNGLE_MODELS };
 
 export interface ItemObject {
   root: THREE.Group;
