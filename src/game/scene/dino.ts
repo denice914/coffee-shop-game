@@ -249,7 +249,8 @@ export const DINO_MODELS: Record<DinoKind, Build> = {
   },
   dinoCookies(s) {
     // 玻璃餅乾罐裡裝著恐龍形狀的餅乾，蓋子上有一顆綠恐龍頭
-    s.tube(0.09, 0.09, 0.18, '#e6f4ff', {}, 16);
+    s.tube(0.09, 0.09, 0.015, '#e6f4ff', {}, 16);
+    for (const y of [0.06, 0.12]) s.ring(0.09, 0.006, '#e6f4ff', { at: [0, y, 0], rot: [Math.PI / 2, 0, 0] });
     for (let i = 0; i < 5; i++) s.box(0.07, 0.05, 0.015, '#d8a05a', { at: [Math.cos(i) * 0.03, 0.02 + i * 0.03, Math.sin(i) * 0.03], rot: [0.3 * i, i, 0] }, 0.01);
     s.tube(0.095, 0.095, 0.03, LIME, { at: [0, 0.18, 0] }, 16);
     s.ball(0.04, 0.035, 0.035, DINO, { at: [0, 0.24, 0] }, 8);

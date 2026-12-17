@@ -726,6 +726,102 @@ const TIKI = {
   tikiMug: counter('提基馬克杯', '🗿', [0.15, 0.15, 0.22], 180, 3),
 } satisfies Record<string, Furniture>;
 
+/** 第二十三套風格：法式宮廷，共 20 件。 */
+const PALACE = {
+  rococoSeat: seat('洛可可沙發座', '👑', 1000, 10),
+  daybedSeat: seat('貴妃躺椅雙人座', '🛋️', 1350, 13),
+  louisDining: dining('宮廷下午茶桌椅', '🫖', 1180, 12),
+  crownDining: dining('皇冠高背桌椅', '👑', 0, 16, { kind: 'sold', count: 220 }),
+  parquetRug: rug('拼花地板毯', '🟫', 2.2, 2.2, 240, 5),
+  garlandRug: rug('玫瑰花環毯', '🌹', 2.2, 2.2, 230, 4),
+  coneTopiary: thing('plant', '圓錐造型樹', '🌲', [0.6, 0.6, 1.7], 340, 6),
+  orangeTree: thing('plant', '宮廷橘子樹', '🍊', [0.7, 0.7, 1.7], 380, 7),
+  girandole: thing('lamp', '水晶燭台燈', '🕯️', [0.6, 0.6, 1.9], 460, 7),
+  pearlLamp: thing('lamp', '珍珠流蘇燈', '🦪', [0.6, 0.6, 1.7], 420, 6),
+  vitrine: shelf('鍍金玻璃櫃', '🏛️', [1.2, 0.55, 1.9], 820, 12, [[1.2, 0.4, 3], [0.65, 0.4, 3]]),
+  commode: shelf('雕花五斗櫃', '🗄️', [1.3, 0.6, 1.1], 600, 9, [[1.05, 0.45, 3]]),
+  swan: { ...thing('toy', '白天鵝', '🦢', [0.6, 1.0, 1.0], 620, 9), play: 'rock' },
+  harpsichord: { ...thing('toy', '大鍵琴', '🎹', [1.5, 0.8, 1.2], 0, 18, { kind: 'days', count: 85 }), play: 'piano' },
+  goldMirror: wall('金框鏡', '🪞', [0.8, 1.1], 300, 4),
+  catPortrait: wall('貓咪貴族畫像', '🐈', [0.8, 1.0], 320, 5),
+  lilyBanner: wall('鳶尾花旗', '⚜️', [0.7, 1.0], 240, 3),
+  teacupTower: counter('疊疊茶杯', '☕', [0.25, 0.25, 0.35], 200, 3),
+  perfume: counter('香水瓶', '🧴', [0.18, 0.18, 0.25], 180, 2),
+  cakeStand: counter('三層點心架', '🧁', [0.3, 0.3, 0.42], 240, 3),
+} satisfies Record<string, Furniture>;
+
+/** 第二十四套風格：北歐簡約，共 20 件。 */
+const NORDIC = {
+  slatSeat: seat('木條沙發座', '🪵', 900, 10),
+  moduleSeat: seat('模組沙發雙人座', '🛋️', 1240, 13),
+  wishboneDining: dining('Y 字椅桌椅', '🪑', 1080, 12),
+  eggDining: dining('蛋形椅桌椅', '🥚', 0, 16, { kind: 'served', count: 650 }),
+  gridRug: rug('格線地毯', '⬜', 2.3, 1.7, 220, 4),
+  pebbleRug: rug('鵝卵石毯', '🪨', 2.2, 1.7, 230, 5),
+  fiddleFig: thing('plant', '琴葉榕', '🌿', [0.7, 0.7, 1.8], 360, 6),
+  pampas: thing('plant', '蒲葦花瓶', '🌾', [0.5, 0.5, 1.5], 300, 5),
+  tripodLamp: thing('lamp', '三腳木立燈', '💡', [0.7, 0.7, 1.8], 400, 7),
+  globeLamp: thing('lamp', '紙球落地燈', '⚪', [0.6, 0.6, 1.6], 360, 6),
+  ladderShelf: shelf('木梯層架', '🪜', [1.1, 0.6, 1.9], 680, 10, [[1.2, 0.35, 3], [0.7, 0.4, 3], [0.2, 0.45, 3]]),
+  cubeShelf: shelf('方格收納櫃', '⬜', [1.3, 0.5, 1.3], 600, 9, [[1.3, 0.45, 3], [0.65, 0.45, 3]]),
+  dalaHorse: { ...thing('toy', '木雕小馬', '🐎', [0.8, 0.4, 0.9], 520, 8), play: 'hop' },
+  rockingChair: { ...thing('toy', '木頭搖椅', '🪑', [0.7, 1.1, 1.2], 0, 18, { kind: 'days', count: 65 }), play: 'rock' },
+  plateWall: wall('掛盤組', '🍽️', [1.0, 0.6], 240, 3),
+  lineArt: wall('線條畫框', '🖼️', [0.7, 0.9], 220, 3),
+  mountainPrint: wall('山景版畫', '🏔️', [1.0, 0.7], 260, 4),
+  candleTray: counter('蠟燭托盤', '🕯️', [0.35, 0.2, 0.18], 160, 2),
+  pourOver: counter('手沖壺組', '☕', [0.35, 0.2, 0.3], 220, 3),
+  mugTree: counter('馬克杯架', '🍵', [0.25, 0.25, 0.35], 180, 3),
+} satisfies Record<string, Furniture>;
+
+/** 第二十五套風格：萬聖南瓜，共 20 件。 */
+const SPOOKY = {
+  pumpkinSeat: seat('南瓜燈沙發座', '🎃', 950, 10),
+  ghostSeat: seat('小幽靈雙人座', '👻', 1280, 13),
+  batDining: dining('蝙蝠桌椅', '🦇', 1100, 12),
+  hauntDining: dining('鬼屋桌椅', '🏚️', 0, 16, { kind: 'sold', count: 260 }),
+  webRug: rug('蜘蛛網地毯', '🕸️', 2.1, 2.1, 220, 4),
+  candyRug: rug('糖果條紋毯', '🍬', 2.3, 1.6, 230, 5),
+  crookedTree: thing('plant', '彎彎枯樹', '🌳', [0.8, 0.8, 1.9], 340, 6),
+  pumpkinPatch: thing('plant', '南瓜藤盆', '🎃', [0.8, 0.6, 0.9], 300, 5),
+  jackLamp: thing('lamp', '南瓜燈籠柱', '🏮', [0.5, 0.5, 1.8], 400, 7),
+  ghostLamp: thing('lamp', '幽靈立燈', '👻', [0.6, 0.6, 1.6], 380, 6),
+  candyJars: shelf('糖果罐櫃', '🍭', [1.3, 0.55, 1.8], 740, 11, [[1.15, 0.45, 3], [0.6, 0.45, 3]]),
+  trickCart: shelf('搗蛋推車', '🛒', [1.3, 0.7, 1.4], 540, 8, [[0.8, 0.45, 3]]),
+  hangBat: { ...thing('toy', '倒掛蝙蝠', '🦇', [0.6, 0.4, 1.4], 500, 8), play: 'hop' },
+  pumpkinCoach: { ...thing('toy', '南瓜馬車', '🎃', [0.9, 1.5, 1.6], 0, 18, { kind: 'served', count: 900 }), play: 'rock' },
+  batGarland: wall('蝙蝠掛串', '🦇', [1.4, 0.6], 200, 3),
+  webCorner: wall('蜘蛛網掛飾', '🕷️', [0.8, 0.8], 220, 3),
+  candyWreath: wall('糖果花圈', '🍬', [0.8, 0.8], 260, 4),
+  candyBowl: counter('糖果碗', '🍬', [0.3, 0.3, 0.18], 180, 3),
+  gummyJar: counter('眼珠軟糖罐', '👀', [0.2, 0.2, 0.25], 180, 2),
+  miniPumpkins: counter('小南瓜', '🎃', [0.35, 0.2, 0.18], 160, 2),
+} satisfies Record<string, Furniture>;
+
+/** 第二十六套風格：運動場，共 20 件。 */
+const SPORTS = {
+  bleacherSeat: seat('球場看台座', '🏟️', 940, 10),
+  soccerSeat: seat('大足球雙人座', '⚽', 1260, 13),
+  hoopDiningCourt: dining('籃框桌椅', '🏀', 1120, 12),
+  trophyDining: dining('冠軍獎盃桌椅', '🏆', 0, 16, { kind: 'served', count: 750 }),
+  fieldRug: rug('足球場草皮毯', '🥅', 2.4, 1.6, 240, 5),
+  trackRug: rug('紅色跑道毯', '🏃', 2.3, 1.7, 220, 4),
+  golfGreen: thing('plant', '迷你果嶺', '⛳', [0.8, 0.8, 1.3], 320, 5),
+  laurel: thing('plant', '月桂冠盆栽', '🌿', [0.6, 0.6, 1.5], 340, 6),
+  floodLamp: thing('lamp', '球場探照燈', '💡', [0.6, 0.6, 2], 440, 7),
+  torchLampCup: thing('lamp', '聖火台燈', '🔥', [0.6, 0.6, 1.6], 420, 7),
+  lockers: shelf('運動置物櫃', '🗄️', [1.3, 0.55, 1.9], 720, 11, [[1.0, 0.45, 3], [0.4, 0.45, 3]]),
+  ballRack: shelf('球類收納架', '🏐', [1.3, 0.6, 1.1], 540, 8, [[1.05, 0.45, 3]]),
+  punchBag: { ...thing('toy', '拳擊沙包', '🥊', [0.6, 0.6, 1.9], 560, 8), play: 'rock' },
+  trampoline: { ...thing('toy', '彈跳床', '🤸', [1.3, 1.3, 0.8], 0, 18, { kind: 'days', count: 120 }), play: 'hop' },
+  jerseyFrame: wall('球衣畫框', '👕', [0.8, 0.9], 280, 4),
+  dartboard: wall('飛鏢靶', '🎯', [0.7, 0.7], 240, 3),
+  scoreboard: wall('記分板', '🔢', [1.2, 0.7], 280, 4),
+  whistle: counter('哨子', '📣', [0.2, 0.12, 0.08], 140, 2),
+  medalStand: counter('獎牌架', '🥇', [0.3, 0.15, 0.3], 200, 3),
+  stopwatch: counter('碼錶', '⏱️', [0.15, 0.1, 0.18], 160, 2),
+} satisfies Record<string, Furniture>;
+
 export type SweetKind = keyof typeof SWEETS;
 export type StarKind = keyof typeof STARS_SET;
 export type ForestKind = keyof typeof FOREST;
@@ -748,11 +844,15 @@ export type FarmKind = keyof typeof FARM;
 export type MusicKind = keyof typeof MUSIC;
 export type DinoKind = keyof typeof DINO;
 export type TikiKind = keyof typeof TIKI;
+export type PalaceKind = keyof typeof PALACE;
+export type NordicKind = keyof typeof NORDIC;
+export type SpookyKind = keyof typeof SPOOKY;
+export type SportsKind = keyof typeof SPORTS;
 /** 商店裡的家具 */
-export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind;
+export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind;
 export type ItemKind = BaseKind | SaleKind;
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI };
+export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS };
 
 export const STYLES = {
   sweets: { name: '🍓 草莓甜點屋', kinds: Object.keys(SWEETS) as SaleKind[] },
@@ -777,6 +877,10 @@ export const STYLES = {
   music: { name: '🎻 音樂廳', kinds: Object.keys(MUSIC) as SaleKind[] },
   dino: { name: '🦕 恐龍樂園', kinds: Object.keys(DINO) as SaleKind[] },
   tiki: { name: '🏝️ 熱帶海灘', kinds: Object.keys(TIKI) as SaleKind[] },
+  palace: { name: '⚜️ 法式宮廷', kinds: Object.keys(PALACE) as SaleKind[] },
+  nordic: { name: '🌲 北歐簡約', kinds: Object.keys(NORDIC) as SaleKind[] },
+  spooky: { name: '🎃 萬聖南瓜', kinds: Object.keys(SPOOKY) as SaleKind[] },
+  sports: { name: '⚽ 運動場', kinds: Object.keys(SPORTS) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);
