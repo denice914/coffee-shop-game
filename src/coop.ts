@@ -22,7 +22,10 @@ export interface CoopHooks {
   onMessage(message: Message): void;
   /** 打招呼時附上的資料（店員的人物造型） */
   helloLook(): unknown;
-  onHelloLook(look: unknown): void;
+  /** 這支手機的代號（店員送給店長，用來分開每位朋友的店） */
+  helloId(): string | undefined;
+  /** 收到對方的招呼；回傳文字就是拒絕連線的原因 */
+  onHello(hello: Extract<Message, { t: 'hello' }>): string | null;
   /** 使用者按了「離開雙人模式」 */
   onLeave(): void;
 }
@@ -102,7 +105,7 @@ export class Coop {
       onOpen: () => {
         if (peer !== this.peer) return;
         this.heard = performance.now();
-        peer.send(JSON.stringify({ t: 'hello', protocolVersion: PROTOCOL_VERSION, role: this.role, device: this.device, build: __BUILD_ID__, look: this.hooks.helloLook() } satisfies Message));
+        peer.send(JSON.stringify({ t: 'hello', protocolVersion: PROTOCOL_VERSION, role: this.role, device: this.device, build: __BUILD_ID__, look: this.hooks.helloLook(), id: this.hooks.helloId() } satisfies Message));
       },
       onClose: () => peer === this.peer && this.lose(),
       onMessage: (data) => peer === this.peer && this.receive(data),
@@ -192,7 +195,11 @@ export class Coop {
       this.fail('兩支手機的遊戲版本不一樣。請兩支都關掉網頁重新打開（或下拉重新整理）再連一次。');
       return;
     }
-    if (hello.look !== undefined) this.hooks.onHelloLook(hello.look);
+    const refused = this.hooks.onHello(hello);
+    if (refused) {
+      this.fail(refused);
+      return;
+    }
     clearTimeout(this.timer);
     this.connected = true;
     $('link').hidden = true;

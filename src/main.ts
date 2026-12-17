@@ -100,8 +100,8 @@ import { isSoundOn, playEffect, playSong, setMusic, setSound, unlockSound } from
 const STEP = 1 / 30;
 /** 雙人模式：host 是自己開店（店長），guest 是加入朋友的店（店員）；null 是單人 */
 const COOP = sessionStorage.getItem('coop') as 'host' | 'guest' | null;
-if (COOP === 'host') useCoopSlot();
-if (COOP === 'guest') stopSaving();
+// 店長：連上朋友、知道是誰之後才打開和那位朋友的店，之前什麼都不存
+if (COOP) stopSaving();
 /** 店長在規則裡叫 solo，店員叫 friend */
 const HOST_ID = 'solo';
 const FRIEND = 'friend';
@@ -113,7 +113,7 @@ const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 
 type Screen = 'title' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'pantry' | 'arrange' | 'wardrobe' | 'trophies' | 'book' | 'garden' | 'photo' | 'contest' | 'backup';
 
-let save: Save = loadSave() ?? newSave();
+let save: Save = (COOP === 'host' ? null : loadSave()) ?? newSave();
 /** 店員在雙人模式裡換過的造型另外記，不改到自己單人的店 */
 const COOP_LOOK_KEY = 'coffee-coop-look';
 /** 店員自己的人物造型（之後 save 會換成店長的店） */
@@ -285,12 +285,15 @@ function showTitle(): void {
   // 雙人：店長的店另外存；店員不存檔，也不換自己單人的造型
   $('title-info').textContent =
     COOP === 'host'
-      ? `雙人的店（你是店長）｜第 ${save.day} 天｜🪙 ${save.coins}`
+      ? friendId === null
+        ? '雙人（你是店長）｜每位朋友各有一間店，連上後打開和那位朋友的店'
+        : `和這位朋友的店（你是店長）｜第 ${save.day} 天｜🪙 ${save.coins}`
       : '加入朋友的店（你是店員）｜進度存在店長的手機';
   $('play').textContent = ready ? '連線' : $('play').textContent;
-  $('reset').hidden = COOP === 'guest' || !started;
-  $('title-wardrobe').hidden = COOP === 'guest' || !ready;
-  $('open-backup').hidden = COOP === 'guest';
+  const noShop = COOP === 'guest' || friendId === null;
+  $('reset').hidden = noShop || !started;
+  $('title-wardrobe').hidden = noShop || !ready;
+  $('open-backup').hidden = noShop;
 }
 
 // ---------- 雙人模式 ----------
@@ -316,8 +319,12 @@ let ackSeq = 0;
 const coop: Coop | null = COOP
   ? new Coop(COOP, {
       helloLook: () => (COOP === 'guest' ? myLook : undefined),
-      onHelloLook: (look) => {
-        if (COOP === 'host') view.setPlayerLook(FRIEND, look as Look);
+      helloId: () => (COOP === 'guest' ? playerId() : undefined),
+      onHello: (hello) => {
+        if (COOP !== 'host') return null;
+        const refused = openFriendShop(hello.id ?? 'friend');
+        if (!refused && hello.look !== undefined) view.setPlayerLook(FRIEND, hello.look as Look);
+        return refused;
       },
       onConnected,
       onLost,
@@ -333,6 +340,37 @@ if (COOP) {
   if (COOP === 'guest') document.body.classList.add('guest');
   view.setPartner(COOP === 'host' ? FRIEND : HOST_ID, COOP === 'host' ? '朋友' : '店長');
   if (COOP === 'guest') view.setPlayerLook(FRIEND, myLook);
+}
+
+/** 這支手機的代號，存在手機上；店長用它分開每位朋友的店 */
+function playerId(): string {
+  const KEY = 'coffee-player-id';
+  try {
+    let id = localStorage.getItem(KEY);
+    if (!id) localStorage.setItem(KEY, (id = crypto.randomUUID().slice(0, 8)));
+    return id;
+  } catch {
+    return 'friend';
+  }
+}
+
+/** 店長：現在打開的是和哪位朋友的店 */
+let friendId: string | null = null;
+
+/** 店長：打開和這位朋友的店；營業中換了另一位朋友就不讓連 */
+function openFriendShop(id: string): string | null {
+  if (id === friendId) return null;
+  if (friendId !== null && screen !== 'title' && screen !== 'evening') return '這是另一位朋友的手機。你現在和別的朋友的店還在營業中，請先回首頁，再和這位朋友連線。';
+  keepPantry();
+  friendId = id;
+  useCoopSlot(id);
+  save = loadSave() ?? newSave();
+  photos = loadPhotos();
+  view.wear(save.looks);
+  sentSave = sentShop = null;
+  if (screen === 'evening') showEvening();
+  else state = newDay();
+  return null;
 }
 
 function onConnected(): void {
@@ -1693,7 +1731,7 @@ function buyBean(id: BeanId): void {
 
 // ---------- 社群帳號 ----------
 
-let photos: Photo[] = loadPhotos();
+let photos: Photo[] = COOP === 'host' ? [] : loadPhotos();
 /** 今天（這一輪營業和打烊）已經發過文了 */
 const posted = () => save.posts[0]?.day === save.day;
 

@@ -30,10 +30,26 @@ let KEY = 'coffee-save-solo';
 /** 加入朋友的店時，店在朋友手機上，這支手機不存檔 */
 let readOnly = false;
 
-/** 換成雙人的店：要在讀存檔之前呼叫 */
-export function useCoopSlot(): void {
-  KEY = 'coffee-save-coop';
-  PHOTO_KEY = 'coffee-photos-coop';
+/** 舊版只有一間雙人的店，存在這裡；第一位連上的朋友會接手 */
+const OLD_COOP_KEY = 'coffee-save-coop';
+const OLD_COOP_PHOTOS = 'coffee-photos-coop';
+
+/** 換成和這位朋友的雙人店（每位朋友各一間）：要在讀存檔之前呼叫 */
+export function useCoopSlot(friend: string): void {
+  KEY = `coffee-save-coop-${friend}`;
+  PHOTO_KEY = `coffee-photos-coop-${friend}`;
+  readOnly = false;
+  try {
+    const old = localStorage.getItem(OLD_COOP_KEY);
+    if (old && !localStorage.getItem(KEY)) {
+      localStorage.setItem(KEY, old);
+      localStorage.setItem(PHOTO_KEY, localStorage.getItem(OLD_COOP_PHOTOS) ?? '[]');
+      localStorage.removeItem(OLD_COOP_KEY);
+      localStorage.removeItem(OLD_COOP_PHOTOS);
+    }
+  } catch {
+    // 不能存檔的手機就照常開新店
+  }
 }
 
 /** 當店員時不存檔，免得蓋掉自己單人的店 */

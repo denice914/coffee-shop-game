@@ -1,11 +1,11 @@
 // 兩支手機之間的訊息格式。改動訊息格式時把 PROTOCOL_VERSION 加 1，舊版就會看到「請更新」。
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export type Role = 'host' | 'guest';
 
 export type Message =
-  | { t: 'hello'; protocolVersion: number; role: Role; device: string; build?: string; look?: unknown }
+  | { t: 'hello'; protocolVersion: number; role: Role; device: string; build?: string; look?: unknown; id?: string }
   | { t: 'text'; text: string }
   | { t: 'ping'; id: number }
   | { t: 'pong'; id: number }
