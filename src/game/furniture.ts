@@ -1304,6 +1304,168 @@ const TRAIN = {
   turntable: big('火車轉車台', '🚂', [2.1, 2.1, 1.2], 3300, 24, { kind: 'spin', at: [0, 0, 0], speed: 0.5 }),
 } satisfies Record<string, Furniture>;
 
+/** 第三十五套風格：電玩街機，共 23 件。 */
+const ARCADE = {
+  pixelSeat: seat('像素愛心座', '💖', 980, 10),
+  stickSeat: seat('搖桿面板座', '🕹️', 1270, 13),
+  cartDining: dining('遊戲卡帶桌椅', '💾', 1120, 12),
+  padDining: dining('大手把桌椅', '🎮', 0, 16, { kind: 'served', count: 440 }),
+  pixelRug: rug('像素貓咪毯', '🐱', 2.2, 1.6, 240, 5),
+  danceRug: rug('跳舞機踩墊', '⬆️', 1.9, 1.9, 260, 5),
+  pixelTree: thing('plant', '像素方塊樹', '🌳', [0.8, 0.8, 1.6], 330, 6),
+  neonCactus: thing('plant', '霓虹仙人掌', '🌵', [0.6, 0.5, 1.4], 360, 6),
+  boltLamp: thing('lamp', '霓虹閃電燈', '⚡', [0.6, 0.6, 1.5], 400, 7),
+  coinLamp: thing('lamp', '大金幣立燈', '🪙', [1.1, 0.4, 1.7], 420, 7),
+  prizeCase: shelf('兌獎玻璃櫃', '🎁', [1.4, 0.7, 2.0], 760, 11, [[1.43, 0.45, 3], [0.98, 0.45, 3], [0.55, 0.45, 3]]),
+  consoleRack: shelf('電視遊戲櫃', '📺', [1.5, 0.7, 1.4], 560, 9, [[0.55, 0.55, 4]]),
+  clawMachine: { ...thing('toy', '夾娃娃機', '🧸', [1.0, 0.9, 1.75], 680, 9), play: 'hop' },
+  pinball: { ...thing('toy', '彈珠台', '🎯', [1.4, 0.8, 1.7], 0, 18, { kind: 'days', count: 65 }), play: 'launch' },
+  pixelStars: wall('像素星星牆貼', '⭐', [1.0, 0.8], 220, 3),
+  neonSign: wall('霓虹愛心招牌', '💗', [1.2, 0.95], 300, 4),
+  scoreBoard: wall('高分排行板', '🏆', [0.9, 0.8], 260, 4),
+  tokenJar: counter('代幣玻璃罐', '🪙', [0.3, 0.3, 0.28], 180, 2),
+  handheld: counter('掌上遊戲機', '🎮', [0.2, 0.18, 0.3], 200, 3),
+  pixelMug: counter('像素馬克杯', '☕', [0.25, 0.2, 0.32], 170, 2),
+  consoleBed: petcare('遊戲主機貓床', '🎮', [1.2, 1.0, 0.5], 450, 6, 'cat', [[0, 0.46, 0]]),
+  tvKennel: petcare('老電視狗窩', '📺', [1.1, 0.8, 1.35], 480, 7, 'dog', [[-0.1, 0.13, 0.05]]),
+  prizeWheel: big('幸運大轉盤', '🎡', [2.1, 0.7, 2.8], 3300, 24, { kind: 'roll', at: [0, 1.55, 0], speed: 0.6 }),
+} satisfies Record<string, Furniture>;
+
+/** 第三十六套風格：露營野趣，共 23 件。 */
+const CAMPING = {
+  canoeSeat: seat('獨木舟沙發座', '🛶', 960, 10),
+  foldSeat: seat('折疊露營椅座', '🪑', 1230, 13),
+  coolerDining: dining('保冷箱桌椅', '🧊', 1090, 12),
+  directorDining: dining('帆布導演椅桌椅', '🎬', 0, 16, { kind: 'served', count: 460 }),
+  trailRug: rug('步道地圖毯', '🗺️', 2.2, 1.6, 240, 5),
+  sleepingRug: rug('攤開的睡袋', '🛌', 1.2, 2.2, 230, 4),
+  pineconePot: thing('plant', '大松果盆', '🌰', [0.7, 0.7, 1.3], 330, 6),
+  mossLog: thing('plant', '青苔倒木', '🍄', [1.1, 0.5, 0.95], 350, 6),
+  stringPole: thing('lamp', '燈串木桿', '💡', [0.9, 0.5, 1.95], 390, 7),
+  fireflyJar: thing('lamp', '螢火蟲罐燈', '✨', [0.7, 0.7, 1.35], 420, 7),
+  backpackShelf: shelf('登山背包架', '🎒', [1.5, 0.7, 2.0], 740, 11, [[0.84, 0.4, 3], [0.34, 0.4, 3]]),
+  woodpileRack: shelf('柴火置物架', '🪵', [1.7, 0.6, 1.85], 580, 9, [[1.1, 0.5, 4], [0.65, 0.5, 4]]),
+  compassToy: { ...thing('toy', '大羅盤轉轉', '🧭', [1.3, 1.2, 0.4], 600, 9), play: 'spin' },
+  camperVan: { ...thing('toy', '復古露營車', '🚐', [2.0, 1.0, 1.6], 0, 18, { kind: 'days', count: 70 }), play: 'hop' },
+  trailSigns: wall('步道指標牌', '🪧', [0.9, 0.9], 240, 4),
+  paddleWall: wall('交叉船槳', '🛶', [0.9, 1.2], 260, 4),
+  badgeBanner: wall('露營徽章旗', '🚩', [1.2, 0.8], 220, 3),
+  enamelMugs: counter('琺瑯杯架', '☕', [0.4, 0.2, 0.26], 180, 2),
+  smoreKit: counter('烤棉花糖組', '🍡', [0.45, 0.3, 0.3], 190, 3),
+  campStove: counter('露營小瓦斯爐', '🍳', [0.4, 0.25, 0.22], 200, 3),
+  bagBed: petcare('睡袋甜甜圈貓窩', '🛌', [1, 1, 0.35], 420, 6, 'cat', [[0, 0.12, 0]]),
+  cabinKennel: petcare('原木小屋狗窩', '🛖', [1.8, 1.0, 1.1], 500, 7, 'dog', [[0.66, 0.07, 0]]),
+  pondRaft: big('小湖漂流木筏', '🛶', [2.1, 1.7, 1.2], 3300, 24, { kind: 'bob', at: [0, 0, 0], speed: 0.9 }),
+} satisfies Record<string, Furniture>;
+
+/** 第三十七套風格：竹林熊貓，共 23 件。 */
+const PANDA = {
+  pandaSeat: seat('熊貓抱抱座', '🐼', 990, 10),
+  bambooSeat: seat('竹排沙發座', '🎋', 1250, 13),
+  bunDining: dining('包子蒸籠桌椅', '🥟', 1100, 12),
+  pandaFaceDining: dining('熊貓臉桌椅', '🐼', 0, 16, { kind: 'served', count: 480 }),
+  pawRug: rug('熊貓腳印毯', '🐾', 2.2, 1.5, 230, 4),
+  bambooMat: rug('圓竹蓆地毯', '🟤', 2, 2, 220, 4),
+  shootPot: thing('plant', '竹筍方盆', '🌱', [0.7, 0.7, 1.25], 320, 6),
+  mossPanda: thing('plant', '熊貓苔球', '🟢', [0.8, 0.8, 1.15], 360, 7),
+  bambooLamp: thing('lamp', '竹筒洞洞燈', '🎍', [0.5, 0.5, 1.9], 400, 7),
+  moonPanda: thing('lamp', '熊貓抱月燈', '🌕', [0.8, 0.6, 1.8], 430, 7),
+  steamerShelf: shelf('大蒸籠層架', '🥟', [1.4, 0.8, 1.9], 740, 11, [[1.15, 0.45, 3], [0.6, 0.45, 3], [0.05, 0.45, 3]]),
+  bambooLadder: shelf('竹梯置物架', '🪜', [1.4, 0.6, 1.85], 560, 9, [[1.4, 0.45, 3], [0.9, 0.45, 3], [0.4, 0.45, 3]]),
+  pandaBall: { ...thing('toy', '滾滾熊貓球', '⚽', [1.0, 1.0, 1.4], 620, 9), play: 'hop' },
+  bambooSwing: { ...thing('toy', '竹子盪鞦韆', '🎋', [1.5, 0.9, 1.95], 0, 18, { kind: 'days', count: 75 }), play: 'rock' },
+  pandaScroll: wall('熊貓掛軸', '📜', [0.8, 1.2], 280, 4),
+  windChime: wall('竹管風鈴', '🎐', [0.8, 0.9], 240, 4),
+  roundWindow: wall('竹框圓窗', '⭕', [1.0, 1.0], 300, 4),
+  bambooCup: counter('竹筒杯', '🥤', [0.25, 0.2, 0.32], 170, 2),
+  baoBasket: counter('小籠包蒸籠', '🥟', [0.4, 0.35, 0.2], 200, 3),
+  brushStand: counter('毛筆筆架', '🖌️', [0.4, 0.3, 0.35], 190, 3),
+  basketBed: petcare('竹籃熊貓貓窩', '🧺', [1, 1, 0.4], 430, 6, 'cat', [[0, 0.3, 0]]),
+  pandaPillow: petcare('趴趴熊貓抱枕', '🐼', [1.9, 1.1, 0.6], 470, 7, 'dog', [[-0.15, 0.13, 0.33]]),
+  pandaSwing: big('熊貓大鞦韆', '🐼', [1.8, 2.0, 2.7], 3300, 24, { kind: 'rock', at: [0, 2.45, 0], speed: 0.9 }),
+} satisfies Record<string, Furniture>;
+
+/** 第三十八套風格：巧克力工廠，共 23 件。 */
+const CHOCOLATE = {
+  barSeat: seat('咬一口巧克力座', '🍫', 980, 10),
+  truffleSeat: seat('松露排排座', '🟤', 1260, 13),
+  bonbonDining: dining('夾心糖桌椅', '🍬', 1110, 12),
+  mugDining: dining('大可可杯桌椅', '☕', 0, 16, { kind: 'served', count: 500 }),
+  drizzleRug: rug('巧克力淋醬毯', '🍫', 2.2, 1.6, 240, 5),
+  foilRug: rug('金箔包裝紙毯', '✨', 2.2, 1.45, 260, 5),
+  cocoaTree: thing('plant', '可可果小樹', '🌳', [0.9, 0.9, 1.8], 380, 7),
+  mintPot: thing('plant', '薄荷巧克力盆', '🌿', [0.7, 0.7, 1.1], 320, 6),
+  dropLamp: thing('lamp', '水滴巧克力燈', '💧', [0.7, 0.7, 1.9], 420, 7),
+  pipeLamp: thing('lamp', '工廠銅管燈', '🔧', [0.6, 0.5, 1.4], 400, 7),
+  conveyorShelf: shelf('巧克力輸送帶', '🏭', [2.0, 0.6, 1.3], 760, 11, [[1.18, 0.5, 4], [0.58, 0.5, 4]]),
+  moldCabinet: shelf('巧克力模具櫃', '🗄️', [1.4, 0.65, 1.8], 580, 9, [[1.18, 0.45, 3], [0.7, 0.45, 3]]),
+  mixerTub: { ...thing('toy', '攪拌巧克力桶', '🥣', [1.1, 1.1, 1.3], 620, 9), play: 'spin' },
+  meltSlide: { ...thing('toy', '巧克力溜滑梯', '🛝', [2.2, 1.1, 1.8], 0, 18, { kind: 'days', count: 80 }), play: 'hop' },
+  moldWall: wall('巧克力模具板', '🍫', [0.9, 0.75], 260, 4),
+  gaugeWall: wall('工廠壓力錶', '⏲️', [1.2, 0.8], 240, 4),
+  chocoPoster: wall('復古巧克力海報', '🖼️', [0.8, 1.1], 280, 4),
+  truffleBox: counter('心形松露禮盒', '💝', [0.45, 0.45, 0.15], 210, 3),
+  bittenBar: counter('咬過的巧克力棒', '🍫', [0.3, 0.25, 0.4], 170, 2),
+  dippedBerries: counter('巧克力草莓杯', '🍓', [0.25, 0.25, 0.36], 190, 3),
+  giftBed: petcare('心形禮盒貓床', '💝', [1.1, 1.1, 0.4], 450, 6, 'cat', [[0, 0.44, -0.1]]),
+  barMat: petcare('巧克力磚狗墊', '🍫', [1.3, 1.0, 0.25], 430, 6, 'dog', [[0, 0.22, 0]]),
+  bigMixer: big('巧克力攪拌大鍋', '🏭', [2.1, 2.0, 2.0], 3300, 24, { kind: 'spin', at: [0, 0, 0], speed: 0.6 }),
+} satisfies Record<string, Furniture>;
+
+/** 第三十九套風格：獨角獸夢幻，共 23 件。 */
+const UNICORN = {
+  headSeat: seat('獨角獸頭沙發座', '🦄', 1000, 10),
+  gemSeat: seat('寶石靠背座', '💎', 1280, 13),
+  horseDining: dining('木馬椅桌椅', '🎠', 1130, 12),
+  wingDining: dining('天使翅膀桌椅', '🪽', 0, 16, { kind: 'served', count: 520 }),
+  starburstRug: rug('粉彩星光圓毯', '🌟', 2, 2, 250, 5),
+  facetRug: rug('寶石切面毯', '💠', 1.9, 1.9, 260, 5),
+  dreamFlowers: thing('plant', '粉彩鬱金香盆', '🌷', [0.7, 0.7, 1.2], 330, 6),
+  wisteriaTree: thing('plant', '粉彩紫藤樹', '🌸', [1.0, 0.9, 1.8], 380, 7),
+  hornLamp: thing('lamp', '獨角獸角燈', '🦄', [0.7, 0.7, 1.8], 430, 7),
+  bubbleLamp: thing('lamp', '彩色泡泡燈', '🫧', [0.7, 0.6, 2.0], 410, 7),
+  gemShelf: shelf('寶石塔展示架', '💎', [1.4, 0.9, 2.0], 760, 11, [[1.1, 0.3, 3], [0.55, 0.4, 3]]),
+  rainbowSteps: shelf('彩虹珠珠層架', '🌈', [1.5, 0.6, 2.0], 580, 9, [[1.36, 0.45, 3], [0.86, 0.45, 3], [0.36, 0.45, 3]]),
+  unicornRocker: { ...thing('toy', '搖搖獨角獸', '🦄', [1.6, 0.7, 1.4], 650, 9), play: 'rock' },
+  pegasusBalloon: { ...thing('toy', '飛馬氣球', '🎈', [1.2, 0.8, 2.0], 0, 18, { kind: 'days', count: 85 }), play: 'float' },
+  unicornBust: wall('獨角獸頭牆飾', '🦄', [0.8, 1.0], 300, 4),
+  starMirror: wall('星星鏡子', '🪞', [1.0, 1.0], 270, 4),
+  dreamBunting: wall('粉彩愛心旗', '🎏', [1.5, 0.6], 210, 3),
+  gemBox: counter('寶石珠寶盒', '💍', [0.35, 0.3, 0.3], 210, 3),
+  hornCupcake: counter('獨角獸杯子蛋糕', '🧁', [0.2, 0.2, 0.34], 180, 2),
+  potionBottle: counter('彩虹藥水瓶', '🧪', [0.22, 0.22, 0.36], 190, 3),
+  crownBed: petcare('皇冠貓床', '👑', [1, 1, 0.65], 460, 6, 'cat', [[0, 0.34, 0]]),
+  cloudCastle: petcare('雲上城堡狗屋', '🏰', [1.7, 1.2, 1.65], 520, 7, 'dog', [[0.68, 0.2, 0]]),
+  starSpinner: big('星月旋轉塔', '🌙', [2.0, 2.0, 2.7], 3300, 24, { kind: 'spin', at: [0, 0, 0], speed: 0.5 }),
+} satisfies Record<string, Furniture>;
+
+/** 第四十套風格：釣魚碼頭，共 23 件。 */
+const FISHING = {
+  dockSeat: seat('碼頭木樁座', '⚓', 970, 10),
+  floatSeat: seat('漁網浮球座', '🔴', 1240, 13),
+  netDining: dining('魚桶漁網桌椅', '🐟', 1100, 12),
+  trapDining: dining('龍蝦籠桌椅', '🦞', 0, 16, { kind: 'served', count: 540 }),
+  boardwalkRug: rug('碼頭棧板毯', '🪵', 2.2, 1.6, 230, 4),
+  rippleRug: rug('浮標漣漪毯', '🌊', 2, 2, 240, 5),
+  reedPot: thing('plant', '蘆葦木箱', '🌾', [0.8, 0.5, 1.5], 320, 6),
+  lilyBarrel: thing('plant', '睡蓮木桶', '🪷', [0.9, 0.9, 0.55], 340, 6),
+  rodLamp: thing('lamp', '釣竿浮標燈', '🎣', [1.3, 0.5, 1.95], 420, 7),
+  buoyLamp: thing('lamp', '航標浮筒燈', '🚨', [0.7, 0.7, 1.7], 410, 7),
+  tackleShelf: shelf('釣具櫃', '🧰', [1.5, 0.6, 1.85], 740, 11, [[1.1, 0.45, 3], [0.55, 0.45, 3]]),
+  iceCounter: shelf('魚市冰台', '🧊', [1.5, 0.8, 2.0], 600, 9, [[0.84, 0.5, 3]]),
+  bobberRock: { ...thing('toy', '搖搖大浮標', '🔴', [1.6, 0.7, 1.3], 620, 9), play: 'rock' },
+  bigCatch: { ...thing('toy', '跳躍大魚', '🐟', [1.5, 1.0, 2.1], 0, 18, { kind: 'days', count: 90 }), play: 'launch' },
+  rodRack: wall('釣竿壁架', '🎣', [1.4, 0.8], 260, 4),
+  netWall: wall('漁網海星牆', '⭐', [1.3, 1.0], 250, 4),
+  trophyFish: wall('大魚標本', '🐟', [1.2, 0.9], 290, 4),
+  baitTin: counter('魚餌鐵盒', '🪱', [0.3, 0.35, 0.2], 170, 2),
+  reelStand: counter('捲線器擺飾', '🎣', [0.3, 0.2, 0.4], 190, 3),
+  taiyakiPlate: counter('鯛魚燒盤', '🐟', [0.45, 0.25, 0.1], 180, 2),
+  creelBed: petcare('魚簍貓窩', '🧺', [1.1, 1, 0.6], 440, 6, 'cat', [[0, 0.36, 0]]),
+  dockHut: petcare('碼頭小屋狗窩', '🏠', [1.8, 1.0, 0.95], 490, 7, 'dog', [[0.48, 0.05, 0]]),
+  gullPost: big('海鷗木樁', '🕊️', [1.8, 1.8, 2.8], 3300, 24, { kind: 'spin', at: [0, 0, 0], speed: 0.5 }),
+} satisfies Record<string, Furniture>;
+
 export type SweetKind = keyof typeof SWEETS;
 export type StarKind = keyof typeof STARS_SET;
 export type ForestKind = keyof typeof FOREST;
@@ -1369,10 +1531,16 @@ export type HoneyKind = keyof typeof HONEY;
 export type PolarKind = keyof typeof POLAR;
 export type FruitKind = keyof typeof FRUIT;
 export type TrainKind = keyof typeof TRAIN;
-export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind | SweetPlusKind | StarPlusKind | ForestPlusKind | TeaPlusKind | SkyPlusKind | GardenPlusKind | WinterPlusKind | MagicPlusKind | OceanPlusKind | RetroPlusKind | CircusPlusKind | SpacePlusKind | ChinesePlusKind | JunglePlusKind | ToyboxPlusKind | LibraryPlusKind | DesertPlusKind | SteamPlusKind | FarmPlusKind | MusicPlusKind | DinoPlusKind | TikiPlusKind | PalacePlusKind | NordicPlusKind | SpookyPlusKind | SportsPlusKind | ArtPlusKind | BakeryPlusKind | RobotPlusKind | WestPlusKind | HoneyKind | PolarKind | FruitKind | TrainKind;
+export type ArcadeKind = keyof typeof ARCADE;
+export type CampingKind = keyof typeof CAMPING;
+export type PandaKind = keyof typeof PANDA;
+export type ChocolateKind = keyof typeof CHOCOLATE;
+export type UnicornKind = keyof typeof UNICORN;
+export type FishingKind = keyof typeof FISHING;
+export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind | SweetPlusKind | StarPlusKind | ForestPlusKind | TeaPlusKind | SkyPlusKind | GardenPlusKind | WinterPlusKind | MagicPlusKind | OceanPlusKind | RetroPlusKind | CircusPlusKind | SpacePlusKind | ChinesePlusKind | JunglePlusKind | ToyboxPlusKind | LibraryPlusKind | DesertPlusKind | SteamPlusKind | FarmPlusKind | MusicPlusKind | DinoPlusKind | TikiPlusKind | PalacePlusKind | NordicPlusKind | SpookyPlusKind | SportsPlusKind | ArtPlusKind | BakeryPlusKind | RobotPlusKind | WestPlusKind | HoneyKind | PolarKind | FruitKind | TrainKind | ArcadeKind | CampingKind | PandaKind | ChocolateKind | UnicornKind | FishingKind;
 export type ItemKind = BaseKind | SaleKind;
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS, ...CIRCUS_PLUS, ...SPACE_PLUS, ...CHINESE_PLUS, ...JUNGLE_PLUS, ...TOYBOX_PLUS, ...LIBRARY_PLUS, ...DESERT_PLUS, ...STEAM_PLUS, ...FARM_PLUS, ...MUSIC_PLUS, ...DINO_PLUS, ...TIKI_PLUS, ...PALACE_PLUS, ...NORDIC_PLUS, ...SPOOKY_PLUS, ...SPORTS_PLUS, ...ART_PLUS, ...BAKERY_PLUS, ...ROBOT_PLUS, ...WEST_PLUS, ...HONEY, ...POLAR, ...FRUIT, ...TRAIN };
+export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS, ...CIRCUS_PLUS, ...SPACE_PLUS, ...CHINESE_PLUS, ...JUNGLE_PLUS, ...TOYBOX_PLUS, ...LIBRARY_PLUS, ...DESERT_PLUS, ...STEAM_PLUS, ...FARM_PLUS, ...MUSIC_PLUS, ...DINO_PLUS, ...TIKI_PLUS, ...PALACE_PLUS, ...NORDIC_PLUS, ...SPOOKY_PLUS, ...SPORTS_PLUS, ...ART_PLUS, ...BAKERY_PLUS, ...ROBOT_PLUS, ...WEST_PLUS, ...HONEY, ...POLAR, ...FRUIT, ...TRAIN, ...ARCADE, ...CAMPING, ...PANDA, ...CHOCOLATE, ...UNICORN, ...FISHING };
 
 export const STYLES = {
   sweets: { name: '🍓 草莓甜點屋', kinds: [...Object.keys(SWEETS), ...Object.keys(SWEETS_PLUS)] as SaleKind[] },
@@ -1409,6 +1577,12 @@ export const STYLES = {
   polar: { name: '🐧 極地企鵝', kinds: Object.keys(POLAR) as SaleKind[] },
   fruit: { name: '🍉 夏日水果攤', kinds: Object.keys(FRUIT) as SaleKind[] },
   train: { name: '🚂 復古火車站', kinds: Object.keys(TRAIN) as SaleKind[] },
+  arcade: { name: '🕹️ 電玩街機', kinds: Object.keys(ARCADE) as SaleKind[] },
+  camping: { name: '🏕️ 露營野趣', kinds: Object.keys(CAMPING) as SaleKind[] },
+  panda: { name: '🐼 竹林熊貓', kinds: Object.keys(PANDA) as SaleKind[] },
+  chocolate: { name: '🍫 巧克力工廠', kinds: Object.keys(CHOCOLATE) as SaleKind[] },
+  unicorn: { name: '🦄 獨角獸夢幻', kinds: Object.keys(UNICORN) as SaleKind[] },
+  fishing: { name: '🎣 釣魚碼頭', kinds: Object.keys(FISHING) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);
