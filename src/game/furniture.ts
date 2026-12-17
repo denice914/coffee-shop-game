@@ -822,6 +822,98 @@ const SPORTS = {
   stopwatch: counter('碼錶', '⏱️', [0.15, 0.1, 0.18], 160, 2),
 } satisfies Record<string, Furniture>;
 
+const ART = {
+  paletteSeat: seat('調色盤沙發座', '🎨', 980, 11),
+  tubeSeat: seat('顏料管雙人座', '🧴', 1220, 13),
+  easelDining: dining('畫架桌椅', '🖼️', 1080, 12),
+  paintDining: dining('油漆罐桌椅', '🪣', 0, 16, { kind: 'sold', count: 300 }),
+  splatterRug: rug('潑灑顏料畫布毯', '💦', 2.3, 1.6, 230, 5),
+  paletteRug: rug('調色盤地毯', '🎨', 2.2, 1.7, 240, 5),
+  brushVase: thing('plant', '畫筆花瓶', '🖌️', [0.6, 0.6, 1.3], 300, 5),
+  paperFlowers: thing('plant', '摺紙花盆', '🌸', [0.5, 0.5, 1.3], 320, 6),
+  drafterLamp: thing('lamp', '製圖夾燈', '💡', [0.7, 0.5, 1.6], 420, 7),
+  pencilLamp: thing('lamp', '大鉛筆立燈', '✏️', [0.5, 0.5, 1.8], 440, 7),
+  paintShelf: shelf('色鉛筆顏料架', '🖍️', [1.3, 0.5, 1.7], 680, 10, [[0.95, 0.45, 3], [0.35, 0.45, 3]]),
+  canvasRack: shelf('畫布收納架', '🗂️', [1.3, 0.6, 1.1], 540, 8, [[1.06, 0.45, 3]]),
+  mannequin: { ...thing('toy', '木頭素描人偶', '🕺', [0.5, 0.5, 1.1], 460, 7), play: 'spin' },
+  potteryWheel: { ...thing('toy', '陶藝轉盤', '🏺', [0.8, 0.8, 0.9], 0, 18, { kind: 'days', count: 140 }), play: 'spin' },
+  abstractArt: wall('抽象畫', '🔴', [1.0, 0.8], 280, 4),
+  swatchWall: wall('色票軟木板', '🟦', [0.9, 0.7], 240, 3),
+  colorWheel: wall('色環掛飾', '🌈', [0.8, 0.8], 260, 4),
+  brushJar: counter('陶土筆筒', '🖌️', [0.12, 0.12, 0.25], 140, 2),
+  paintTubes: counter('一排顏料管', '🧴', [0.3, 0.15, 0.06], 160, 2),
+  clayBuddy: counter('黏土小人', '🧸', [0.15, 0.15, 0.2], 180, 3),
+} satisfies Record<string, Furniture>;
+
+const BAKERY = {
+  baguetteSeat: seat('法國麵包沙發座', '🥖', 960, 11),
+  croissantSeat: seat('可頌雙人座', '🥐', 1240, 13),
+  flourDining: dining('麵粉袋桌椅', '🌾', 1060, 12),
+  basketDining: dining('麵包籃桌椅', '🧺', 0, 16, { kind: 'sold', count: 340 }),
+  ginghamRug: rug('紅白格子桌巾毯', '🟥', 2.3, 1.6, 230, 5),
+  wheatRug: rug('麥穗地毯', '🌾', 2.2, 1.6, 240, 5),
+  wheatVase: thing('plant', '麥穗陶罐', '🌾', [0.5, 0.5, 1.4], 300, 5),
+  herbCrate: thing('plant', '香草木箱', '🌿', [0.8, 0.5, 0.9], 320, 6),
+  pretzelLamp: thing('lamp', '蝴蝶餅招牌燈', '🥨', [0.6, 0.4, 1.8], 440, 7),
+  loafLamp: thing('lamp', '圓麵包立燈', '🍞', [0.6, 0.6, 1.5], 420, 7),
+  breadRack: shelf('木頭麵包架', '🥖', [1.3, 0.55, 1.8], 700, 11, [[1.0, 0.45, 3], [0.4, 0.45, 3]]),
+  trayRack: shelf('烤盤推車', '🛒', [1.0, 0.6, 1.55], 560, 9, [[1.35, 0.3, 2], [0.75, 0.3, 2]]),
+  doughMixer: { ...thing('toy', '揉麵機', '🥣', [0.7, 0.5, 1.1], 0, 18, { kind: 'days', count: 150 }), play: 'spin' },
+  breadBike: { ...thing('toy', '送麵包腳踏車', '🚲', [0.5, 1.3, 1.1], 580, 9), play: 'rock' },
+  bakerySign: wall('麵包店招牌', '🥐', [1.1, 0.6], 280, 4),
+  rollingPins: wall('擀麵棍掛架', '🪵', [0.9, 0.5], 220, 3),
+  cuttingBoards: wall('砧板組', '🐷', [0.8, 0.9], 240, 3),
+  bunBasket: counter('小餐包籃', '🍞', [0.3, 0.2, 0.13], 150, 2),
+  butterDish: counter('奶油碟', '🧈', [0.2, 0.15, 0.1], 140, 2),
+  baguetteBag: counter('紙袋法國麵包', '🥖', [0.15, 0.1, 0.4], 170, 3),
+} satisfies Record<string, Furniture>;
+
+const ROBOT = {
+  circuitSeat: seat('電路板沙發座', '🟩', 1000, 11),
+  botSeat: seat('大機器人抱抱座', '🤖', 1300, 14),
+  monitorDining: dining('舊螢幕桌椅', '🖥️', 1100, 12),
+  magnetDining: dining('馬蹄磁鐵桌椅', '🧲', 0, 16, { kind: 'served', count: 1300 }),
+  circuitRug: rug('電路板地毯', '🔌', 2.3, 1.6, 240, 5),
+  hexRug: rug('六角地磚毯', '⬡', 2.2, 1.5, 230, 5),
+  podPlant: thing('plant', '植物培養艙', '🌱', [0.6, 0.6, 1.3], 360, 6),
+  solarFlower: thing('plant', '太陽能花', '🌻', [0.6, 0.5, 1.6], 340, 6),
+  beaconLamp: thing('lamp', '旋轉警示燈', '🚨', [0.45, 0.45, 1.8], 420, 7),
+  antennaLamp: thing('lamp', '天線鐵塔燈', '📡', [0.6, 0.6, 2.0], 460, 7),
+  partsDrawer: shelf('零件抽屜櫃', '🗃️', [1.2, 0.5, 1.4], 660, 10, [[1.4, 0.45, 3], [0.8, 0.45, 3]]),
+  serverRack: shelf('伺服器機櫃', '🖲️', [0.9, 0.7, 1.75], 620, 10, [[1.75, 0.3, 2], [0.95, 0.3, 2]]),
+  robotArm: { ...thing('toy', '機械手臂', '🦾', [0.7, 0.7, 1.0], 600, 9), play: 'spin' },
+  drone: { ...thing('toy', '送貨無人機', '🛸', [0.8, 0.8, 0.7], 0, 18, { kind: 'days', count: 170 }), play: 'float' },
+  ledFace: wall('點陣笑臉燈板', '😊', [0.8, 0.6], 280, 4),
+  pegboard: wall('工具洞洞板', '🔧', [1.0, 0.7], 240, 3),
+  waveScope: wall('示波器', '📈', [0.8, 0.6], 260, 4),
+  battery: counter('大電池', '🔋', [0.1, 0.1, 0.17], 140, 2),
+  boltJar: counter('螺絲罐', '🔩', [0.2, 0.15, 0.13], 150, 2),
+  miniBot: counter('圓圓小機器人', '🤖', [0.13, 0.13, 0.2], 180, 3),
+} satisfies Record<string, Furniture>;
+
+const WEST = {
+  saddleSeat: seat('馬鞍沙發座', '🐎', 1020, 12),
+  fenceSeat: seat('牧場柵欄雙人座', '🪵', 1180, 13),
+  wagonDining: dining('篷車輪桌椅', '🛞', 1080, 12),
+  barrelDining: dining('木桶牛仔帽桌椅', '🛢️', 0, 16, { kind: 'served', count: 1400 }),
+  sheriffRug: rug('警長星星毯', '⭐', 2.2, 1.7, 240, 5),
+  canyonRug: rug('峽谷夕陽毯', '🏜️', 2.3, 1.6, 230, 5),
+  pricklyPear: thing('plant', '仙人掌果盆栽', '🌵', [0.6, 0.6, 1.4], 320, 6),
+  tumbleweed: thing('plant', '風滾草木桶', '🌾', [0.6, 0.6, 0.9], 280, 5),
+  wheelLamp: thing('lamp', '車輪燭台燈', '🕯️', [0.7, 0.7, 1.8], 440, 7),
+  cactusNeon: thing('lamp', '霓虹仙人掌燈', '🌵', [0.5, 0.35, 1.45], 460, 7),
+  saloonCabinet: shelf('酒館木櫃', '🚪', [1.3, 0.55, 1.6], 700, 11, [[1.61, 0.45, 3], [0.89, 0.45, 3]]),
+  tackRack: shelf('馬具架', '🪢', [1.3, 0.6, 1.1], 540, 8, [[1.06, 0.45, 3]]),
+  mechBull: { ...thing('toy', '機械牛', '🐂', [0.8, 1.3, 1.1], 620, 9), play: 'rock' },
+  lassoPost: { ...thing('toy', '套索木樁', '🤠', [0.7, 0.7, 1.2], 0, 18, { kind: 'days', count: 160 }), play: 'hop' },
+  wantedPoster: wall('懸賞貓咪海報', '📜', [0.7, 0.9], 260, 4),
+  sheriffBadge: wall('警長徽章木牌', '⭐', [0.6, 0.6], 240, 3),
+  hatRack: wall('牛仔帽掛板', '🤠', [1.0, 0.5], 260, 4),
+  cowboyHat: counter('牛仔帽', '🤠', [0.25, 0.2, 0.12], 170, 3),
+  boot: counter('牛仔靴', '👢', [0.2, 0.08, 0.2], 160, 2),
+  miniCactus: counter('小仙人掌', '🌵', [0.12, 0.1, 0.22], 140, 2),
+} satisfies Record<string, Furniture>;
+
 export type SweetKind = keyof typeof SWEETS;
 export type StarKind = keyof typeof STARS_SET;
 export type ForestKind = keyof typeof FOREST;
@@ -848,11 +940,15 @@ export type PalaceKind = keyof typeof PALACE;
 export type NordicKind = keyof typeof NORDIC;
 export type SpookyKind = keyof typeof SPOOKY;
 export type SportsKind = keyof typeof SPORTS;
+export type ArtKind = keyof typeof ART;
+export type BakeryKind = keyof typeof BAKERY;
+export type RobotKind = keyof typeof ROBOT;
+export type WestKind = keyof typeof WEST;
 /** 商店裡的家具 */
-export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind;
+export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind;
 export type ItemKind = BaseKind | SaleKind;
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS };
+export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST };
 
 export const STYLES = {
   sweets: { name: '🍓 草莓甜點屋', kinds: Object.keys(SWEETS) as SaleKind[] },
@@ -881,6 +977,10 @@ export const STYLES = {
   nordic: { name: '🌲 北歐簡約', kinds: Object.keys(NORDIC) as SaleKind[] },
   spooky: { name: '🎃 萬聖南瓜', kinds: Object.keys(SPOOKY) as SaleKind[] },
   sports: { name: '⚽ 運動場', kinds: Object.keys(SPORTS) as SaleKind[] },
+  art: { name: '🎨 美術工作室', kinds: Object.keys(ART) as SaleKind[] },
+  bakery: { name: '🥐 歐風麵包坊', kinds: Object.keys(BAKERY) as SaleKind[] },
+  robot: { name: '🤖 機器人實驗室', kinds: Object.keys(ROBOT) as SaleKind[] },
+  west: { name: '🤠 西部牛仔', kinds: Object.keys(WEST) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);

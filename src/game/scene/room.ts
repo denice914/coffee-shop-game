@@ -47,6 +47,10 @@ import { PALACE_MODELS } from './palace.ts';
 import { NORDIC_MODELS } from './nordic.ts';
 import { SPOOKY_MODELS } from './spooky.ts';
 import { SPORTS_MODELS } from './sports.ts';
+import { ART_MODELS } from './art.ts';
+import { BAKERY_MODELS } from './bakery.ts';
+import { ROBOT_MODELS } from './robot.ts';
+import { WEST_MODELS } from './west.ts';
 import { HAND, Shape, paint, picture, type Draw, type Vec } from './shape.ts';
 
 const WOOD = '#a65a2e';
@@ -267,7 +271,7 @@ function glassCase(x: number): THREE.Mesh {
 
 // ---------- 可以搬動的家具 ----------
 
-const MODELS: Record<SaleKind, Build> = { ...SWEET_MODELS, ...STAR_MODELS, ...FOREST_MODELS , ...TEA_MODELS , ...SKY_MODELS , ...GARDEN_MODELS , ...WINTER_MODELS , ...MAGIC_MODELS , ...OCEAN_MODELS , ...RETRO_MODELS, ...CIRCUS_MODELS, ...SPACE_MODELS, ...CHINESE_MODELS, ...JUNGLE_MODELS, ...TOYBOX_MODELS, ...LIBRARY_MODELS, ...DESERT_MODELS, ...STEAM_MODELS, ...FARM_MODELS, ...MUSIC_MODELS, ...DINO_MODELS, ...TIKI_MODELS, ...PALACE_MODELS, ...NORDIC_MODELS, ...SPOOKY_MODELS, ...SPORTS_MODELS };
+const MODELS: Record<SaleKind, Build> = { ...SWEET_MODELS, ...STAR_MODELS, ...FOREST_MODELS , ...TEA_MODELS , ...SKY_MODELS , ...GARDEN_MODELS , ...WINTER_MODELS , ...MAGIC_MODELS , ...OCEAN_MODELS , ...RETRO_MODELS, ...CIRCUS_MODELS, ...SPACE_MODELS, ...CHINESE_MODELS, ...JUNGLE_MODELS, ...TOYBOX_MODELS, ...LIBRARY_MODELS, ...DESERT_MODELS, ...STEAM_MODELS, ...FARM_MODELS, ...MUSIC_MODELS, ...DINO_MODELS, ...TIKI_MODELS, ...PALACE_MODELS, ...NORDIC_MODELS, ...SPOOKY_MODELS, ...SPORTS_MODELS, ...ART_MODELS, ...BAKERY_MODELS, ...ROBOT_MODELS, ...WEST_MODELS };
 
 export interface ItemObject {
   root: THREE.Group;
