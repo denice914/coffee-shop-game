@@ -513,7 +513,7 @@ const CHINESE = {
   auspiciousRug: rug('祥雲地毯', '☁️', 2.2, 1.8, 220, 4),
   coinRug: rug('古錢紋地毯', '🪙', 1.9, 1.9, 200, 4),
   luckyBamboo: thing('plant', '富貴竹', '🎋', [0.6, 0.6, 1.6], 260, 5),
-  pineBonsai: thing('plant', '松樹盆景', '🌲', [0.9, 0.6, 1.1], 380, 7),
+  pineBonsai: thing('plant', '黑松盆景', '🌲', [0.9, 0.6, 1.1], 380, 7),
   palaceLamp: thing('lamp', '六角宮燈', '🏮', [0.7, 0.7, 2], 420, 7),
   lotusLamp: thing('lamp', '蓮花立燈', '🪷', [0.6, 0.6, 1.5], 330, 6),
   curioShelf: shelf('多寶格', '🏺', [1.4, 0.5, 1.9], 820, 12, [[1.3, 0.48, 3], [0.75, 0.48, 3], [0.2, 0.48, 3]]),
@@ -1250,6 +1250,60 @@ const POLAR = {
   penguinParade: big('企鵝遊行冰台', '🐧', [2.1, 2.1, 1.9], 3300, 24, { kind: 'spin', at: [0, 0, 0], speed: 0.6 }),
 } satisfies Record<string, Furniture>;
 
+/** 第三十三套風格：夏日水果攤，共 23 件。 */
+const FRUIT = {
+  melonSeat: seat('西瓜片沙發座', '🍉', 970, 10),
+  orangeSeat: seat('柳橙切片座', '🍊', 1240, 13),
+  crateDining: dining('水果箱桌椅', '📦', 1080, 12),
+  cherryDining: dining('雙櫻桃桌椅', '🍒', 0, 16, { kind: 'served', count: 380 }),
+  citrusRug: rug('柳橙切片毯', '🍊', 2, 2, 230, 4),
+  labelRug: rug('水果標籤地毯', '🏷️', 2.3, 1.6, 240, 5),
+  lemonTree: thing('plant', '檸檬小樹', '🍋', [0.7, 0.7, 1.7], 360, 7),
+  grapeArch: thing('plant', '葡萄藤拱門', '🍇', [1.1, 0.5, 2.0], 380, 7),
+  pearLamp: thing('lamp', '梨子燈泡燈', '🍐', [0.6, 0.6, 2.0], 400, 7),
+  juiceLamp: thing('lamp', '果汁杯立燈', '🥤', [0.8, 0.7, 1.8], 420, 7),
+  fruitStall: shelf('水果攤木箱架', '🍎', [1.4, 0.8, 2.0], 760, 11, [[1.27, 0.45, 3], [0.82, 0.45, 3], [0.37, 0.45, 3]]),
+  juiceStand: shelf('果汁小吧台', '🧃', [1.5, 0.8, 2.1], 580, 9, [[0.81, 0.45, 3]]),
+  citrusTop: { ...thing('toy', '柳橙大陀螺', '🍊', [1.1, 1.1, 1.0], 600, 9), play: 'spin' },
+  melonCar: { ...thing('toy', '西瓜小跑車', '🚗', [1.6, 1.0, 1.0], 0, 18, { kind: 'days', count: 50 }), play: 'hop' },
+  priceBoard: wall('水果價目板', '🪧', [0.9, 0.9], 250, 4),
+  lemonGarland: wall('檸檬片串飾', '🍋', [1.6, 0.6], 210, 3),
+  wallBasket: wall('壁掛水果籃', '🧺', [0.9, 0.8], 280, 4),
+  handJuicer: counter('手壓榨汁器', '🍊', [0.35, 0.3, 0.25], 190, 3),
+  melonBowl: counter('西瓜盅', '🍉', [0.35, 0.35, 0.22], 200, 3),
+  fruitSkewers: counter('水果串杯', '🍡', [0.25, 0.25, 0.42], 170, 2),
+  melonBed: petcare('半顆西瓜貓窩', '🍉', [1, 1, 0.45], 440, 6, 'cat', [[0, 0.38, 0]]),
+  crateKennel: petcare('水果木箱狗窩', '📦', [1.3, 0.9, 0.8], 460, 6, 'dog', [[0.05, 0.14, 0]]),
+  fruitWheel: big('水果摩天輪', '🎡', [2.0, 1.2, 2.9], 3300, 24, { kind: 'roll', at: [0, 1.75, 0], speed: 0.5 }),
+} satisfies Record<string, Furniture>;
+
+/** 第三十四套風格：復古火車站，共 23 件。 */
+const TRAIN = {
+  platformSeat: seat('月台長椅座', '🪑', 960, 10),
+  cabinSeat: seat('車廂包廂座', '🚃', 1290, 13),
+  dinerCarDining: dining('餐車高背桌椅', '🍽️', 1130, 12),
+  trunkDining: dining('皮箱堆桌椅', '🧳', 0, 16, { kind: 'served', count: 420 }),
+  railRug: rug('鐵軌碎石毯', '🛤️', 2.4, 1.5, 240, 4),
+  ticketRug: rug('大車票地毯', '🎫', 2.2, 1.4, 230, 5),
+  barrowPlant: thing('plant', '行李推車花台', '🌼', [1.8, 0.8, 1.4], 360, 6),
+  hangingBasket: thing('plant', '鑄鐵吊花籃', '💐', [1.0, 0.6, 1.9], 340, 6),
+  signalLamp: thing('lamp', '鐵道號誌燈', '🚦', [0.5, 0.5, 2.0], 420, 7),
+  gasLamp: thing('lamp', '月台煤氣燈', '🏮', [0.5, 0.5, 2.35], 400, 7),
+  steamerTrunk: shelf('大皮箱展示架', '🧳', [1.9, 0.8, 1.75], 760, 11, [[1.14, 0.4, 3], [0.59, 0.4, 3], [0.1, 0.4, 3]]),
+  newsKiosk: shelf('月台書報攤', '📰', [1.5, 0.9, 2.0], 600, 9, [[0.85, 0.45, 3]]),
+  handcar: { ...thing('toy', '手搖軌道車', '🛤️', [1.6, 1.0, 1.1], 640, 9), play: 'rock' },
+  steamLoco: { ...thing('toy', '蒸汽火車頭', '🚂', [2.4, 1.0, 2.1], 0, 18, { kind: 'days', count: 60 }), play: 'launch' },
+  stationClock: wall('月台雙面鐘', '🕰️', [0.7, 1.0], 290, 4),
+  timetable: wall('翻牌時刻表', '🗓️', [1.1, 0.8], 260, 4),
+  nameBoard: wall('站名牌', '🪧', [1.3, 0.8], 220, 3),
+  conductorCap: counter('列車長帽', '🧢', [0.3, 0.3, 0.3], 180, 2),
+  railBento: counter('鐵路便當', '🍱', [0.4, 0.45, 0.1], 190, 3),
+  handLantern: counter('列車長提燈', '🏮', [0.25, 0.25, 0.34], 200, 3),
+  trunkBed: petcare('老皮箱貓床', '🧳', [1, 0.9, 0.85], 440, 6, 'cat', [[0, 0.26, 0.05]]),
+  cabooseKennel: petcare('守車狗屋', '🚃', [1.3, 0.9, 1.3], 500, 7, 'dog', [[0.38, 0.32, 0]]),
+  turntable: big('火車轉車台', '🚂', [2.1, 2.1, 1.2], 3300, 24, { kind: 'spin', at: [0, 0, 0], speed: 0.5 }),
+} satisfies Record<string, Furniture>;
+
 export type SweetKind = keyof typeof SWEETS;
 export type StarKind = keyof typeof STARS_SET;
 export type ForestKind = keyof typeof FOREST;
@@ -1313,10 +1367,12 @@ export type WestPlusKind = keyof typeof WEST_PLUS;
 /** 商店裡的家具 */
 export type HoneyKind = keyof typeof HONEY;
 export type PolarKind = keyof typeof POLAR;
-export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind | SweetPlusKind | StarPlusKind | ForestPlusKind | TeaPlusKind | SkyPlusKind | GardenPlusKind | WinterPlusKind | MagicPlusKind | OceanPlusKind | RetroPlusKind | CircusPlusKind | SpacePlusKind | ChinesePlusKind | JunglePlusKind | ToyboxPlusKind | LibraryPlusKind | DesertPlusKind | SteamPlusKind | FarmPlusKind | MusicPlusKind | DinoPlusKind | TikiPlusKind | PalacePlusKind | NordicPlusKind | SpookyPlusKind | SportsPlusKind | ArtPlusKind | BakeryPlusKind | RobotPlusKind | WestPlusKind | HoneyKind | PolarKind;
+export type FruitKind = keyof typeof FRUIT;
+export type TrainKind = keyof typeof TRAIN;
+export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind | SweetPlusKind | StarPlusKind | ForestPlusKind | TeaPlusKind | SkyPlusKind | GardenPlusKind | WinterPlusKind | MagicPlusKind | OceanPlusKind | RetroPlusKind | CircusPlusKind | SpacePlusKind | ChinesePlusKind | JunglePlusKind | ToyboxPlusKind | LibraryPlusKind | DesertPlusKind | SteamPlusKind | FarmPlusKind | MusicPlusKind | DinoPlusKind | TikiPlusKind | PalacePlusKind | NordicPlusKind | SpookyPlusKind | SportsPlusKind | ArtPlusKind | BakeryPlusKind | RobotPlusKind | WestPlusKind | HoneyKind | PolarKind | FruitKind | TrainKind;
 export type ItemKind = BaseKind | SaleKind;
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS, ...CIRCUS_PLUS, ...SPACE_PLUS, ...CHINESE_PLUS, ...JUNGLE_PLUS, ...TOYBOX_PLUS, ...LIBRARY_PLUS, ...DESERT_PLUS, ...STEAM_PLUS, ...FARM_PLUS, ...MUSIC_PLUS, ...DINO_PLUS, ...TIKI_PLUS, ...PALACE_PLUS, ...NORDIC_PLUS, ...SPOOKY_PLUS, ...SPORTS_PLUS, ...ART_PLUS, ...BAKERY_PLUS, ...ROBOT_PLUS, ...WEST_PLUS, ...HONEY, ...POLAR };
+export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS, ...CIRCUS_PLUS, ...SPACE_PLUS, ...CHINESE_PLUS, ...JUNGLE_PLUS, ...TOYBOX_PLUS, ...LIBRARY_PLUS, ...DESERT_PLUS, ...STEAM_PLUS, ...FARM_PLUS, ...MUSIC_PLUS, ...DINO_PLUS, ...TIKI_PLUS, ...PALACE_PLUS, ...NORDIC_PLUS, ...SPOOKY_PLUS, ...SPORTS_PLUS, ...ART_PLUS, ...BAKERY_PLUS, ...ROBOT_PLUS, ...WEST_PLUS, ...HONEY, ...POLAR, ...FRUIT, ...TRAIN };
 
 export const STYLES = {
   sweets: { name: '🍓 草莓甜點屋', kinds: [...Object.keys(SWEETS), ...Object.keys(SWEETS_PLUS)] as SaleKind[] },
@@ -1351,6 +1407,8 @@ export const STYLES = {
   west: { name: '🤠 西部牛仔', kinds: [...Object.keys(WEST), ...Object.keys(WEST_PLUS)] as SaleKind[] },
   honey: { name: '🐝 蜂蜜蜂巢', kinds: Object.keys(HONEY) as SaleKind[] },
   polar: { name: '🐧 極地企鵝', kinds: Object.keys(POLAR) as SaleKind[] },
+  fruit: { name: '🍉 夏日水果攤', kinds: Object.keys(FRUIT) as SaleKind[] },
+  train: { name: '🚂 復古火車站', kinds: Object.keys(TRAIN) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);
