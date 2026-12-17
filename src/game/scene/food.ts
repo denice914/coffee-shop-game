@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import type { CupId } from '../brand.ts';
 import type { ItemId } from '../menu.ts';
+import { cupBadge } from './brand.ts';
 import { Shape } from './shape.ts';
 
 const plate = () => new Shape().tube(0.19, 0.12, 0.03, '#ffffff').tube(0.15, 0.15, 0.032, '#ffd9e2');
@@ -178,6 +180,40 @@ const MODELS: Record<ItemId, () => Shape> = {
   },
 };
 
+/** 杯子上貼圖案的位置：離地多高、那裡的杯身半徑、圖案大小 */
+const BADGES: Partial<Record<ItemId, { y: number; r: number; size: number }>> = {
+  americano: { y: 0.11, r: 0.108, size: 0.048 },
+  matcha: { y: 0.11, r: 0.108, size: 0.048 },
+  fruitTea: { y: 0.19, r: 0.123, size: 0.045 },
+  latte: { y: 0.15, r: 0.106, size: 0.042 },
+  cappuccino: { y: 0.08, r: 0.121, size: 0.035 },
+  mocha: { y: 0.1, r: 0.118, size: 0.05 },
+  macchiato: { y: 0.13, r: 0.106, size: 0.045 },
+  bubbleTea: { y: 0.15, r: 0.108, size: 0.045 },
+  lemonade: { y: 0.13, r: 0.106, size: 0.045 },
+  berryShake: { y: 0.13, r: 0.106, size: 0.045 },
+};
+/** 貼在杯子偏向鏡頭的那一面 */
+const BADGE_TURN = 0.45;
+
+let cupStyle: { cup: CupId; color: string } = { cup: 'plain', color: '#ff4f86' };
+
+/** 換杯子圖案：做好的餐點模型要重做 */
+export function setCupStyle(cup: CupId, color: string): void {
+  if (cupStyle.cup === cup && cupStyle.color === color) return;
+  cupStyle = { cup, color };
+  cache.clear();
+}
+
+/** 餐點模型；飲品加上杯子的圖案 */
+function modelOf(item: ItemId): Shape {
+  const s = MODELS[item]();
+  const at = BADGES[item];
+  const badge = at && cupBadge(cupStyle.cup, cupStyle.color, at.size);
+  if (at && badge) s.put(badge, { at: [Math.sin(BADGE_TURN) * at.r, at.y, Math.cos(BADGE_TURN) * at.r], rot: [0, BADGE_TURN, 0] });
+  return s;
+}
+
 const cache = new Map<ItemId, THREE.BufferGeometry>();
 
 /** 一個可以放餐點的位置；內容改變時只換網格。 */
@@ -192,7 +228,7 @@ export class FoodSpot extends THREE.Group {
     this.mesh = null;
     if (!item) return;
     let geometry = cache.get(item);
-    if (!geometry) cache.set(item, (geometry = MODELS[item]().geometry()));
+    if (!geometry) cache.set(item, (geometry = modelOf(item).geometry()));
     this.mesh = new Shape().ball(0.01, 0.01, 0.01, '#fff').mesh();
     this.mesh.geometry = geometry;
     this.add(this.mesh);
@@ -200,7 +236,7 @@ export class FoodSpot extends THREE.Group {
 }
 
 export function foodShape(item: ItemId): Shape {
-  return MODELS[item]();
+  return modelOf(item);
 }
 
 export function dirtyDishes(): Shape {
@@ -211,4 +247,13 @@ export function dirtyDishes(): Shape {
     .tube(0.09, 0.07, 0.13, '#ffffff', { at: [-0.02, 0.03, -0.25], rot: [0, 0, 0.1] })
     .box(0.02, 0.012, 0.24, '#c9d3dd', { at: [0.26, 0.005, 0.12], rot: [0, 0.4, 0] }, 0.005)
     .ball(0.1, 0.035, 0.08, '#fff3c4', { at: [-0.18, 0.02, 0.12] }, 7);
+}
+
+/** 杯子圖案的預覽：一杯美式加上這款圖案 */
+export function cupPreview(cup: CupId, color: string): Shape {
+  const s = MODELS.americano();
+  const at = BADGES.americano!;
+  const badge = cupBadge(cup, color, at.size);
+  if (badge) s.put(badge, { at: [Math.sin(BADGE_TURN) * at.r, at.y, Math.cos(BADGE_TURN) * at.r], rot: [0, BADGE_TURN, 0] });
+  return s;
 }

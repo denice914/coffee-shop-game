@@ -1,7 +1,7 @@
 // 3D 店面：鏡頭、燈光、人物和餐點。只讀 state，不改遊戲內容。
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { COUNTER_HEIGHT, COUNTER_Y, MACHINE_DEPTH, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, DOOR, WALL, MACHINE_DEPTH, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
 import { MACHINE_IDS, machineAt, machinesOn, type MachineId, type PrepId } from './kitchen.ts';
 import { MACHINE_HEIGHT, MACHINE_SCALE, STEAMY, machinePart, machineShape, ovenGlow, type Motion } from './scene/machines.ts';
 import { KINDS, type ItemKind, type PlayKind } from './furniture.ts';
@@ -13,7 +13,7 @@ import { dayInfo, type Weather } from './calendar.ts';
 import { REGULARS, SPECIALS } from './guests.ts';
 import { WeatherView } from './scene/weather.ts';
 import { Crew, type StaffId } from './scene/crew.ts';
-import { FoodSpot, dirtyDishes } from './scene/food.ts';
+import { FoodSpot, dirtyDishes, setCupStyle } from './scene/food.ts';
 import { ShelfGoods } from './scene/goods.ts';
 import { Overlay, bubbleAt } from './scene/overlay.ts';
 import { AVATARS, ROLE_IDS, accessory, type AccessoryId, type AvatarName, type Look, type Looks, type Role } from './outfits.ts';
@@ -22,7 +22,11 @@ import { Person, type Act, type Mood, type Pose } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildRoom, caseSpots, itemObject, type ItemObject, type Room } from './scene/room.ts';
 import { HAND, Shape, picture, solid } from './scene/shape.ts';
-import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLook } from './scene/thumbs.ts';
+import { SIGN_SIZE, SIGN_TURN, brandSign } from './scene/brand.ts';
+import { BRAND_COLORS, DEFAULT_BRAND } from './brand.ts';
+import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLook, photoOfSign, photoOfCup } from './scene/thumbs.ts';
+import type { Brand, CupId } from './brand.ts';
+import type { GuestPetId } from './pets.ts';
 import type { DecorId } from './decors.ts';
 import { decorOf, layoutOf, type Shop } from './shop.ts';
 import { HELPER, cookSeconds, customerAt, isBurnt, isSmoking, isUseful, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
@@ -103,6 +107,8 @@ interface Stage {
   ship: THREE.Group;
   /** 門口的甜點櫥窗車，擺了甜點才出現 */
   showcase: { group: THREE.Group; spots: FoodSpot[] };
+  /** 門口上方的招牌；霓虹燈晚上會變亮 */
+  sign: { group: THREE.Group; glow: THREE.MeshStandardMaterial | null };
 }
 
 /** 門口的甜點展示車：兩層木架、條紋小遮棚和「今日甜點」小牌 */
@@ -174,6 +180,18 @@ const isBoy = (name: AvatarName): boolean => name === 'boy' || name === 'fumiriy
 /** 店裡的人沒用到的臉，留給客人 */
 const guestsFor = (looks: Looks): AvatarName[] => AVATARS.filter((name) => (Object.keys(looks) as Role[]).every((role) => looks[role].face !== name));
 
+/** 彩度和亮度：1 是原本的樣子 */
+const SATURATION = 1.32;
+const EXPOSURE = 1.04;
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+    color *= toneMappingExposure;
+    float grey = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
+    return max( mix( vec3( grey ), color, ${SATURATION.toFixed(2)} ), 0.0 );
+  }`,
+);
+
 export class View {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -212,6 +230,9 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // 色彩調得鮮豔一點：每個材質在輸出前把彩度拉高（不用另外的後製步驟，手機也不會變慢）。
+    this.renderer.toneMapping = THREE.CustomToneMapping;
+    this.renderer.toneMappingExposure = EXPOSURE;
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -386,6 +407,14 @@ export class View {
     showcase.group.scale.setScalar(0.9);
     showcase.group.visible = false;
     root.add(showcase.group);
+    // 招牌立在左牆的門口上方，杯子換上店裡的圖案。
+    const brand = shop.brand ?? DEFAULT_BRAND;
+    setCupStyle(brand.cup, BRAND_COLORS[brand.color]!);
+    const sign = brandSign(brand);
+    sign.group.position.set(-0.05, WALL, DOOR.y);
+    sign.group.rotation.y = SIGN_TURN;
+    sign.group.scale.setScalar(SIGN_SIZE);
+    root.add(sign.group);
     this.scene.add(root);
 
     // 太陽、吊燈和吧台人員跟著店面大小移動。
@@ -414,6 +443,7 @@ export class View {
       display: caseSpots(stations.dessert.center).map(({ at, size }) => spot(at[0], at[1], at[2], size)),
       ship,
       showcase,
+      sign,
     };
   }
 
@@ -622,8 +652,26 @@ export class View {
     return photoOfDecor(id);
   }
 
-  petPhoto(id: PetId): string {
+  petPhoto(id: PetId | GuestPetId): string {
     return photoOfPet(id);
+  }
+
+  signPhoto(brand: Brand): string {
+    return photoOfSign(brand);
+  }
+
+  cupPhoto(cup: CupId, color: number): string {
+    return photoOfCup(cup, color);
+  }
+
+  /** 拍一張現在店裡的樣子（不含泡泡和文字），縮小成 JPEG */
+  snapshot(width = 480): string {
+    this.renderer.render(this.scene, this.camera);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = Math.round((width * this.height) / Math.max(1, this.width));
+    canvas.getContext('2d')!.drawImage(this.canvas, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.72);
   }
 
   goodsPhoto(id: GoodsId): string {
@@ -722,6 +770,7 @@ export class View {
     this.scene.environmentIntensity = night ? 0.12 : 0.28;
     for (const lamp of this.lamps) lamp.intensity = night ? 8 : 0;
     room.glow.emissiveIntensity = night ? 2.2 : 0.6;
+    if (this.stage.sign.glow) this.stage.sign.glow.emissiveIntensity = night ? 2.4 : 0.6;
     room.ember.emissiveIntensity = 1.3 + Math.sin(this.time * 7) * 0.25;
   }
 

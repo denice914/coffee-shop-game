@@ -18,6 +18,11 @@ import { FREE_TRACKS, TRACK_IDS, type TrackId } from './tracks.ts';
 import { SHOWCASE_SLOTS } from './showcase.ts';
 import { STYLE_IDS } from './furniture.ts';
 import type { PartyOffer } from './party.ts';
+import { BEAN_IDS, FIRST_BEAN, type BeanId } from './beans.ts';
+import { CHAPTERS, STORY_IDS, type StoryId } from './stories.ts';
+import { CUP_IDS, FREE_CUPS, FREE_SIGNS, SIGN_IDS, checkBrand, type CupId, type SignId } from './brand.ts';
+import { KEEP_PHOTOS, KEEP_POSTS, type Post } from './social.ts';
+import { RATING_DAYS, ratingsFrom, type Rating } from './reviews.ts';
 
 const KEY = 'coffee-save-solo';
 
@@ -76,6 +81,21 @@ export interface Save {
   showcase: (ItemId | null)[];
   /** 這一天的包場預約：有沒有人想包場、接了沒 */
   party: PartySave | null;
+  /** 每天全部評論的星數加總（口碑用），最新的在前面 */
+  ratings: Rating[];
+  /** 買過的咖啡豆、今天用哪一款、每款煮過幾杯 */
+  beans: BeanId[];
+  bean: BeanId;
+  beanCups: Partial<Record<BeanId, number>>;
+  /** 熟客故事走到第幾章；大日子排定了的故事 */
+  stories: Partial<Record<StoryId, number>>;
+  finale: StoryId | null;
+  /** 買過的招牌和杯子圖案（現在用的在 shop.brand） */
+  signs: SignId[];
+  cups: CupId[];
+  /** 社群帳號：追蹤人數和發過的文 */
+  followers: number;
+  posts: Post[];
 }
 
 export interface PartySave {
@@ -107,7 +127,7 @@ export interface StaffSave {
 export const newWeek = (index: number): WeekSave => ({ index, tally: newWeekTally(), claimed: [], bonus: false });
 export const newStaff = (): StaffSave => ({ hired: Object.values(STARTERS), roles: { ...STARTERS }, looks: {}, xp: {}, lesson: {} });
 
-export const newSave = (): Save => ({ version: 2, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petCare: {}, garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null });
+export const newSave = (): Save => ({ version: 2, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petCare: {}, garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], followers: 0, posts: [] });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
@@ -220,6 +240,28 @@ function checkParty(saved: unknown): PartySave | null {
   return { offer: { day: offer.day, host: text(offer.host), icon: text(offer.icon), event: text(offer.event), style: offer.style, need: offer.need, lines, reward: offer.reward }, booked: party.booked === true, ...(party.declined === true && { declined: true }) };
 }
 
+function checkRatings(saved: unknown, reviews: Review[]): Rating[] {
+  if (!Array.isArray(saved)) return ratingsFrom(reviews);
+  return saved.filter((r: Partial<Rating> | null) => r && isCount(r.day) && isCount(r.sum) && isCount(r.count) && r.sum <= r.count * 5).slice(0, RATING_DAYS).map((r: Rating) => ({ day: r.day, sum: r.sum, count: r.count }));
+}
+
+function checkPosts(saved: unknown): Post[] {
+  if (!Array.isArray(saved)) return [];
+  return saved
+    .filter((p: Partial<Post> | null) => p && isCount(p.day) && isCount(p.likes) && isCount(p.gained) && isCount(p.score) && typeof p.caption === 'string')
+    .slice(0, KEEP_POSTS)
+    .map((p: Post) => ({ day: p.day, likes: p.likes, gained: p.gained, score: p.score, caption: p.caption.slice(0, 60) }));
+}
+
+function checkStories(saved: unknown): Save['stories'] {
+  const clean: Save['stories'] = {};
+  for (const id of STORY_IDS) {
+    const n = (saved as Record<string, unknown> | null | undefined)?.[id];
+    if (isCount(n) && n > 0) clean[id] = Math.min(CHAPTERS, n);
+  }
+  return clean;
+}
+
 function checkCare(saved: unknown): Save['petCare'] {
   const clean: Save['petCare'] = {};
   for (const id of PET_IDS) {
@@ -247,7 +289,13 @@ export function loadSave(): Save | null {
     const bought: unknown = data.decors;
     const decors = STYLE_DECOR_IDS.filter((id) => Array.isArray(bought) && bought.includes(id));
     const decor: DecorId | undefined = saved.decor && ownsDecor({ places, decors }, saved.decor) ? saved.decor : undefined;
-    const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(decor && { decor }), ...(items && { items }), ...(pets.length > 0 && { pets }) };
+    const signs = [...new Set<SignId>([...FREE_SIGNS, ...SIGN_IDS.filter((id) => Array.isArray(data.signs) && data.signs.includes(id))])];
+    const cups = [...new Set<CupId>([...FREE_CUPS, ...CUP_IDS.filter((id) => Array.isArray(data.cups) && data.cups.includes(id))])];
+    const brand = saved.brand ? checkBrand(saved.brand, signs, cups) : undefined;
+    const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(decor && { decor }), ...(items && { items }), ...(pets.length > 0 && { pets }), ...(brand && { brand }) };
+    const beans = [...new Set<BeanId>([FIRST_BEAN, ...BEAN_IDS.filter((id) => Array.isArray(data.beans) && data.beans.includes(id))])];
+    const stories = checkStories(data.stories);
+    const reviews = checkReviews(data.reviews);
     const sold = isCount(data.sold) ? data.sold : 0;
     const wardrobe = checkOwned(data.owned);
     const pantry = old ? { ...STARTER } : checkPantry(data.pantry);
@@ -259,7 +307,7 @@ export function loadSave(): Save | null {
       staff: checkStaff(data.staff, wardrobe),
       petCare: checkCare(data.petCare),
       garden: checkGarden(data.garden),
-      reviews: checkReviews(data.reviews),
+      reviews,
       tracks: [...new Set<TrackId>([...FREE_TRACKS, ...TRACK_IDS.filter((id) => Array.isArray(data.tracks) && data.tracks.includes(id))])],
       track: data.track === null ? null : TRACK_IDS.includes(data.track as TrackId) && (FREE_TRACKS.includes(data.track!) || (Array.isArray(data.tracks) && data.tracks.includes(data.track!))) ? data.track! : 'pop',
       showcase: Array.from({ length: SHOWCASE_SLOTS }, (_, i) => {
@@ -267,10 +315,54 @@ export function loadSave(): Save | null {
         return id && ITEM_IDS.includes(id) ? id : null;
       }),
       party: checkParty(data.party),
+      ratings: checkRatings(data.ratings, reviews),
+      beans,
+      bean: data.bean && beans.includes(data.bean) ? data.bean : FIRST_BEAN,
+      beanCups: checkCounts(BEAN_IDS, data.beanCups),
+      stories,
+      finale: data.finale && STORY_IDS.includes(data.finale) && stories[data.finale] === CHAPTERS - 1 ? data.finale : null,
+      signs,
+      cups,
+      followers: isCount(data.followers) ? data.followers : 0,
+      posts: checkPosts(data.posts),
     };
   } catch {
     return null;
   }
+}
+
+// ---------- 相簿 ----------
+
+/** 發文的照片另外存，存檔才不會變得太大 */
+const PHOTO_KEY = 'coffee-photos-solo';
+
+export interface Photo {
+  day: number;
+  /** 縮小的 JPEG（data URL） */
+  src: string;
+}
+
+export function loadPhotos(): Photo[] {
+  try {
+    const data = JSON.parse(localStorage.getItem(PHOTO_KEY) ?? '[]') as unknown;
+    if (!Array.isArray(data)) return [];
+    return data.filter((p: Partial<Photo> | null) => p && isCount(p.day) && typeof p.src === 'string' && p.src.startsWith('data:image/jpeg')).slice(0, KEEP_PHOTOS) as Photo[];
+  } catch {
+    return [];
+  }
+}
+
+/** 存不下就少存幾張；全部存不進去回傳 false */
+export function writePhotos(photos: Photo[]): boolean {
+  for (let n = Math.min(photos.length, KEEP_PHOTOS); n >= 0; n--) {
+    try {
+      localStorage.setItem(PHOTO_KEY, JSON.stringify(photos.slice(0, n)));
+      return n === Math.min(photos.length, KEEP_PHOTOS);
+    } catch {
+      // 再少一張試試
+    }
+  }
+  return false;
 }
 
 export function writeSave(save: Save): boolean {

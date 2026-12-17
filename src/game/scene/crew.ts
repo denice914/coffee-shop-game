@@ -6,7 +6,7 @@ import { COUNTER_Y, KITCHEN, START, atMachine, boxOf, chair, type Layout, type P
 import { machineAt, machinesOn, type MachineId } from '../kitchen.ts';
 import type { StationId } from '../menu.ts';
 import { findPath, reachableCells } from '../nav.ts';
-import type { PetId, PetTreat } from '../pets.ts';
+import type { GuestPetId, PetId, PetTreat } from '../pets.ts';
 import { LEVELS, layoutOf } from '../shop.ts';
 import type { GameState, Slot } from '../sim.ts';
 import { Person, type Act, type Mood } from './people.ts';
@@ -51,6 +51,15 @@ interface PetBody extends Body {
   icon: number;
   /** 撿到球之後要跑回來的地方 */
   back?: Point;
+}
+
+/** 客人牽來的寵物：跟在主人後面，主人坐下就趴在桌邊 */
+interface GuestPet extends Point {
+  pet: Pet;
+  angle: number;
+  mood: PetMood;
+  seen: boolean;
+  icon: number;
 }
 
 /** 走到定點後做什麼 */
@@ -117,6 +126,10 @@ export class Crew {
   private readonly events: CrewEvents;
   /** 每位角色走到定點後要做的事 */
   private readonly visits = new Map<Staff, Visit>();
+  /** 客人帶來的寵物，用客人的編號找 */
+  private readonly guestPets = new Map<string, GuestPet>();
+  /** 每個座位旁邊寵物趴的地方 */
+  private readonly beside = new Map<number, Point>();
 
   constructor(scene: THREE.Scene, people: Record<StationId, Person>, events: CrewEvents) {
     this.scene = scene;
@@ -140,6 +153,7 @@ export class Crew {
     for (const s of [barista, baker]) Object.assign(s, { ...s.home, path: [], out: false, act: undefined, mood: 'calm', angle: CAMERA_ANGLE, trip: null });
     helper.out = false;
     this.visits.clear();
+    this.beside.clear();
 
     for (const old of this.pets) if (!pets.includes(old.id)) this.scene.remove(old.pet);
     this.pets = pets.map((id) => {
@@ -153,6 +167,7 @@ export class Crew {
 
   show(visible: boolean): void {
     for (const { pet } of this.pets) pet.visible = visible;
+    for (const { pet } of this.guestPets.values()) pet.visible = visible;
   }
 
   // ---------- 被點到 ----------
@@ -223,6 +238,70 @@ export class Crew {
       this.draw(s, dt, time, state);
     }
     for (const p of this.pets) this.stepPet(p, state, dt, time);
+    this.stepGuestPets(state, dt, time);
+  }
+
+  // ---------- 客人的寵物 ----------
+
+  /** 座位旁邊、走得到的地方 */
+  private besideSeat(seat: number): Point {
+    let at = this.beside.get(seat);
+    if (!at) {
+      const spot = chair(this.layout!.tables[seat]!);
+      at = this.nearest({ x: spot.x + 0.55, y: spot.y + 0.55 });
+      this.beside.set(seat, at);
+    }
+    return at;
+  }
+
+  private stepGuestPets(state: GameState, dt: number, time: number): void {
+    for (const g of this.guestPets.values()) g.seen = false;
+    for (const c of state.customers) {
+      if (!c.pet) continue;
+      const key = `${state.day}-${c.id}`;
+      let g = this.guestPets.get(key);
+      if (!g) {
+        g = { pet: new Pet(c.pet as GuestPetId), x: c.x - 0.5, y: c.y + 0.3, angle: CAMERA_ANGLE, mood: 'walk', seen: true, icon: random(2, 5) };
+        g.pet.scale.setScalar(0.9);
+        this.scene.add(g.pet);
+        this.guestPets.set(key, g);
+      }
+      g.seen = true;
+      const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving' && c.state !== 'shopping';
+      // 走路時跟在主人斜後方；主人坐下就去桌邊趴著。
+      const next = c.path[0];
+      const heading = next ? Math.atan2(next.x - c.x, next.y - c.y) : 0.5;
+      const target = sitting ? this.besideSeat(c.seat!) : { x: c.x - Math.sin(heading) * 0.55 + Math.cos(heading) * 0.22, y: c.y - Math.cos(heading) * 0.55 - Math.sin(heading) * 0.22 };
+      const left = far(g, target);
+      if (left > 4) Object.assign(g, target);
+      else if (left > 0.06) {
+        const move = Math.min(left, Math.max(2.4, left * 3) * dt);
+        g.angle = toward(g, target);
+        g.x += ((target.x - g.x) / left) * move;
+        g.y += ((target.y - g.y) / left) * move;
+        g.mood = 'walk';
+      } else {
+        // 店裡的寵物跑來一起玩就很開心
+        const friend = this.pets.some((p) => p.path.length === 0 && far(p, g!) < 1.3);
+        g.mood = friend ? 'happy' : c.state === 'eating' ? 'sleep' : 'sit';
+        g.angle = friend ? CAMERA_ANGLE : sitting ? CAMERA_ANGLE : g.angle;
+        g.icon -= dt;
+        if (g.icon <= 0) {
+          g.icon = friend ? 1.4 : random(5, 9);
+          this.events.emote(g, 0.85, friend ? pick(['💕', '🐾', '✨']) : g.mood === 'sleep' ? '💤' : '🐾');
+        }
+      }
+      g.pet.position.set(g.x, 0.02, g.y);
+      const turn = Math.atan2(Math.sin(g.angle - g.pet.rotation.y), Math.cos(g.angle - g.pet.rotation.y));
+      g.pet.rotation.y += turn * Math.min(1, dt * 10);
+      g.pet.animate(time, g.mood);
+    }
+    for (const [key, g] of [...this.guestPets]) {
+      if (g.seen) continue;
+      this.scene.remove(g.pet);
+      g.pet.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      this.guestPets.delete(key);
+    }
   }
 
   /** 已經看過的新餐點，同一份只跑一趟廚房 */
@@ -447,6 +526,13 @@ export class Crew {
       p.mood = 'sleep';
       p.wait = random(8, 16);
     } else if (dice < 0.55 && seated.length > 0) {
+      // 有客人帶寵物來，就跑去找牠玩
+      const withPet = seated.filter((c) => c.pet);
+      if (withPet.length > 0 && Math.random() < 0.7) {
+        const friend = this.besideSeat(pick(withPet).seat!);
+        go(this.nearest({ x: friend.x + random(-0.6, 0.6), y: friend.y + random(0.3, 0.7) }));
+        return;
+      }
       const seat = chair(layout.tables[pick(seated).seat!]!);
       go(this.nearest({ x: seat.x, y: seat.y + 1.2 }));
     } else if (dice < 0.7) {

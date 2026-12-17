@@ -13,6 +13,10 @@ import type { DecorId } from '../decors.ts';
 import { layoutOf, newShop } from '../shop.ts';
 import { buildRoom, itemObject } from './room.ts';
 import { solid, type Vec } from './shape.ts';
+import { BRAND_COLORS, type Brand, type CupId } from '../brand.ts';
+import { brandSign } from './brand.ts';
+import { cupPreview } from './food.ts';
+import type { GuestPetId } from '../pets.ts';
 
 const SIZE = 220;
 const photos = new Map<string, string>();
@@ -75,9 +79,28 @@ export function photoOfDecor(id: DecorId): string {
   return photo;
 }
 
-export function photoOfPet(id: PetId): string {
+export function photoOfPet(id: PetId | GuestPetId): string {
   let photo = photos.get(id);
   if (!photo) photos.set(id, (photo = shoot(new Pet(id), [0, 0.45, 0], 0.55, 0.25)));
+  return photo;
+}
+
+/** 招牌的樣子：寫上店名、用品牌色 */
+export function photoOfSign(brand: Brand): string {
+  const key = `sign-${brand.sign}-${brand.color}-${brand.name}`;
+  let photo = photos.get(key);
+  if (!photo) {
+    const { group } = brandSign(brand);
+    group.rotation.y = 0.45;
+    photos.set(key, (photo = shoot(group, [0, 0.55, 0], 1.1, 0.12, [360, 220])));
+  }
+  return photo;
+}
+
+export function photoOfCup(cup: CupId, color: number): string {
+  const key = `cup-${cup}-${color}`;
+  let photo = photos.get(key);
+  if (!photo) photos.set(key, (photo = shoot(cupPreview(cup, BRAND_COLORS[color]!).mesh(), [0, 0.12, 0], 0.2, 0.2)));
   return photo;
 }
 

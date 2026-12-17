@@ -4,7 +4,7 @@ import type { GuestId, SpecialId } from './guests.ts';
 import { REGULARS, SPECIALS } from './guests.ts';
 
 /** 客人留言的原因；決定說什麼話 */
-export type ReviewReason = 'angry' | 'forgot' | 'slow' | 'ok' | 'fast' | 'favourite' | 'comfy' | 'music' | 'window' | 'party' | 'partyMiss';
+export type ReviewReason = 'angry' | 'forgot' | 'slow' | 'ok' | 'fast' | 'favourite' | 'comfy' | 'music' | 'window' | 'party' | 'partyMiss' | 'bean' | 'beanMiss' | 'pet' | 'story' | 'influencer';
 
 /** 從模擬來的一則評論 */
 export interface ReviewNote {
@@ -36,6 +36,11 @@ const TEXTS: Record<ReviewReason, string[]> = {
   window: ['被櫥窗裡的甜點吸引進來的！', '路過看到櫥窗好漂亮，忍不住進來'],
   party: ['派對辦得好成功，謝謝你們！', '包場的餐點和布置都好棒'],
   partyMiss: ['派對的餐點沒有送齊，有點可惜', '包場那天好像有點手忙腳亂'],
+  bean: ['今天剛好是我想喝的豆子，太幸運了！', '這支豆子的香氣好棒，懂咖啡的店', '專程來喝這款豆子，果然沒失望'],
+  beanMiss: ['想喝的豆子今天沒有，有點可惜', '希望下次能喝到我喜歡的那款豆子'],
+  pet: ['我家狗狗和店裡的毛孩玩得好開心', '可以帶寵物來真好，牠一直搖尾巴', '毛孩們湊在一起太療癒了'],
+  story: ['在這家店發生了一輩子難忘的事', '謝謝你們陪我們走到今天 💕'],
+  influencer: ['拍起來超好看，已經發文推薦了！', '粉絲一定會喜歡這裡，下次帶大家來'],
 };
 
 const NICKNAMES = ['路過的上班族', '附近的大學生', '帶小孩的媽媽', '散步的爺爺', '遛狗的姊姊', '拍照的觀光客', '下課的高中生', '來約會的情侶'];
@@ -71,3 +76,52 @@ export const starText = (stars: number): string => '⭐'.repeat(Math.round(stars
 
 /** 每位客人留評論的機會 */
 export const REVIEW_CHANCE = 0.4;
+
+// ---------- 每天挑幾則 ----------
+
+/** 每天最多留下幾則好評、幾則負評；沒有就不硬塞 */
+export const DAILY_GOOD = 2;
+export const DAILY_BAD = 2;
+/** 四顆星以上算好評，其他算要改進的 */
+export const isGood = (review: Pick<Review, 'stars'>): boolean => review.stars >= 4;
+
+/** 從今天所有評論裡挑：好評、負評各最多兩則，同一句話不重複，先挑說法不一樣的 */
+export function pickReviews(said: readonly Review[]): Review[] {
+  const choose = (pool: Review[], most: number) => {
+    const chosen: Review[] = [];
+    // 先挑星數最極端的（最好的好評、最差的負評）
+    for (const r of pool) if (chosen.length < most && !chosen.some((c) => c.text === r.text)) chosen.push(r);
+    return chosen;
+  };
+  const good = choose(said.filter(isGood).sort((a, b) => b.stars - a.stars), DAILY_GOOD);
+  const bad = choose(said.filter((r) => !isGood(r)).sort((a, b) => a.stars - b.stars), DAILY_BAD);
+  return [...good, ...bad];
+}
+
+/** 每天全部評論的星數加總，口碑用這個算（挑出來給人看的只是一部分） */
+export interface Rating {
+  day: number;
+  sum: number;
+  count: number;
+}
+
+/** 口碑看最近幾天 */
+export const RATING_DAYS = 7;
+
+export function fameOfRatings(ratings: readonly Rating[]): number {
+  const count = ratings.reduce((n, r) => n + r.count, 0);
+  if (count === 0) return START_FAME;
+  return Math.round((ratings.reduce((n, r) => n + r.sum, 0) / count) * 10) / 10;
+}
+
+/** 舊存檔沒有每日加總：用留下來的評論補一份 */
+export function ratingsFrom(reviews: readonly Review[]): Rating[] {
+  const days = new Map<number, Rating>();
+  for (const r of reviews) {
+    const day = days.get(r.day) ?? { day: r.day, sum: 0, count: 0 };
+    day.sum += r.stars;
+    day.count++;
+    days.set(r.day, day);
+  }
+  return [...days.values()].sort((a, b) => b.day - a.day).slice(0, RATING_DAYS);
+}

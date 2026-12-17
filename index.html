@@ -22,6 +22,7 @@
       <span id="coins" class="pill"></span>
       <button id="book-pill" class="pill" aria-label="手帳">📒</button>
       <button id="trophy" class="pill" aria-label="成就">🏆</button>
+      <button id="photo-pill" class="pill" aria-label="拍照發文">📸</button>
       <button id="sound" class="pill"></button>
       <button id="pause" class="pill" aria-label="暫停">⏸</button>
     </div>
@@ -51,6 +52,21 @@
         <h2>暫停中</h2>
         <button id="resume" class="big">繼續營業</button>
         <p><button id="quit" class="link">回首頁（今天要重來）</button></p>
+      </div>
+    </div>
+
+    <div id="photo" class="overlay" hidden>
+      <div class="card">
+        <img id="photo-img" alt="店裡的照片" />
+        <div id="photo-side">
+          <p id="photo-caption"></p>
+          <h2 id="photo-score"></h2>
+          <ul id="photo-lines"></ul>
+          <div class="row">
+            <button id="photo-retake" class="big second">不要了</button>
+            <button id="photo-post" class="big">發文</button>
+          </div>
+        </div>
       </div>
     </div>
 

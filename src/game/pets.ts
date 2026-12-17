@@ -58,3 +58,24 @@ export const careOf = (care: Partial<Record<PetId, PetCare>>, id: PetId): PetCar
 export function moodText(mood: number): string {
   return mood >= 85 ? '超開心 🥰' : mood >= HAPPY_MOOD ? '開心 😊' : mood >= 30 ? '普通 🙂' : '無聊 😿';
 }
+
+// ---------- 客人帶來的寵物 ----------
+
+/** 客人牽來的寵物：外形都和店裡能養的不一樣（柯基、臘腸、貴賓、兔子），只會跟著主人進出 */
+export const GUEST_PETS = {
+  corgi: { kind: 'dog', name: '柯基', icon: '🐕' },
+  dachshund: { kind: 'dog', name: '臘腸狗', icon: '🌭' },
+  poodle: { kind: 'dog', name: '貴賓狗', icon: '🐩' },
+  bunny: { kind: 'bunny', name: '小白兔', icon: '🐇' },
+} as const;
+
+export type GuestPetId = keyof typeof GUEST_PETS;
+export const GUEST_PET_IDS = Object.keys(GUEST_PETS) as GuestPetId[];
+export type AnyPetId = PetId | GuestPetId;
+
+export const kindOf = (id: AnyPetId): 'cat' | 'dog' | 'bunny' => (id in PETS ? PETS[id as PetId].kind : GUEST_PETS[id as GuestPetId].kind);
+
+/** 一般客人帶寵物來的機會 */
+export const GUEST_PET_CHANCE = 0.14;
+/** 店裡有自己的寵物時，帶寵物來的客人看牠們玩在一起，比較有耐心 */
+export const PET_PLAYDATE_PATIENCE = 1.2;

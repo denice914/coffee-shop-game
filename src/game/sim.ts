@@ -12,7 +12,10 @@ import { LEVELS, comfortStars, layoutOf, newShop, patienceOf, spendingOf, type S
 import { LIKE_CHANCE, dayInfo } from './calendar.ts';
 import { MOST_REGULARS, MOST_SPECIALS, REGULARS, REGULAR_CHANCE, REGULAR_PATIENCE, SPECIALS, SPECIAL_CHANCE, favouriteOf, regularsOn, specialsOn, type GuestId, type SpecialId } from './guests.ts';
 import { orderOf, type DeliveryOrder } from './orders.ts';
-import { PET_LURE } from './pets.ts';
+import { GUEST_PET_CHANCE, GUEST_PET_IDS, PET_LURE, PET_PLAYDATE_PATIENCE, type GuestPetId } from './pets.ts';
+import { BEANS, BEAN_IDS, FAN_CHANCE, FAN_MISS_REVIEW, FAN_TIP, beanEffect, isCoffee, type BeanEffect, type BeanId } from './beans.ts';
+import { PARTNER_CHANCE, STORIES, partnerOf, type Finale } from './stories.ts';
+import { INFLUENCER_GAIN } from './social.ts';
 import { CREW_ROLES, PLAIN, type CrewRole, type Traits } from './staff.ts';
 import { REVIEW_CHANCE, type ReviewNote, type ReviewReason } from './reviews.ts';
 import { REQUEST_CHANCE, REQUEST_SONGS, REQUEST_TIP, effectOf, type MusicEffect } from './tracks.ts';
@@ -92,6 +95,10 @@ export interface Customer extends Point {
   /** 熟客或特別客人 */
   guest?: GuestId;
   special?: SpecialId;
+  /** 牽來的寵物 */
+  pet?: GuestPetId;
+  /** 咖啡控指定要喝的豆子 */
+  bean?: BeanId;
 }
 
 export interface Slot {
@@ -129,6 +136,11 @@ export interface DayStats {
   /** 包場派對的報酬；客人點歌給的小費 */
   party: number;
   requests: number;
+  /** 熟客故事大日子的報酬；網紅帶來的新追蹤；今天煮了幾杯咖啡；咖啡控喝到想要的豆子 */
+  story: number;
+  followers: number;
+  coffee: number;
+  fans: number;
 }
 
 /** 今天的包場派對：每樣餐點放進箱子幾份了 */
@@ -192,6 +204,16 @@ export interface GameState {
   jukebox: boolean;
   /** 客人今天留的評論 */
   reviews: ReviewNote[];
+  /** 今天用的咖啡豆、買過的豆子（咖啡控會從這些和全部裡挑） */
+  bean: BeanId;
+  beans: BeanId[];
+  /** 社群追蹤對來客的倍數；網紅會不會來 */
+  buzz: number;
+  influencer: boolean;
+  /** 故事在等兩人同一天來的熟客 */
+  pairs: GuestId[];
+  /** 熟客故事的大日子：兩人誰已經開心吃完了 */
+  finale: (Finale & { pair: [GuestId, GuestId]; done: GuestId[]; finished: boolean }) | null;
 }
 
 /** 開店前從存檔帶進來的：店員的個性、開心的寵物有幾隻 */
@@ -205,6 +227,13 @@ export interface DayExtras {
   showcase?: ItemId[];
   /** 今天的包場派對；布置達標時報酬已經算進去 */
   party?: PartyOffer | null;
+  bean?: BeanId;
+  beans?: BeanId[];
+  buzz?: number;
+  influencer?: boolean;
+  /** 故事在等兩人同一天來的熟客 */
+  pairs?: GuestId[];
+  finale?: Finale | null;
 }
 
 export type GameEvent =
@@ -232,6 +261,8 @@ export type GameEvent =
   | { kind: 'review'; stars: number; x: number; y: number }
   /** 客人用點唱機點歌 */
   | { kind: 'request'; song: string; amount: number; x: number; y: number }
+  /** 熟客故事的大日子成功了 */
+  | { kind: 'story'; text: string; amount: number; x: number; y: number }
   /** 店員手滑要重做 */
   | { kind: 'oops'; x: number; y: number }
   | { kind: 'closed' };
@@ -258,7 +289,7 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     },
     goods: goods.slice(0, shelfRoom(layout)).map((stock) => ({ ...stock })),
     cheer: 0,
-    stats: { sales: 0, tips: 0, served: 0, lost: 0, goods: 0, sold: 0, made: 0, prepped: 0, arts: 0, orders: 0, shipped: 0, bonus: 0, regulars: 0, party: 0, requests: 0 },
+    stats: { sales: 0, tips: 0, served: 0, lost: 0, goods: 0, sold: 0, made: 0, prepped: 0, arts: 0, orders: 0, shipped: 0, bonus: 0, regulars: 0, party: 0, requests: 0, story: 0, followers: 0, coffee: 0, fans: 0 },
     menuDay: day,
     pantry: { ...pantry },
     machines: Object.fromEntries(MACHINE_IDS.map((id) => [id, null])) as Record<MachineId, Job | null>,
@@ -275,9 +306,18 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     party: extras.party ? { name: `${extras.party.icon} ${extras.party.host}的${extras.party.event}`, lines: extras.party.lines.map((l) => ({ ...l, done: 0 })), reward: extras.party.reward, finished: false } : null,
     jukebox: layout.items.some((item) => !item.away && KINDS[item.kind].play === 'jukebox'),
     reviews: [],
+    bean: extras.bean ?? 'brazil',
+    beans: [...(extras.beans ?? [extras.bean ?? 'brazil'])],
+    buzz: extras.buzz ?? 1,
+    influencer: extras.influencer ?? false,
+    pairs: [...(extras.pairs ?? [])],
+    finale: extras.finale ? { ...extras.finale, pair: [...STORIES[extras.finale.story].pair], done: [], finished: false } : null,
     ...(extras.music && { music: extras.music, musicOn: true }),
   };
 }
+
+/** 今天的豆子的加成 */
+const beanOf = (state: GameState): BeanEffect => beanEffect(state.bean);
 
 /** 派對還缺的餐點 */
 export const partyNeeds = (party: PartyDay | null): ItemId[] => (party && !party.finished ? party.lines.filter((l) => l.done < l.count).map((l) => l.item) : []);
@@ -568,6 +608,7 @@ function finishTask(state: GameState, player: Player, task: Action, events: Game
       const customer = customerAt(state, task.seat);
       if (customer?.state === 'ready') {
         nextStage(customer, 'waiting');
+        if (customer.bean) events.push({ kind: 'guest', text: `🫘 想喝${BEANS[customer.bean].name}的豆子`, x: customer.x, y: customer.y });
         // 親切的店員招呼過，客人心情比較好。
         const { charm } = state.crew.helper;
         if (player.id === HELPER && charm > 0) customer.scores[customer.scores.length - 1] = Math.min(1, customer.scores.at(-1)! + charm);
@@ -731,7 +772,7 @@ function stepCustomer(state: GameState, customer: Customer, dt: number, events: 
   }
 
   if (customer.state === 'leaving') return;
-  customer.patience -= dt / (patienceSeconds(customer) * patienceOf(state.shop) * guestPatience(customer) * moodPatience(state));
+  customer.patience -= dt / (patienceSeconds(customer) * patienceOf(state.shop) * guestPatience(customer) * moodPatience(state, customer));
   if (customer.patience <= 0) {
     customer.patience = 0;
     customer.angry = true;
@@ -750,8 +791,12 @@ export function tipRate(scores: number[]): number {
 }
 
 const guestPatience = ({ guest, special }: Customer): number => (guest ? REGULAR_PATIENCE : special ? SPECIALS[special].patience : 1);
-/** 音樂和派對氣氛讓大家比較有耐心 */
-const moodPatience = (state: GameState): number => state.music.patience * (state.party ? PARTY_PATIENCE : 1);
+/** 音樂和派對氣氛讓大家比較有耐心；點咖啡的看今天的豆子；帶寵物來的看店裡有沒有毛孩陪牠玩 */
+function moodPatience(state: GameState, customer: Customer): number {
+  const coffee = customer.order.some((l) => isCoffee(l.item)) ? beanOf(state).patience : 1;
+  const playdate = customer.pet && (state.shop.pets ?? []).length > 0 ? PET_PLAYDATE_PATIENCE : 1;
+  return state.music.patience * (state.party ? PARTY_PATIENCE : 1) * coffee * playdate;
+}
 
 /** 客人留一則評論 */
 function writeReview(state: GameState, customer: Customer, stars: number, reason: ReviewReason, events: GameEvent[]): void {
@@ -760,9 +805,11 @@ function writeReview(state: GameState, customer: Customer, stars: number, reason
 }
 
 /** 吃得開心的客人為什麼給五顆星 */
-function happyReason(state: GameState, favourite: boolean): ReviewReason {
+function happyReason(state: GameState, favourite: boolean, customer: Customer): ReviewReason {
   const reasons: ReviewReason[] = ['fast'];
   if (favourite) reasons.push('favourite', 'favourite');
+  if (customer.pet && (state.shop.pets ?? []).length > 0) reasons.push('pet', 'pet');
+  if (customer.special === 'influencer') return 'influencer';
   if (comfortStars(state.shop) >= 3) reasons.push('comfy');
   if (state.musicOn) reasons.push('music');
   if (state.showcase.length > 0) reasons.push('window');
@@ -779,20 +826,39 @@ function requestSong(state: GameState, customer: Customer, events: GameEvent[]):
 
 function pay(state: GameState, customer: Customer, events: GameEvent[]): void {
   const { guest, special, x, y } = customer;
-  const total = customer.order.reduce((sum, line) => sum + MENU[line.item].price, 0);
+  // 咖啡飲品的售價和小費看今天的豆子。
+  const bean = beanOf(state);
+  const coffees = customer.order.filter((line) => isCoffee(line.item)).length;
+  const total = customer.order.reduce((sum, line) => sum + MENU[line.item].price * (isCoffee(line.item) ? bean.price : 1), 0);
   const price = Math.round(total * spendingOf(state.shop) * dayInfo(state.day).spending * (special ? SPECIALS[special].price : 1) * (state.party ? PARTY_SPENDING : 1));
   const rate = tipRate(customer.scores);
-  const tip = Math.round(price * rate * (special ? SPECIALS[special].tip : 1) * state.music.tip);
+  // 咖啡控喝到想要的豆子，多給一筆小費。
+  const fan = customer.bean !== undefined && customer.bean === state.bean;
+  const tip = Math.round(price * (rate * (special ? SPECIALS[special].tip : 1) * state.music.tip * (coffees > 0 ? bean.tip : 1) + (fan ? FAN_TIP : 0)));
   state.stats.sales += price;
   state.stats.tips += tip;
   state.stats.served++;
+  state.stats.coffee += coffees;
   for (const { item } of customer.order) state.dishes[item] = (state.dishes[item] ?? 0) + 1;
   events.push({ kind: 'paid', amount: price + tip, tip, x, y });
   const favourite = guest !== undefined && customer.order.some((line) => line.item === favouriteOf(guest, menuOf(state.day)));
-  if (random(state) < REVIEW_CHANCE) writeReview(state, customer, rate >= 0.2 ? 5 : rate > 0 ? 4 : 3, rate >= 0.2 ? happyReason(state, favourite) : rate > 0 ? 'ok' : 'slow', events);
+  if (customer.bean) {
+    if (fan) {
+      state.stats.fans++;
+      events.push({ kind: 'guest', text: '☕ 就是這個味道！', x, y });
+      writeReview(state, customer, 5, 'bean', events);
+    } else if (random(state) < FAN_MISS_REVIEW) writeReview(state, customer, 3, 'beanMiss', events);
+  } else if (random(state) < REVIEW_CHANCE * bean.review) writeReview(state, customer, rate >= 0.2 ? 5 : rate > 0 ? 4 : 3, rate >= 0.2 ? happyReason(state, favourite, customer) : rate > 0 ? 'ok' : 'slow', events);
   if (!guest && !special) return;
   const happy = rate > 0;
   state.visits.push({ guest, special, happy, favourite });
+  // 網紅滿意就發文，追蹤的人一下子變多。
+  if (special === 'influencer' && happy) {
+    const gained = INFLUENCER_GAIN + Math.round(random(state) * INFLUENCER_GAIN);
+    state.stats.followers += gained;
+    events.push({ kind: 'guest', text: `🤳 網紅發文了！追蹤 +${gained}`, x, y });
+  }
+  if (guest && happy) finaleStep(state, guest, events, x, y);
   if (guest && happy) {
     state.stats.regulars++;
     events.push({ kind: 'guest', text: `${REGULARS[guest].name} 💗${favourite ? '💗' : ''}`, x, y });
@@ -803,6 +869,19 @@ function pay(state: GameState, customer: Customer, events: GameEvent[]): void {
     state.stats.bonus += bonus;
     events.push({ kind: 'guest', text: `${SPECIALS[special!].icon} 好評！+${bonus}`, x, y });
   }
+}
+
+/** 熟客故事的大日子：兩人都開心吃完，就完成了 */
+function finaleStep(state: GameState, guest: GuestId, events: GameEvent[], x: number, y: number): void {
+  const finale = state.finale;
+  if (!finale || finale.finished || !finale.pair.includes(guest) || finale.done.includes(guest)) return;
+  finale.done.push(guest);
+  if (finale.done.length < 2) return;
+  finale.finished = true;
+  state.stats.story += finale.reward;
+  const { finale: info } = STORIES[finale.story];
+  for (const who of finale.pair) state.reviews.push({ stars: 5, reason: 'story', guest: who, look: 0 });
+  events.push({ kind: 'story', text: `${info.icon} ${info.name}成功了！`, amount: finale.reward, x, y });
 }
 
 /** 吃完想不想去逛貨架；要逛就起身走過去。架上沒東西或沒地方站就不去。 */
@@ -863,12 +942,28 @@ export function arrivalInterval(day: number): number {
   return Math.max(5, 9 - (day - 1) * 0.35);
 }
 
+/** 大日子的兩位主角：營業開始一下子後就會來，一位來了另一位接著到 */
+function finaleGuest(state: GameState): GuestId | undefined {
+  const finale = state.finale;
+  if (!finale || finale.finished || state.timeLeft > DAY_SECONDS - 12) return undefined;
+  return finale.pair.find((id) => !state.visited.includes(id));
+}
+
+/** 熟客故事在等兩人同一天來：一位來過了，另一位比較容易接著來 */
+function partnerGuest(state: GameState, regulars: GuestId[]): GuestId | undefined {
+  for (const id of state.visited) {
+    const link = partnerOf(id);
+    if (link && state.pairs.includes(link.partner) && regulars.includes(link.partner) && random(state) < PARTNER_CHANCE) return link.partner;
+  }
+  return undefined;
+}
+
 function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
   if (state.timeLeft <= LAST_ENTRY_SECONDS) return;
   state.nextArrival -= dt;
   if (state.nextArrival > 0) return;
   const today = dayInfo(state.day);
-  const draw = state.fame * state.music.arrival * showcaseArrival(showcaseScore(state.showcase, today.likes));
+  const draw = state.fame * state.buzz * state.music.arrival * showcaseArrival(showcaseScore(state.showcase, today.likes));
   state.nextArrival = arrivalInterval(state.day) * LEVELS[state.shop.level]!.arrival * today.arrival * (1 - state.lure * PET_LURE) * draw * (0.7 + random(state) * 0.6);
   // 門口排滿了，這位客人就不進來，也不算流失。
   if (state.customers.filter((c) => c.state === 'queue').length >= QUEUE.length) return;
@@ -880,8 +975,9 @@ function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
   // 熟客偶爾會來（一天最多幾位、每位一次），再來是特別客人，其他是一般客人。
   const regulars = state.visited.length < MOST_REGULARS ? regularsOn(state.day).filter((id) => !state.visited.includes(id)) : [];
   const came = [...state.visits.map((v) => v.special), ...state.customers.map((c) => c.special)].filter((id): id is SpecialId => !!id);
-  const specials = came.length < MOST_SPECIALS ? specialsOn(state.day).filter((id) => !came.includes(id)) : [];
-  const guest = regulars.length > 0 && random(state) < REGULAR_CHANCE * state.music.regular ? pick(state, regulars) : undefined;
+  const specials = came.length < MOST_SPECIALS ? [...specialsOn(state.day), ...(state.influencer ? (['influencer'] as SpecialId[]) : [])].filter((id) => !came.includes(id)) : [];
+  // 大日子的主角一定會來；故事的搭檔容易接著來；其他熟客照機會。
+  const guest = finaleGuest(state) ?? partnerGuest(state, regulars) ?? (regulars.length > 0 && random(state) < REGULAR_CHANCE * state.music.regular * beanOf(state).regular ? pick(state, regulars) : undefined);
   const special = !guest && specials.length > 0 && random(state) < SPECIAL_CHANCE * state.music.special ? pick(state, specials) : undefined;
   // 天氣和節日推薦的餐點比較多人點；熟客點自己最愛的；也有人是被櫥窗吸引來的。
   const liked = menu.filter((id) => today.likes.includes(id));
@@ -902,6 +998,13 @@ function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
   if (guest) state.visited.push(guest);
   const who = guest ? REGULARS[guest] : special ? SPECIALS[special] : null;
   if (who) events.push({ kind: 'guest', text: `${who.icon} ${who.name}來了！`, ...DOOR });
+  // 故事的搭檔剛好也在店裡
+  const link = guest && partnerOf(guest);
+  if (link && state.customers.some((c) => c.guest === link.partner && c.state !== 'leaving')) events.push({ kind: 'guest', text: `💞 ${REGULARS[guest!].name}看到${REGULARS[link.partner].name}了`, x: DOOR.x + 1.5, y: DOOR.y - 0.6 });
+  // 一般客人有時牽著寵物；點咖啡的一般客人有些是會指定豆子的咖啡控。
+  const plain = !guest && !special;
+  const pet = plain && random(state) < GUEST_PET_CHANCE ? pick(state, GUEST_PET_IDS) : undefined;
+  const fan = plain && order.some((l) => isCoffee(l.item)) && random(state) < FAN_CHANCE ? pick(state, random(state) < 0.5 ? state.beans : BEAN_IDS) : undefined;
   // 同時在店裡的客人盡量長得不一樣。
   const used = new Set(state.customers.map((c) => c.look));
   // 最後一種長相是店員在用的。
@@ -922,6 +1025,8 @@ function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
     angry: false,
     ...(guest && { guest }),
     ...(special && { special }),
+    ...(pet && { pet }),
+    ...(fan && { bean: fan }),
   });
 }
 

@@ -141,6 +141,8 @@ export const SPECIALS = {
   rush: { name: '趕時間的上班族', icon: '⏱️', about: '很沒耐心，但動作快的話小費加倍', patience: 0.55, price: 1, tip: 2, items: 1, eat: 0.5, bonus: 0, look: { body: 'chef', glasses: 'sunglasses' }, from: 3 },
   bigEater: { name: '大胃王', icon: '🍽️', about: '一次點三份，吃比較久', patience: 1.1, price: 1, tip: 1, items: 3, eat: 1.6, bonus: 0, look: { body: 'dino', hat: 'dinoHat' }, from: 5 },
   tourist: { name: '觀光客', icon: '📷', about: '出手大方，付的錢多三成', patience: 1, price: 1.3, tip: 1, items: 2, eat: 1, bonus: 0, look: { body: 'astronaut', hat: 'flowers', back: 'butterfly' }, from: 6 },
+  // 網紅要等社群追蹤夠多才會來（from 用不到，由追蹤人數決定）
+  influencer: { name: '網紅', icon: '🤳', about: '滿意的話會發文介紹，追蹤的人一口氣變多', patience: 0.9, price: 1, tip: 1.3, items: 2, eat: 1.3, bonus: 0, look: { body: 'lop', hat: 'bunnyEars', back: 'devilWings' }, from: Infinity },
 } satisfies Record<string, Special>;
 
 export type SpecialId = keyof typeof SPECIALS;

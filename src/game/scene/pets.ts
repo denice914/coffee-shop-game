@@ -1,7 +1,7 @@
 // 寵物的模型和動作。每一隻的體型、耳朵、尾巴和毛都各自做，不共用。
 // 頭、身體、四隻腳、尾巴分開，才能走路、坐下、睡覺。正面朝 +z。
 import * as THREE from 'three';
-import { PETS, type PetId } from '../pets.ts';
+import { kindOf, type AnyPetId, type GuestPetId, type PetId } from '../pets.ts';
 import { Shape, type Vec } from './shape.ts';
 
 const INK = '#2b1c22';
@@ -15,7 +15,7 @@ interface Model {
   headAt: Vec;
   eyes: { x: number; y: number; z: number; size: number; color?: string };
   /** 腳：左右、前腳和後腳的位置、長度、粗細 */
-  leg: { x: number; front: number; back: number; length: number; r: number; color: string; paw: string };
+  leg: { x: number; front: number; back: number; length: number; r: number; color: string; paw: string; pom?: number };
   tail(s: Shape): void;
   tailAt: Vec;
 }
@@ -213,6 +213,109 @@ const MODELS: Record<PetId, Model> = {
   },
 };
 
+const TAN = '#f0a448';
+const SAUSAGE = '#8a4521';
+const APRICOT = '#f6b27e';
+
+/** 客人帶來的寵物：店裡沒有的品種，外形各自不同 */
+const GUEST_MODELS: Record<GuestPetId, Model> = {
+  // 柯基：長長矮矮的身體、超短腿、又大又尖的耳朵、圓圓的屁股，尾巴只有一小球
+  corgi: {
+    body(s) {
+      s.ball(0.17, 0.15, 0.3, TAN, { at: [0, 0.25, -0.03] }, 16).ball(0.13, 0.12, 0.2, CREAM, { at: [0, 0.2, 0.05] }, 12);
+      s.ball(0.16, 0.15, 0.13, TAN, { at: [0, 0.26, -0.24] }, 12).ball(0.1, 0.11, 0.08, CREAM, { at: [0, 0.31, 0.23] }, 10);
+      s.ring(0.105, 0.02, '#e8434f', { at: [0, 0.37, 0.19], rot: [1.2, 0, 0] }).ball(0.026, 0.026, 0.02, '#ffd23f', { at: [0, 0.3, 0.29] }, 8);
+    },
+    headAt: [0, 0.42, 0.27],
+    head(s) {
+      s.ball(0.2, 0.17, 0.17, TAN, { at: [0, 0.04, 0] }, 18).ball(0.03, 0.12, 0.02, CREAM, { at: [0, 0.09, 0.15], rot: [-0.3, 0, 0] }, 8);
+      s.ball(0.085, 0.065, 0.11, CREAM, { at: [0, -0.04, 0.14] }, 12).ball(0.032, 0.024, 0.02, INK, { at: [0, -0.005, 0.245] }, 8);
+      earUp(s, 0.12, 0.15, 0.085, 0.19, 0.3, TAN, 0.012);
+      blush(s, 0.14, -0.03, 0.14);
+    },
+    eyes: { x: 0.08, y: 0.06, z: 0.155, size: 0.85 },
+    leg: { x: 0.1, front: 0.17, back: -0.22, length: 0.1, r: 0.05, color: TAN, paw: CREAM },
+    tail(s) {
+      s.ball(0.06, 0.06, 0.05, TAN, {}, 9).ball(0.035, 0.035, 0.03, CREAM, { at: [0, 0.03, -0.03] }, 7);
+    },
+    tailAt: [0, 0.3, -0.36],
+  },
+
+  // 臘腸狗：好長好長的身體、細短腿、垂下來的長耳朵、細長尾巴
+  dachshund: {
+    body(s) {
+      for (let i = 0; i < 6; i++) s.ball(0.12, 0.115, 0.12, SAUSAGE, { at: [0, 0.22, -0.3 + i * 0.1] }, 12);
+      s.ball(0.09, 0.08, 0.32, '#b8683a', { at: [0, 0.16, -0.05] }, 12);
+      s.box(0.2, 0.012, 0.26, '#3f7bd9', { at: [0, 0.335, -0.05] }, 0.02);
+    },
+    headAt: [0, 0.34, 0.33],
+    head(s) {
+      s.ball(0.14, 0.13, 0.15, SAUSAGE, { at: [0, 0.03, 0] }, 16).ball(0.075, 0.07, 0.15, SAUSAGE, { at: [0, -0.01, 0.13] }, 12);
+      s.ball(0.035, 0.028, 0.025, INK, { at: [0, 0.015, 0.275] }, 8);
+      for (const side of SIDES) s.ball(0.06, 0.15, 0.035, '#5c2a12', { at: [side * 0.135, -0.05, 0.0], rot: [0.1, 0, side * 0.15] }, 10);
+      blush(s, 0.1, -0.03, 0.13);
+    },
+    eyes: { x: 0.065, y: 0.06, z: 0.125, size: 0.8 },
+    leg: { x: 0.07, front: 0.17, back: -0.26, length: 0.11, r: 0.035, color: SAUSAGE, paw: '#b8683a' },
+    tail(s) {
+      for (let i = 0; i < 8; i++) s.ball(0.03 - i * 0.002, 0.03 - i * 0.002, 0.04, SAUSAGE, { at: [0, i * 0.03, -i * 0.04] }, 7);
+    },
+    tailAt: [0, 0.24, -0.4],
+  },
+
+  // 貴賓狗：剪成一球一球的毛，細長的腿、腳上和尾巴尖都是毛球，頭頂一大團捲毛
+  poodle: {
+    body(s) {
+      s.ball(0.1, 0.1, 0.17, APRICOT, { at: [0, 0.4, -0.08] }, 12);
+      s.ball(0.16, 0.16, 0.15, APRICOT, { at: [0, 0.44, 0.1] }, 14);
+      for (let i = 0; i < 7; i++) s.ball(0.06, 0.06, 0.06, i % 2 ? APRICOT : '#ffc79b', { at: [Math.cos(i * 0.9) * 0.12, 0.47 + Math.sin(i * 0.9) * 0.1, 0.15] }, 8);
+      s.ball(0.11, 0.1, 0.1, APRICOT, { at: [0, 0.42, -0.24] }, 12);
+    },
+    headAt: [0, 0.66, 0.2],
+    head(s) {
+      s.ball(0.13, 0.13, 0.13, APRICOT, { at: [0, 0, 0] }, 14).ball(0.06, 0.055, 0.1, '#e89a62', { at: [0, -0.04, 0.11] }, 10);
+      s.ball(0.028, 0.022, 0.02, INK, { at: [0, -0.02, 0.205] }, 8);
+      for (let i = 0; i < 7; i++) s.ball(0.07, 0.07, 0.07, i % 2 ? '#ffc79b' : APRICOT, { at: [Math.cos(i * 0.9) * 0.08, 0.14 + Math.sin(i * 0.9) * 0.04, Math.sin(i * 1.7) * 0.05] }, 8);
+      for (const side of SIDES) for (let i = 0; i < 3; i++) s.ball(0.06, 0.06, 0.05, APRICOT, { at: [side * 0.13, -0.02 - i * 0.07, -0.01] }, 8);
+      s.ball(0.04, 0.03, 0.03, '#ff5c9a', { at: [0.06, 0.2, 0.04], rot: [0, 0, 0.5] }, 8).ball(0.04, 0.03, 0.03, '#ff5c9a', { at: [0.1, 0.2, 0.04], rot: [0, 0, -0.5] }, 8);
+      blush(s, 0.1, -0.03, 0.11);
+    },
+    eyes: { x: 0.055, y: 0.03, z: 0.12, size: 0.75 },
+    leg: { x: 0.07, front: 0.12, back: -0.2, length: 0.3, r: 0.03, color: APRICOT, paw: '#ffc79b', pom: 0.065 },
+    tail(s) {
+      s.tube(0.018, 0.022, 0.16, APRICOT, { rot: [-0.35, 0, 0] }, 8).ball(0.07, 0.07, 0.07, '#ffc79b', { at: [0, 0.17, -0.06] }, 9);
+    },
+    tailAt: [0, 0.46, -0.3],
+  },
+
+  // 小白兔：圓滾滾的身體、兩隻好長的直立耳朵、棉花糖尾巴、後腳大大的
+  bunny: {
+    body(s) {
+      s.ball(0.17, 0.16, 0.2, WHITE, { at: [0, 0.2, -0.04] }, 16).ball(0.13, 0.1, 0.1, '#fff3f6', { at: [0, 0.18, 0.12] }, 12);
+      for (const side of SIDES) s.ball(0.07, 0.08, 0.13, WHITE, { at: [side * 0.12, 0.1, -0.1] }, 10);
+      s.ring(0.09, 0.016, '#7fd3ff', { at: [0, 0.3, 0.12], rot: [1.25, 0, 0] });
+    },
+    headAt: [0, 0.38, 0.12],
+    head(s) {
+      s.ball(0.15, 0.14, 0.14, WHITE, { at: [0, 0.02, 0] }, 16);
+      for (const side of SIDES) {
+        s.ball(0.045, 0.17, 0.03, WHITE, { at: [side * 0.06, 0.27, -0.02], rot: [-0.1, 0, side * -0.12] }, 10);
+        s.ball(0.025, 0.13, 0.012, PINK, { at: [side * 0.06, 0.27, 0.01], rot: [-0.1, 0, side * -0.12] }, 8);
+      }
+      s.ball(0.022, 0.016, 0.016, '#ff7a9c', { at: [0, -0.01, 0.142] }, 8);
+      blush(s, 0.1, -0.03, 0.115);
+    },
+    eyes: { x: 0.065, y: 0.04, z: 0.12, size: 0.85, color: '#c2185b' },
+    leg: { x: 0.08, front: 0.1, back: -0.12, length: 0.07, r: 0.04, color: WHITE, paw: '#fff3f6' },
+    tail(s) {
+      s.ball(0.07, 0.07, 0.07, WHITE, {}, 10).ball(0.045, 0.045, 0.045, '#fff3f6', { at: [0.02, 0.03, -0.02] }, 8);
+    },
+    tailAt: [0, 0.22, -0.26],
+  },
+};
+
+const modelOf = (id: AnyPetId): Model => (id in MODELS ? MODELS[id as PetId] : GUEST_MODELS[id as GuestPetId]);
+
 export type PetMood = 'walk' | 'stand' | 'sit' | 'sleep' | 'happy';
 
 export class Pet extends THREE.Group {
@@ -226,10 +329,10 @@ export class Pet extends THREE.Group {
   private readonly cat: boolean;
   private readonly tall: number;
 
-  constructor(id: PetId) {
+  constructor(id: AnyPetId) {
     super();
-    const model = MODELS[id];
-    this.cat = PETS[id].kind === 'cat';
+    const model = modelOf(id);
+    this.cat = kindOf(id) !== 'dog';
     const body = new Shape();
     const head = new Shape();
     const tail = new Shape();
@@ -257,7 +360,8 @@ export class Pet extends THREE.Group {
     this.tall = leg.length;
     for (const [side, at] of [[-1, leg.front], [1, leg.front], [-1, leg.back], [1, leg.back]] as const) {
       const group = new THREE.Group();
-      group.add(new Shape().tube(leg.r, leg.r * 0.85, leg.length, leg.color, { at: [0, -leg.length, 0] }, 10).ball(leg.r * 1.12, 0.036, leg.r * 1.4, leg.paw, { at: [0, -leg.length + 0.015, 0.015] }, 9).mesh());
+      const paw = leg.pom ? new Shape().ball(leg.pom, leg.pom, leg.pom, leg.paw, { at: [0, -leg.length + leg.pom * 0.8, 0] }, 9) : new Shape().ball(leg.r * 1.12, 0.036, leg.r * 1.4, leg.paw, { at: [0, -leg.length + 0.015, 0.015] }, 9);
+      group.add(new Shape().tube(leg.r, leg.r * 0.85, leg.length, leg.color, { at: [0, -leg.length, 0] }, 10).put(paw).mesh());
       group.position.set(side * leg.x, leg.length + 0.02, at);
       this.legs.push(group);
     }

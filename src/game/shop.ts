@@ -1,6 +1,7 @@
 // 店的擴建等級和地點：名稱、價格和對規則的影響。外觀在 scene/ 底下。
 import { SET_SPENDING, STAR_PATIENCE, STAR_SPENDING, completeSets, starsOf } from './furniture.ts';
 import type { DecorId } from './decors.ts';
+import type { Brand } from './brand.ts';
 import { ROOMS, buildLayout, growItems, type Item, type Layout } from './layout.ts';
 import type { StationId } from './menu.ts';
 import { PET_COMFORT, type PetId } from './pets.ts';
@@ -16,6 +17,8 @@ export interface Shop {
   /** 玩家自己的擺法；沒有就用這個等級的預設擺法 */
   items?: Item[];
   pets?: PetId[];
+  /** 店名、招牌、杯子圖案；沒有就是預設 */
+  brand?: Brand;
 }
 
 export interface Level {

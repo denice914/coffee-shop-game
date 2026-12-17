@@ -68,7 +68,7 @@ declare module 'three' {
   export class Texture { colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean; flipY: boolean; image: CanvasImageSource; repeat: Vector2; offset: Vector2; dispose(): void }
   export class TextureLoader { loadAsync(url: string): Promise<Texture> }
   export class CanvasTexture extends Texture { constructor(c: HTMLCanvasElement) }
-  export class Material { onBeforeCompile: (shader: { vertexShader: string }) => void; opacity: number; emissiveIntensity: number; map?: Texture | null; color?: Color; dispose(): void }
+  export class Material { onBeforeCompile: (shader: { vertexShader: string }) => void; opacity: number; emissiveIntensity: number; map?: Texture | null; emissiveMap?: Texture | null; emissive?: Color; color?: Color; dispose(): void }
   type Params = Record<string, unknown>;
   export class MeshBasicMaterial extends Material { constructor(p?: Params) }
   export class MeshStandardMaterial extends Material { constructor(p?: Params) }
@@ -115,6 +115,8 @@ declare module 'three' {
     constructor(p: Params);
     domElement: HTMLCanvasElement;
     shadowMap: { enabled: boolean; type: number };
+    toneMapping: number;
+    toneMappingExposure: number;
     info: { render: { calls: number; triangles: number } };
     setPixelRatio(r: number): void;
     setSize(w: number, h: number, style?: boolean): void;
@@ -128,6 +130,8 @@ declare module 'three' {
   export const AdditiveBlending: number;
   export const PCFSoftShadowMap: number;
   export const PCFShadowMap: number;
+  export const CustomToneMapping: number;
+  export const ShaderChunk: Record<string, string>;
 }
 declare module 'three/addons/geometries/RoundedBoxGeometry.js' {
   import { BufferGeometry } from 'three';

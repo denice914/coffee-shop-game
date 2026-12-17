@@ -29,7 +29,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #clock.last #clock-fill { background: #ff2f4f; }
 #clock-text { position: relative; text-shadow: 0 1px 3px rgba(48, 20, 40, .8); }
 #coins { margin-left: auto; }
-#pause, #sound, #trophy, #book-pill { pointer-events: auto; min-width: 44px; min-height: 36px; }
+#pause, #sound, #trophy, #book-pill, #photo-pill { pointer-events: auto; min-width: 44px; min-height: 36px; }
 
 #hint {
   position: absolute; bottom: calc(max(4px, env(safe-area-inset-bottom)) + 48px); left: 50%; transform: translateX(-50%); margin: 0;
@@ -112,6 +112,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #store-tabs, #book-tabs, #garden-tabs { display: flex; gap: 4px; margin-right: auto; overflow-x: auto; }
 #store-tabs button, #book-tabs button, #garden-tabs button { white-space: nowrap; font-size: 14px; font-weight: 700; min-height: 36px; padding: 4px 11px; border-radius: 99px; }
 #store-tabs button.on, #book-tabs button.on, #garden-tabs button.on { background: #ffc2d3; color: #8c2346; }
+@media (max-width: 720px) { #book-tabs button { font-size: 13px; padding: 4px 8px; } }
 .market .big { font-size: 15px; padding: 6px 16px; white-space: nowrap; }
 .market .cards { display: flex; gap: 8px; overflow-x: auto; }
 .market section { flex: 0 0 148px; display: flex; flex-direction: column; background: #ffeef2; border-radius: 14px; padding: 4px 8px 8px; text-align: center; }
@@ -227,3 +228,21 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #book .buy.small { flex: 1; padding: 2px; font-size: 12px; min-height: 30px; }
 #book .cards { max-height: 62vh; }
 #book section { overflow-y: auto; scrollbar-width: none; }
+
+/* 拍照發文 */
+#photo .card { display: flex; gap: 14px; align-items: center; text-align: left; padding: 12px 16px; max-width: 94vw; }
+#photo-img { width: min(52vw, 480px); max-height: 80vh; object-fit: contain; border-radius: 14px; border: 6px solid #fff; box-shadow: 0 3px 12px rgba(91, 58, 38, .35); transform: rotate(-1.5deg); }
+#photo-side { min-width: 180px; }
+#photo-caption { margin: 0 0 4px; color: #3f8fd9; font-weight: 700; }
+#photo-score { margin: 0 0 4px; font-size: 18px; }
+#photo-lines { margin: 0 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.45; }
+#photo .row { display: flex; gap: 8px; }
+#photo .big { font-size: 15px; padding: 6px 16px; }
+#book section img.shot { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; margin: 2px 0 4px; }
+
+/* 招牌杯子：品牌色的色票 */
+#manage .swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+#manage .swatches button { width: 30px; height: 30px; min-height: 30px; padding: 0; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+#manage .swatches button.on { outline: 3px solid #5b3a26; }
+#manage section img.cup { aspect-ratio: 1.4; object-fit: contain; background: #fff3e2; }
+#book section.bad { background: #fde6e6; }
