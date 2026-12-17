@@ -534,6 +534,102 @@ const JUNGLE = {
   compass: counter('黃銅指南針', '🧭', [0.3, 0.3, 0.15], 240, 3),
 } satisfies Record<string, Furniture>;
 
+/** 第十五套風格：玩具積木，共 20 件。 */
+const TOYBOX = {
+  blockSeat: seat('積木沙發座', '🧱', 940, 10),
+  trainSeat: seat('小火車雙人座', '🚂', 1280, 13),
+  crayonDining: dining('蠟筆桌椅', '🖍️', 1120, 12),
+  abcDining: dining('字母積木桌椅', '🔤', 0, 16, { kind: 'served', count: 400 }),
+  puzzleRug: rug('拼圖地墊', '🧩', 2.2, 2.2, 220, 4),
+  roadRug: rug('小鎮道路毯', '🛣️', 2.4, 1.6, 240, 5),
+  pinwheelPlant: thing('plant', '風車盆栽', '🌀', [0.6, 0.6, 1.5], 300, 5),
+  blockTree: thing('plant', '積木小樹', '🌳', [0.7, 0.7, 1.6], 340, 6),
+  crayonLamp: thing('lamp', '蠟筆立燈', '🖍️', [0.5, 0.5, 1.9], 380, 6),
+  spinTopLamp: thing('lamp', '陀螺燈', '🪀', [0.7, 0.7, 1.6], 420, 7),
+  toyChest: shelf('玩具箱架', '🧸', [1.3, 0.7, 1.4], 540, 8, [[0.74, 0.45, 3]]),
+  blockShelf: shelf('積木層架', '🟦', [1.3, 0.6, 1.8], 740, 11, [[1.2, 0.45, 3], [0.7, 0.45, 3], [0.2, 0.45, 3]]),
+  jackBox: { ...thing('toy', '驚喜彈跳盒', '🎁', [0.6, 0.6, 1.0], 600, 9), play: 'hop' },
+  toyTrain: { ...thing('toy', '繞圈小火車', '🚃', [1.5, 1.5, 0.9], 0, 18, { kind: 'days', count: 60 }), play: 'spin' },
+  kiteWall: wall('彩色風箏', '🪁', [0.9, 1.1], 240, 4),
+  chalkBoard: wall('塗鴉小黑板', '🖼️', [1.2, 0.8], 260, 4),
+  carShelf: wall('玩具車小牆架', '🚗', [1.0, 0.5], 220, 3),
+  dominoSet: counter('排排骨牌', '🁫', [0.45, 0.2, 0.2], 160, 2),
+  colorCube: counter('六色方塊', '🟥', [0.2, 0.2, 0.2], 180, 3),
+  windupDuck: counter('發條小鴨', '🦆', [0.3, 0.2, 0.3], 200, 3),
+} satisfies Record<string, Furniture>;
+
+/** 第十六套風格：圖書館書房，共 20 件。 */
+const LIBRARY = {
+  readingSeat: seat('高背閱讀椅座', '📖', 980, 10),
+  bookPileSeat: seat('書堆雙人座', '📚', 1300, 13),
+  deskDining: dining('書桌桌椅', '✏️', 1120, 12),
+  globeDining: dining('地球儀圓桌', '🌍', 0, 16, { kind: 'sold', count: 150 }),
+  persianRug: rug('書房花紋毯', '🟫', 2.4, 1.7, 240, 5),
+  bookRug: rug('翻開書本地毯', '📖', 2.2, 1.6, 220, 4),
+  ivyPlant: thing('plant', '書堆常春藤', '🌿', [0.6, 0.6, 1.3], 300, 5),
+  fernStand: thing('plant', '蕨類高腳盆', '🪴', [0.6, 0.6, 1.4], 320, 6),
+  bankerLamp: thing('lamp', '綠罩閱讀燈', '💡', [0.6, 0.6, 1.7], 400, 7),
+  candleStand: thing('lamp', '三叉燭台', '🕯️', [0.5, 0.5, 1.8], 380, 6),
+  bookcase: shelf('大書櫃', '📚', [1.4, 0.55, 2], 820, 12, [[1.25, 0.45, 3], [0.7, 0.45, 3], [0.15, 0.45, 3]]),
+  cardCatalog: shelf('卡片索引櫃', '🗃️', [1.2, 0.6, 1.2], 560, 9, [[1.2, 0.45, 3]]),
+  bookWorm: { ...thing('toy', '書蟲玩偶', '🐛', [0.9, 0.5, 0.7], 520, 8), play: 'hop' },
+  grandClock: { ...thing('toy', '老爺鐘', '🕰️', [0.7, 0.5, 2.1], 0, 18, { kind: 'days', count: 80 }), play: 'rock' },
+  mapFrame: wall('世界地圖框', '🗺️', [1.2, 0.8], 280, 4),
+  wallClock: wall('圓形掛鐘', '🕐', [0.7, 0.7], 240, 3),
+  bookLedge: wall('小書架掛板', '📕', [1.0, 0.6], 260, 4),
+  bookStack: counter('一疊小書', '📚', [0.35, 0.25, 0.3], 160, 2),
+  inkQuill: counter('墨水和羽毛筆', '🪶', [0.2, 0.2, 0.32], 180, 3),
+  hourglass: counter('沙漏', '⏳', [0.18, 0.18, 0.32], 200, 3),
+} satisfies Record<string, Furniture>;
+
+/** 第十七套風格：沙漠綠洲，共 20 件。 */
+const DESERT = {
+  camelSeat: seat('駱駝鞍座', '🐫', 960, 10),
+  canopySeat: seat('帳幕雙人座', '⛺', 1290, 13),
+  mosaicDining: dining('馬賽克桌椅', '🔷', 1100, 12),
+  oasisDining: dining('綠洲棕櫚桌椅', '🌴', 0, 16, { kind: 'served', count: 700 }),
+  dunesRug: rug('沙丘紋毯', '🏜️', 2.3, 1.7, 220, 4),
+  kilimRug: rug('幾何織毯', '🔶', 2.2, 1.6, 240, 5),
+  saguaro: thing('plant', '大仙人掌', '🌵', [0.6, 0.6, 1.6], 300, 5),
+  datePalm: thing('plant', '椰棗樹', '🌴', [1, 1, 2.1], 380, 7),
+  brassLantern: thing('lamp', '鏤空銅燈', '🪔', [0.6, 0.6, 1.8], 420, 7),
+  starLantern: thing('lamp', '星形吊燈', '✴️', [0.7, 0.5, 1.9], 400, 6),
+  spiceStall: shelf('香料攤架', '🌶️', [1.3, 0.7, 1.5], 540, 8, [[0.75, 0.45, 3]]),
+  archNiche: shelf('拱門壁櫃', '🕌', [1.2, 0.5, 2], 760, 11, [[1.0, 0.4, 3], [0.3, 0.4, 3]]),
+  meerkat: { ...thing('toy', '狐獴', '🦦', [0.5, 0.5, 0.8], 480, 8), play: 'hop' },
+  flyingCarpet: { ...thing('toy', '飛毯', '🧞', [1.6, 1.0, 0.8], 0, 18, { kind: 'sold', count: 300 }), play: 'float' },
+  archMirror: wall('拱形鏡', '🪞', [0.7, 1.1], 280, 4),
+  tileWall: wall('彩磚掛片', '🔷', [1.0, 1.0], 260, 4),
+  camelTapestry: wall('駱駝掛毯', '🐪', [1.2, 0.9], 240, 4),
+  mintTeapot: counter('薄荷茶壺', '🫖', [0.3, 0.25, 0.35], 200, 3),
+  datesBowl: counter('椰棗盤', '🥣', [0.35, 0.35, 0.15], 160, 2),
+  sandBottle: counter('彩沙瓶', '🏺', [0.15, 0.15, 0.3], 180, 3),
+} satisfies Record<string, Furniture>;
+
+/** 第十八套風格：蒸氣龐克，共 20 件。 */
+const STEAM = {
+  gearSeat: seat('齒輪沙發座', '⚙️', 970, 10),
+  boilerSeat: seat('鍋爐雙人座', '♨️', 1320, 13),
+  pipeDining: dining('銅管桌椅', '🔩', 1150, 12),
+  propDining: dining('螺旋槳桌椅', '🛩️', 0, 16, { kind: 'sold', count: 200 }),
+  cogRug: rug('齒輪地毯', '⚙️', 2.1, 2.1, 220, 4),
+  rivetRug: rug('鉚釘鐵板毯', '🔩', 2.3, 1.6, 230, 5),
+  terrarium: thing('plant', '黃銅溫室罐', '🫙', [0.6, 0.6, 1.3], 340, 6),
+  pipePlanter: thing('plant', '銅管花架', '🪴', [0.8, 0.5, 1.5], 320, 5),
+  edisonLamp: thing('lamp', '燈泡管線燈', '💡', [0.6, 0.6, 1.9], 420, 7),
+  teslaLamp: thing('lamp', '電光球燈', '🔮', [0.6, 0.6, 1.6], 440, 7),
+  gaugeCabinet: shelf('儀表櫃', '🧭', [1.3, 0.6, 1.8], 760, 11, [[1.15, 0.45, 3], [0.65, 0.45, 3], [0.15, 0.45, 3]]),
+  trunkStack: shelf('旅行箱架', '🧳', [1.3, 0.7, 1.2], 540, 8, [[1.2, 0.45, 3]]),
+  clockBird: { ...thing('toy', '發條鳥', '🐦', [0.6, 0.5, 1], 560, 8), play: 'hop' },
+  miniAirship: { ...thing('toy', '小飛船', '🎈', [1.5, 1, 2.1], 0, 18, { kind: 'served', count: 800 }), play: 'float' },
+  gearClock: wall('齒輪掛鐘', '⏲️', [0.9, 0.9], 300, 4),
+  pipeWall: wall('銅管壁飾', '🔧', [1.4, 0.8], 260, 4),
+  blueprint: wall('設計藍圖', '📐', [1.1, 0.8], 240, 3),
+  brassScope: counter('黃銅望遠鏡', '🔭', [0.4, 0.2, 0.32], 220, 3),
+  goggles: counter('飛行護目鏡', '🥽', [0.3, 0.2, 0.12], 160, 2),
+  copperKettle: counter('銅水壺', '🫖', [0.3, 0.25, 0.35], 200, 3),
+} satisfies Record<string, Furniture>;
+
 export type SweetKind = keyof typeof SWEETS;
 export type StarKind = keyof typeof STARS_SET;
 export type ForestKind = keyof typeof FOREST;
@@ -548,11 +644,15 @@ export type CircusKind = keyof typeof CIRCUS;
 export type SpaceKind = keyof typeof SPACE;
 export type ChineseKind = keyof typeof CHINESE;
 export type JungleKind = keyof typeof JUNGLE;
+export type ToyboxKind = keyof typeof TOYBOX;
+export type LibraryKind = keyof typeof LIBRARY;
+export type DesertKind = keyof typeof DESERT;
+export type SteamKind = keyof typeof STEAM;
 /** 商店裡的家具 */
-export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind;
+export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind;
 export type ItemKind = BaseKind | SaleKind;
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE };
+export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM };
 
 export const STYLES = {
   sweets: { name: '🍓 草莓甜點屋', kinds: Object.keys(SWEETS) as SaleKind[] },
@@ -569,6 +669,10 @@ export const STYLES = {
   space: { name: '🚀 太空站', kinds: Object.keys(SPACE) as SaleKind[] },
   chinese: { name: '🏮 中華茶樓', kinds: Object.keys(CHINESE) as SaleKind[] },
   jungle: { name: '🌴 叢林探險', kinds: Object.keys(JUNGLE) as SaleKind[] },
+  toybox: { name: '🧸 玩具積木', kinds: Object.keys(TOYBOX) as SaleKind[] },
+  library: { name: '📚 圖書館書房', kinds: Object.keys(LIBRARY) as SaleKind[] },
+  desert: { name: '🏜️ 沙漠綠洲', kinds: Object.keys(DESERT) as SaleKind[] },
+  steam: { name: '⚙️ 蒸氣龐克', kinds: Object.keys(STEAM) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);
