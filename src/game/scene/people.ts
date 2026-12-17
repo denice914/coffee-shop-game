@@ -7,9 +7,11 @@ import { outfitParts, type BoneName } from './clothes.ts';
 import { FoodSpot } from './food.ts';
 import { Shape, paint } from './shape.ts';
 
-export type Mood = 'calm' | 'smile' | 'happy' | 'wow' | 'wink' | 'worried' | 'sad' | 'angry';
-/** 手上的動作 */
-export type Act = 'wave' | 'work' | 'carry' | 'cheer' | 'think' | 'pat' | 'dance';
+export type Mood = 'calm' | 'smile' | 'happy' | 'wow' | 'wink' | 'worried' | 'sad' | 'angry' | 'love' | 'shy' | 'sleepy' | 'cry' | 'laugh' | 'smug' | 'pout';
+/** 手上的動作；bow 以下是互動用的表情動作 */
+export type Act =
+  | 'wave' | 'work' | 'carry' | 'cheer' | 'think' | 'pat' | 'dance'
+  | 'bow' | 'clap' | 'heart' | 'peace' | 'jump' | 'spin' | 'shrug' | 'cry' | 'stomp' | 'shy' | 'stretch' | 'gasp' | 'nod' | 'proud';
 
 /** 人物檔裡的表情，順序和 tools/avatars/convert.html 一樣 */
 const MORPHS = ['joy', 'angry', 'blink', 'sorrow', 'fun', 'surprised', 'talk', 'wink'] as const;
@@ -24,7 +26,23 @@ const FACES: Record<Mood, Face> = {
   worried: { sorrow: 0.6 },
   sad: { sorrow: 1 },
   angry: { angry: 1 },
+  love: { joy: 1 },
+  shy: { fun: 0.55, sorrow: 0.35 },
+  sleepy: { blink: 0.72, sorrow: 0.25 },
+  cry: { sorrow: 1, blink: 0.5 },
+  laugh: { joy: 1 },
+  smug: { fun: 0.75, angry: 0.4 },
+  pout: { angry: 0.55, sorrow: 0.5 },
 };
+/** 臉紅、掉眼淚的表情 */
+const BLUSH: Partial<Record<Mood, number>> = { love: 1, shy: 1, laugh: 0.5, happy: 0.35, smug: 0.3 };
+const TEARS: Partial<Record<Mood, boolean>> = { cry: true };
+/** 嘴巴一直張合的表情 */
+const CHATTY: Partial<Record<Mood, number>> = { laugh: 0.85 };
+/** 眼睛本來就閉著或瞇著，不用眨眼 */
+const NO_BLINK: Mood[] = ['happy', 'wink', 'wow', 'love', 'sleepy', 'cry', 'laugh'];
+/** 坐著不能跳、不能轉圈：換成坐著也做得到的動作 */
+const SEATED: Partial<Record<Act, Act>> = { jump: 'cheer', spin: 'clap', stomp: 'shrug', bow: 'nod' };
 /** 沒事的時候偶爾換一下表情 */
 const IDLE_FACES: Mood[] = ['smile', 'calm', 'wink', 'calm', 'smile', 'wow', 'calm'];
 
@@ -358,6 +376,14 @@ const shadowGeometry = new Shape()
   .tube(0.11, 0.1, 0.42, '#000000', { at: [0, 0, 0] }, 8)
   .geometry();
 const shadowMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+const blushGeometry = new THREE.CircleGeometry(0.03, 16);
+const tearGeometry = new THREE.SphereGeometry(0.011, 8, 6);
+
+/** 0→1 平滑過去 */
+const ease = (k: number) => {
+  const c = Math.min(1, Math.max(0, k));
+  return c * c * (3 - 2 * c);
+};
 
 export interface Pose {
   walking?: boolean;
@@ -369,6 +395,8 @@ export interface Pose {
   /** 跟著音樂搖頭 */
   sway?: boolean;
   headTurn?: number;
+  /** 動作開始了幾秒；鞠躬、轉圈這種有頭有尾的動作要用 */
+  since?: number;
 }
 
 export class Person extends THREE.Group {
@@ -385,6 +413,10 @@ export class Person extends THREE.Group {
   private readonly tints: string[] = [];
   private readonly own: THREE.BufferGeometry[] = [];
   private gone = false;
+  private readonly blushMaterial = new THREE.MeshBasicMaterial({ color: '#ff6f9a', transparent: true, opacity: 0, depthWrite: false });
+  private readonly tearMaterial = new THREE.MeshBasicMaterial({ color: '#8fd8ff', transparent: true, opacity: 0, depthWrite: false });
+  private cheeks: THREE.Group | null = null;
+  private readonly tears: THREE.Mesh[] = [];
   /** 人物檔案下載好、組裝完成 */
   readonly ready: Promise<void>;
 
@@ -411,6 +443,8 @@ export class Person extends THREE.Group {
     this.gone = true;
     this.tints.splice(0).forEach(release);
     this.own.splice(0).forEach((g) => g.dispose());
+    this.blushMaterial.dispose();
+    this.tearMaterial.dispose();
   }
 
   private build(look: Look, face: Avatar, hair: Avatar, body: Avatar): void {
@@ -470,6 +504,24 @@ export class Person extends THREE.Group {
     attach(look.hat, 'head', [0, hair.headTop * fit, 0]);
     attach(look.glasses, 'head', [0, EYES - face.bones[HEAD]!.at[1], face.faceFront]);
     attach(look.back, 'spine', [0, 0.15, -0.13]);
+
+    // 臉頰的紅暈和眼淚，跟著頭動；平常看不見。
+    const cheeks = new THREE.Group();
+    cheeks.position.set(0, EYES - face.bones[HEAD]!.at[1], face.faceFront);
+    for (const side of [-1, 1]) {
+      const blush = new THREE.Mesh(blushGeometry, this.blushMaterial);
+      blush.position.set(side * 0.078, -0.042, -0.018);
+      blush.rotation.y = side * 0.45;
+      blush.scale.set(1.45, 0.85, 1);
+      const tear = new THREE.Mesh(tearGeometry, this.tearMaterial);
+      tear.position.set(side * 0.06, -0.02, 0.004);
+      tear.scale.set(1, 1.5, 1);
+      this.tears.push(tear);
+      cheeks.add(blush, tear);
+    }
+    cheeks.visible = false;
+    this.cheeks = cheeks;
+    this.bones.head!.add(cheeks);
   }
 
   /** 慢慢轉向 */
@@ -482,20 +534,36 @@ export class Person extends THREE.Group {
     const { mesh, bones } = this;
     if (!mesh) return;
     const t = time + this.phase;
+    const sitting = pose.sitting === true;
+    const act = sitting && pose.act && SEATED[pose.act] ? SEATED[pose.act] : pose.act;
+    const since = pose.since ?? t;
     const step = Math.sin(t * 10);
     const swing = pose.walking ? step * 0.6 : 0;
-    const { act } = pose;
     const beat = Math.sin(t * 7);
-    const hop = act === 'cheer' ? Math.abs(Math.sin(t * 7)) * 0.12 : act === 'dance' ? Math.abs(beat) * 0.05 : 0;
-    this.body.position.y = pose.sitting ? SEAT_HEIGHT + 0.05 - this.hipHeight * SIZE : pose.walking ? Math.abs(step) * 0.05 : hop;
+    // 跳：每 0.62 秒一下，先蹲再跳起來
+    const cycle = (since % 0.62) / 0.62;
+    const up = act === 'jump' && cycle < 0.72 ? Math.sin((cycle / 0.72) * Math.PI) : 0;
+    const crouch = act === 'jump' && cycle >= 0.72 ? Math.sin(((cycle - 0.72) / 0.28) * Math.PI) : 0;
+    // 鞠躬：彎下去、停一下、再起來
+    const bow = act === 'bow' ? ease(since / 0.35) * (1 - ease((since - 1.5) / 0.4)) : 0;
+    const startle = act === 'gasp' && since < 0.35 ? Math.sin((since / 0.35) * Math.PI) : 0;
+    const hop =
+      act === 'cheer' ? Math.abs(Math.sin(t * 7)) * 0.12
+      : act === 'dance' ? Math.abs(beat) * 0.05
+      : act === 'jump' ? up * 0.32 - crouch * 0.05
+      : act === 'stomp' ? Math.abs(Math.sin(t * 9)) * 0.03
+      : startle * 0.13;
+    this.body.position.y = sitting ? SEAT_HEIGHT + 0.05 - this.hipHeight * SIZE : pose.walking ? Math.abs(step) * 0.05 : hop;
+    // 轉圈：一秒半轉兩圈，最後正好轉回原來的方向
+    this.body.rotation.y = act === 'spin' && !pose.walking ? ease(since / 1.5) * Math.PI * 4 : 0;
 
     for (const [side, sign] of [['left', 1], ['right', -1]] as const) {
       const leg = bones[`${side}UpperLeg`]!;
       const knee = bones[`${side}LowerLeg`]!;
       const arm = bones[`${side}UpperArm`]!;
       const elbow = bones[`${side}LowerArm`]!;
-      leg.rotation.x = pose.sitting ? -1.4 : swing * sign;
-      knee.rotation.x = pose.sitting ? 1.15 + Math.sin(t * 1.7 + sign) * 0.08 : pose.walking ? Math.max(0, -step * sign) * 0.7 : 0;
+      leg.rotation.set(sitting ? -1.4 : swing * sign, 0, 0);
+      knee.rotation.x = sitting ? 1.15 + Math.sin(t * 1.7 + sign) * 0.08 : pose.walking ? Math.max(0, -step * sign) * 0.7 : 0;
       arm.rotation.set(-swing * sign * 0.8, 0, sign * (0.06 + Math.sin(t * 2) * 0.015));
       elbow.rotation.set(pose.walking ? -0.35 : -0.08, 0, 0);
       switch (act) {
@@ -508,18 +576,92 @@ export class Person extends THREE.Group {
           elbow.rotation.x = -0.8;
           break;
         case 'cheer':
-          arm.rotation.set(0, 0, sign * (2.45 + Math.sin(t * 14) * 0.15));
-          elbow.rotation.set(0, 0, 0);
+          // 頭和頭髮很大，手舉太高會被擋住，所以張開成 V 字
+          arm.rotation.set(0, 0, sign * (1.6 + Math.sin(t * 14) * 0.12));
+          elbow.rotation.set(0, 0, sign * 0.5);
           break;
         case 'dance':
           arm.rotation.set(-0.5 + beat * sign * 0.45, 0, sign * 0.35);
           elbow.rotation.x = -1.2;
           break;
+        case 'bow':
+          arm.rotation.set(-0.3 * bow, 0, -sign * 0.1 * bow + sign * 0.06);
+          elbow.rotation.set(-0.6 * bow, 0, 0);
+          break;
+        case 'clap': {
+          const open = 0.5 + 0.5 * Math.sin(t * 16);
+          arm.rotation.set(-1.0, 0, -sign * (0.08 + 0.3 * (1 - open)));
+          elbow.rotation.set(-0.65, 0, 0);
+          break;
+        }
+        case 'heart':
+          // 兩手在胸前合成愛心
+          arm.rotation.set(-1.0 + Math.sin(t * 5) * 0.06, 0, -sign * 0.3);
+          elbow.rotation.set(-1.2, 0, 0);
+          break;
+        case 'peace':
+          if (sign === 1) {
+            arm.rotation.set(-0.6, 0, 1.0);
+            elbow.rotation.set(0, 0, 1.6 + Math.sin(t * 6) * 0.08);
+          } else {
+            arm.rotation.set(0.1, 0, -0.62);
+            elbow.rotation.set(0, 0, 1.5);
+          }
+          break;
+        case 'jump':
+          arm.rotation.set(0, 0, sign * (0.4 + 1.25 * up));
+          elbow.rotation.set(0, 0, sign * 0.5 * up);
+          leg.rotation.x = -0.55 * crouch - 0.35 * up;
+          knee.rotation.x = 0.95 * crouch + 0.6 * up;
+          break;
+        case 'spin':
+          arm.rotation.set(0, 0, sign * 1.35);
+          elbow.rotation.set(0, 0, sign * 0.25);
+          break;
+        case 'shrug':
+          arm.rotation.set(-0.05, 0, sign * (0.34 + Math.sin(t * 3) * 0.03));
+          elbow.rotation.set(-1.4, sign * 0.5, 0);
+          break;
+        case 'cry':
+          arm.rotation.set(-1.05 + Math.sin(t * 18 + sign) * 0.05, 0, -sign * 0.28);
+          elbow.rotation.set(-1.75, 0, 0);
+          break;
+        case 'stomp': {
+          const k = Math.max(0, Math.sin(t * 9 + (sign > 0 ? 0 : Math.PI)));
+          arm.rotation.set(0.3, 0, sign * 0.3);
+          elbow.rotation.set(-0.3, 0, 0);
+          if (!sitting) {
+            leg.rotation.x = -0.6 * k;
+            knee.rotation.x = 0.85 * k;
+          }
+          break;
+        }
+        case 'shy':
+          arm.rotation.set(-0.3, 0, -sign * 0.26);
+          elbow.rotation.set(-0.95 + Math.sin(t * 5) * 0.06, 0, 0);
+          if (sign === -1 && !sitting) {
+            leg.rotation.set(-0.12, 0, -0.06);
+            knee.rotation.x = 0.35 + Math.sin(t * 4) * 0.12;
+          }
+          break;
+        case 'stretch':
+          arm.rotation.set(0.3, 0, sign * 1.8);
+          elbow.rotation.set(0, 0, sign * 0.35);
+          break;
+        case 'gasp':
+          arm.rotation.set(-0.75, 0, sign * 0.32);
+          elbow.rotation.set(-1.85, 0, 0);
+          break;
+        case 'proud':
+          arm.rotation.set(0.12, 0, sign * 0.65);
+          elbow.rotation.set(0, 0, -sign * 1.55);
+          break;
       }
     }
     if (act === 'wave') {
-      bones.leftUpperArm!.rotation.set(0, 0, 2.5);
-      bones.leftLowerArm!.rotation.set(0, 0, Math.sin(t * 9) * 0.35);
+      // 手在臉旁邊揮，不會被頭髮擋住
+      bones.leftUpperArm!.rotation.set(-0.55, 0, 0.75);
+      bones.leftLowerArm!.rotation.set(0, 0, 1.7 + Math.sin(t * 9) * 0.35);
     } else if (act === 'think') {
       bones.rightUpperArm!.rotation.set(-0.75, 0, 0.25);
       bones.rightLowerArm!.rotation.set(-2, 0, 0);
@@ -527,32 +669,71 @@ export class Person extends THREE.Group {
       bones.rightUpperArm!.rotation.set(-0.9 + Math.sin(t * 8) * 0.12, 0, 0);
       bones.rightLowerArm!.rotation.set(-0.15, 0, 0);
     }
-    const lean = act === 'pat' ? 0.4 : act === 'work' ? 0.1 : Math.sin(t * 2) * 0.012;
-    bones.spine!.rotation.set(lean, 0, pose.walking ? step * 0.03 : act === 'dance' ? beat * 0.09 : 0);
+    const leanBy: Partial<Record<Act, number>> = {
+      pat: 0.4, work: 0.1, bow: 0.75 * bow, cry: 0.14, shy: 0.06, stretch: -0.16, gasp: -0.14 * (since < 0.6 ? 1 : 0.6), proud: -0.1, stomp: 0.1, jump: -0.06 * up + 0.12 * crouch,
+    };
+    const lean = (act && leanBy[act]) ?? Math.sin(t * 2) * 0.012;
+    const tilt =
+      pose.walking ? step * 0.03
+      : act === 'dance' ? beat * 0.09
+      : act === 'shy' ? Math.sin(t * 3) * 0.06
+      : act === 'stomp' ? Math.sin(t * 9) * 0.05
+      : act === 'cry' ? Math.sin(t * 18) * 0.015
+      : act === 'stretch' ? Math.sin(t * 2.5) * 0.06
+      : 0;
+    bones.spine!.rotation.set(lean, 0, tilt);
 
     // 沒事做時，每隔幾秒換個表情、看看旁邊。
     const turnNo = Math.floor(t / 3.4);
-    const idle = (pose.mood ?? 'calm') === 'calm' && t % 3.4 < 1.7;
+    const idle = (pose.mood ?? 'calm') === 'calm' && !act && t % 3.4 < 1.7;
     const glance = idle && !pose.walking ? Math.sin(turnNo * 12.9) * 0.4 : 0;
-    const nod = act === 'think' ? 0.12 : pose.sitting ? 0.02 : 0;
-    bones.head!.rotation.set(nod, (pose.headTurn ?? 0) + glance, pose.sway || act === 'dance' ? beat * 0.14 : act === 'think' ? 0.15 : Math.sin(t * 1.3) * 0.04);
-    this.setFace(mesh, idle ? IDLE_FACES[turnNo % IDLE_FACES.length]! : (pose.mood ?? 'calm'), pose.talk === true, t, Math.min(0.1, Math.max(0, time - this.last)));
+    const nodBy: Partial<Record<Act, number>> = {
+      think: 0.12, bow: 0.3 * bow, cry: 0.3, shy: 0.22, nod: 0.26 * Math.max(0, Math.sin(t * 8)), stretch: -0.28, gasp: -0.12, proud: -0.14, stomp: 0.12, heart: 0.04,
+    };
+    const nod = (act && nodBy[act]) ?? (sitting ? 0.02 : 0);
+    const rollBy: Partial<Record<Act, number>> = {
+      dance: beat * 0.14, think: 0.15, shrug: 0.22 + Math.sin(t * 3) * 0.05, shy: 0.2, peace: 0.2, heart: Math.sin(t * 4) * 0.12, cry: Math.sin(t * 18) * 0.03, proud: 0.08,
+    };
+    const roll = pose.sway ? beat * 0.14 : ((act && rollBy[act]) ?? Math.sin(t * 1.3) * 0.04);
+    const shake = act === 'stomp' ? Math.sin(t * 14) * 0.12 : act === 'shrug' ? Math.sin(t * 2.4) * 0.12 : 0;
+    bones.head!.rotation.set(nod, (pose.headTurn ?? 0) + glance + shake, roll);
+    // 伸懶腰時打個大呵欠
+    const mouth = act === 'stretch' ? ease((since - 0.2) / 0.4) * (1 - ease((since - 1.5) / 0.4)) * 0.95 : undefined;
+    this.setFace(mesh, idle ? IDLE_FACES[turnNo % IDLE_FACES.length]! : (pose.mood ?? 'calm'), pose.talk === true, t, Math.min(0.1, Math.max(0, time - this.last)), mouth);
     this.last = time;
   }
 
   /** 表情慢慢變過去，不會一下子跳掉。 */
-  private setFace(mesh: THREE.SkinnedMesh, mood: Mood, talk: boolean, t: number, dt: number): void {
+  private setFace(mesh: THREE.SkinnedMesh, mood: Mood, talk: boolean, t: number, dt: number, mouth?: number): void {
     const target = FACES[mood];
-    const ease = Math.min(1, dt * 11);
+    const k = Math.min(1, dt * 11);
     const face = mesh.morphTargetInfluences!;
+    const chatty = CHATTY[mood];
     MORPHS.forEach((name, i) => {
       let goal = target[name] ?? 0;
-      if (name === 'talk' && talk) goal = Math.max(0, Math.sin(t * 13)) * 0.7;
-      this.face[i]! += (goal - this.face[i]!) * (name === 'talk' ? Math.min(1, dt * 25) : ease);
+      if (name === 'talk') {
+        if (mouth !== undefined) goal = mouth;
+        else if (chatty) goal = (0.35 + 0.65 * Math.max(0, Math.sin(t * 16))) * chatty;
+        else if (talk) goal = Math.max(0, Math.sin(t * 13)) * 0.7;
+      }
+      this.face[i]! += (goal - this.face[i]!) * (name === 'talk' ? Math.min(1, dt * 25) : k);
       face[i] = this.face[i]!;
     });
     // 眼睛本來就瞇著的表情不用眨眼。
-    const blink = mood !== 'happy' && mood !== 'wink' && mood !== 'wow' && t % 3.7 < 0.13;
-    if (blink) face[MORPHS.indexOf('blink')] = 1;
+    if (!NO_BLINK.includes(mood) && t % 3.7 < 0.13) face[MORPHS.indexOf('blink')] = 1;
+
+    // 臉紅和眼淚
+    const blush = (BLUSH[mood] ?? 0) * 0.6;
+    const crying = TEARS[mood] === true;
+    this.blushMaterial.opacity += (blush - this.blushMaterial.opacity) * k;
+    this.tearMaterial.opacity += ((crying ? 0.9 : 0) - this.tearMaterial.opacity) * k;
+    if (this.cheeks) this.cheeks.visible = this.blushMaterial.opacity > 0.02 || this.tearMaterial.opacity > 0.02;
+    if (crying) {
+      this.tears.forEach((tear, i) => {
+        const fall = (t * 1.4 + i * 0.47) % 1;
+        tear.position.y = -0.02 - fall * 0.11;
+        tear.scale.set(1 - fall * 0.5, 1.5 - fall * 0.7, 1 - fall * 0.5);
+      });
+    }
   }
 }

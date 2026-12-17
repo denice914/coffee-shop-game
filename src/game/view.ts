@@ -31,6 +31,7 @@ import type { DecorId } from './decors.ts';
 import { decorOf, layoutOf, type Shop } from './shop.ts';
 import { DAY_SECONDS, HELPER, cookSeconds, customerAt, isBlackout, isBurnt, isSmoking, isUseful, needsFix, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
 import { duskAt, sunAt } from './clock.ts';
+import { EMOTES, REPLY_RANGE, pickReply, type EmoteId } from './emotes.ts';
 
 const DUSK = new THREE.Color('#ffb07a');
 import { awardShelf, breakerBox, puddle } from './scene/awards.ts';
@@ -49,7 +50,16 @@ interface Actor {
   /** 下次隨便冒個小圖示的時間 */
   chat: number;
   /** 暫時蓋過平常的表情 */
-  flash: { mood: Mood; act: Act | undefined; until: number } | null;
+  flash: Flash | null;
+}
+
+/** 暫時的表情和動作；from 是開始的時間，mine 代表玩家自己按的表情 */
+interface Flash {
+  mood: Mood;
+  act: Act | undefined;
+  until: number;
+  from?: number;
+  mine?: boolean;
 }
 
 /** 互動家具怎麼動：幾秒、冒出哪些圖示、多久冒一個 */
@@ -83,6 +93,7 @@ const FOV = 24;
 const SIT_ANGLE = 1.25;
 const FLIPPED_ANGLE = -0.75;
 const STATION_IDS: StationId[] = ['drink', 'dessert'];
+const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
 
 /** 跟著店型和地點走的東西；擴建或搬家時整組重做。 */
 interface Stage {
@@ -215,6 +226,8 @@ export class View {
   private readonly ray = new THREE.Raycaster();
   private readonly canvas: HTMLCanvasElement;
   private time = 0;
+  /** 晚一點才冒出來的小圖示（回應別人的表情） */
+  private later: { at: number; run: () => void }[] = [];
   private width = 0;
   private height = 0;
   private ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -469,19 +482,19 @@ export class View {
       const guest = 'x' in e ? this.guestNear(e) : undefined;
       switch (e.kind) {
         case 'paid':
-          this.flashStaff('happy', 1.6, 'cheer');
+          this.flashStaff(pick(['cheer', 'clap', 'peace', 'jump', 'cheer'] as const));
           break;
         case 'angry':
-          this.flashStaff('sad', 1.8);
+          this.flashStaff('cry');
           break;
         case 'blocked':
-          this.flashStaff('worried', 1.2);
+          this.flashStaff('shrug');
           break;
         case 'sold':
-          if (guest) guest.flash = { mood: 'happy', act: undefined, until: this.time + 3 };
+          if (guest) this.act(guest, pick(['jump', 'clap', 'heart'] as const));
           break;
         case 'tooDear':
-          if (guest) guest.flash = { mood: 'sad', act: undefined, until: this.time + 2 };
+          if (guest) this.act(guest, pick(['shrug', 'cry'] as const));
           break;
         case 'play':
           this.play(e.item);
@@ -495,8 +508,38 @@ export class View {
     return undefined;
   }
 
-  private flashStaff(mood: Mood, seconds: number, act?: Act): void {
-    for (const [key, actor] of this.people) if (key.startsWith('p-')) actor.flash = { mood, act, until: this.time + seconds };
+  /** 店裡的人一起做個表情；玩家自己正在做的表情不打斷 */
+  private flashStaff(id: EmoteId | 'cheer'): void {
+    for (const [key, actor] of this.people) {
+      if (!key.startsWith('p-') || (actor.flash?.mine && actor.flash.until > this.time)) continue;
+      if (id === 'cheer') actor.flash = { mood: 'happy', act: 'cheer', until: this.time + 1.6 };
+      else this.act(actor, id);
+    }
+  }
+
+  /** 讓一個人做表情動作 */
+  private act(actor: Actor, id: EmoteId, mine = false, delay = 0): void {
+    const { act, mood, seconds } = EMOTES[id];
+    const from = this.time + delay;
+    actor.flash = { mood, act, from, until: from + seconds, mine };
+  }
+
+  /** 玩家按了表情按鈕：自己做動作，旁邊的客人、店員和寵物會回應。 */
+  emote(id: EmoteId, state: GameState): void {
+    const me = state.players.find((p) => p.id !== HELPER);
+    const actor = me && this.people.get(`p-${me.id}`);
+    if (!me || !actor) return;
+    this.act(actor, id, true);
+    this.overlay.emote(me, 2.1, EMOTES[id].icon);
+    const near = [...this.people].filter(([key, other]) => other !== actor && (key.startsWith('c') || key.startsWith('p-')) && Math.hypot(other.x - me.x, other.y - me.y) < REPLY_RANGE);
+    near.sort(([, a], [, b]) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y));
+    near.slice(0, 5).forEach(([, other], i) => {
+      const reply = pickReply(id);
+      const delay = 0.45 + i * 0.3;
+      this.act(other, reply, false, delay);
+      this.later.push({ at: this.time + delay, run: () => this.overlay.emote(other, 2.1, EMOTES[reply].icon) });
+    });
+    this.crew.react(me, id, (at, reply, delay) => this.later.push({ at: this.time + delay, run: () => this.overlay.emote(at, 2.05, EMOTES[reply].icon) }));
   }
 
   // ---------- 互動 ----------
@@ -577,6 +620,11 @@ export class View {
       this.weather.update(dt, this.time);
     }
     this.updatePeople(state, dt);
+    if (this.later.length > 0) {
+      const due = this.later.filter((l) => l.at <= this.time);
+      this.later = this.later.filter((l) => l.at > this.time);
+      for (const l of due) l.run();
+    }
     this.updateThings(state, live ? dt : 0);
     this.renderer.render(this.scene, this.camera);
     this.overlay.draw(state, dt);
@@ -862,13 +910,13 @@ export class View {
       const walking = this.moveActor(actor, stroll ?? p, stroll ? stroll.angle : this.playerAngle(p), dt);
       const carrying = p.hands.length > 0;
       const task = p.busy > 0 ? p.tasks[0] : undefined;
-      const flash = actor.flash && actor.flash.until > this.time ? actor.flash : null;
+      const flash = actor.flash && actor.flash.until > this.time && (actor.flash.from ?? 0) <= this.time ? actor.flash : null;
       const hello = stroll !== undefined && stroll.hello > 0;
       const dance = !walking && !task && this.isMusicOn();
       actor.person.hands.forEach((hand, i) => hand.show(p.hands[i] ?? null));
-      const act = carrying ? 'carry' : hello ? 'wave' : task?.kind === 'play' ? this.playAct(task.item) : task && task.kind !== 'walk' ? 'work' : walking ? undefined : (flash?.act ?? stroll?.act ?? (dance ? 'dance' : undefined));
+      const act = carrying ? 'carry' : hello ? 'wave' : flash?.mine && !walking ? flash.act : task?.kind === 'play' ? this.playAct(task.item) : task && task.kind !== 'walk' ? 'work' : walking ? undefined : (flash?.act ?? stroll?.act ?? (dance ? 'dance' : undefined));
       const mood = flash?.mood ?? (task?.kind === 'play' ? 'happy' : hello || carrying || dance || (p.id !== HELPER && this.crew.isPetNear(p)) ? 'smile' : (stroll?.mood ?? 'calm'));
-      actor.person.animate(this.time, { walking, act, mood, talk: hello });
+      actor.person.animate(this.time, { walking, act, mood, talk: hello, since: flash?.from !== undefined ? this.time - flash.from : flash ? undefined : stroll?.since });
     }
 
     for (const [key, actor] of [...this.people]) {
@@ -907,30 +955,47 @@ export class View {
     const emote = (icon: string) => this.overlay.emote(c, c.state === 'queue' ? 2.2 : 2, icon);
     if (actor.state !== c.state) {
       if (c.state === 'eating') {
+        // 東西送來：先驚喜，熟客會比心，其他人有時拍手
         actor.flash = { mood: 'wow', act: undefined, until: time + 0.8 };
         emote('😍');
+        if (c.guest) this.act(actor, 'heart', false, 0.8);
+        else if (Math.random() < 0.45) this.act(actor, pick(['clap', 'peace', 'clap'] as const), false, 0.8);
       } else if (c.state === 'leaving' && actor.state === 'eating') {
-        actor.flash = { mood: 'happy', act: 'wave', until: time + 1.6 };
-      } else if (c.state === 'waiting') actor.flash = { mood: 'smile', act: undefined, until: time + 1.5 };
+        this.act(actor, pick(['wave', 'bow', 'wave'] as const));
+      } else if (c.state === 'waiting') this.act(actor, pick(['nod', 'nod', 'peace'] as const));
       actor.state = c.state;
       actor.patience = c.patience;
     }
     const impatient = c.state === 'queue' || c.state === 'ready' || c.state === 'waiting';
-    if (impatient && actor.patience >= 0.5 && c.patience < 0.5) emote('💧');
-    if (impatient && actor.patience >= 0.25 && c.patience < 0.25) emote('💢');
+    if (impatient && actor.patience >= 0.5 && c.patience < 0.5) {
+      emote('💧');
+      this.act(actor, 'shrug');
+    }
+    if (impatient && actor.patience >= 0.25 && c.patience < 0.25) {
+      emote('💢');
+      this.act(actor, 'stomp');
+    }
     actor.patience = c.patience;
 
     const music = this.isMusicOn();
     const pet = !walking && this.crew.isPetNear(c);
     if (time > actor.chat && !walking) {
       actor.chat = time + 6 + Math.random() * 7;
-      if (pet) emote('💗');
-      else if (music) emote('🎵');
-      else if (c.state === 'eating') emote(['😋', '💕', '🎵'][Math.floor(Math.random() * 3)]!);
+      const busy = actor.flash && actor.flash.until > time;
+      if (pet) {
+        emote('💗');
+        if (!busy && Math.random() < 0.5) this.act(actor, 'heart');
+      } else if (music) {
+        emote('🎵');
+        if (!busy && Math.random() < 0.3) this.act(actor, 'nod');
+      } else if (c.state === 'eating') {
+        emote(pick(['😋', '💕', '🎵']));
+        if (!busy && Math.random() < 0.35) this.act(actor, pick(['clap', 'peace', 'shy', 'nod'] as const));
+      } else if (c.state === 'queue' && c.patience < 0.8 && !busy && Math.random() < 0.4) this.act(actor, pick(['stretch', 'think'] as const));
     }
-    const flash = actor.flash && actor.flash.until > time ? actor.flash : null;
-    if (c.angry) return { mood: 'angry' };
-    if (flash) return { mood: flash.mood, act: flash.act };
+    const flash = actor.flash && actor.flash.until > time && (actor.flash.from ?? 0) <= time ? actor.flash : null;
+    if (c.angry) return { mood: 'angry', act: walking ? undefined : 'stomp' };
+    if (flash) return { mood: flash.mood, act: walking ? undefined : flash.act, since: flash.from !== undefined ? time - flash.from : undefined };
     if (impatient && c.patience < 0.25) return { mood: 'angry', act: c.state === 'ready' ? 'wave' : undefined };
     if (impatient && c.patience < 0.5) return { mood: 'worried', act: c.state === 'ready' ? 'wave' : undefined };
     switch (c.state) {

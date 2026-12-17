@@ -10,6 +10,7 @@ import { PETS, type GuestPetId, type PetId, type PetTreat } from '../pets.ts';
 import { LEVELS, layoutOf } from '../shop.ts';
 import type { GameState, Slot } from '../sim.ts';
 import { Person, type Act, type Mood } from './people.ts';
+import { EMOTES, REPLY_RANGE, pickReply, type EmoteId } from '../emotes.ts';
 import { Pet, type PetMood } from './pets.ts';
 
 export type StaffId = StationId | 'helper';
@@ -35,6 +36,10 @@ interface Staff extends Body {
   /** 被點到時打招呼的剩餘秒數 */
   hello: number;
   walking: boolean;
+  /** 動作開始了幾秒 */
+  since: number;
+  /** 回應玩家的表情：還要做幾秒、晚多久開始 */
+  emote: { id: EmoteId; left: number; delay: number; face: Point } | null;
   /** 自動製作時去廚房的機器備料：去程、做事、回程 */
   trip: { at: Point; work: number; back: boolean } | null;
 }
@@ -137,7 +142,7 @@ export class Crew {
     this.scene = scene;
     this.events = events;
     const make = (id: StaffId, person: Person | null): Staff => ({
-      id, person, x: 0, y: 0, path: [], wait: random(3, 8), angle: CAMERA_ANGLE, home: null, gap: 0, out: false, act: undefined, mood: 'calm', hello: 0, walking: false, trip: null,
+      id, person, x: 0, y: 0, path: [], wait: random(3, 8), angle: CAMERA_ANGLE, home: null, gap: 0, out: false, act: undefined, mood: 'calm', hello: 0, walking: false, trip: null, since: 0, emote: null,
     });
     this.staff = [make('drink', people.drink), make('dessert', people.dessert), make('helper', null)];
   }
@@ -212,6 +217,32 @@ export class Crew {
     body.love = treat === 'snack' ? 5 : 4;
     this.events.emote(body, 0.95, treat === 'snack' ? '🍖' : '💗');
     body.icon = 1.2;
+  }
+
+  /** 玩家做了表情：旁邊的店員回一個，寵物跑來或嚇一跳。notify 用來冒小圖示。 */
+  react(at: Point, id: EmoteId, notify: (at: Point, reply: EmoteId, delay: number) => void): void {
+    this.staff.forEach((s, i) => {
+      if (!s.person || s.trip || far(s, at) > REPLY_RANGE) return;
+      const reply = pickReply(id);
+      const delay = 0.5 + i * 0.25;
+      s.emote = { id: reply, left: EMOTES[reply].seconds, delay, face: { x: at.x, y: at.y } };
+      notify(s, reply, delay);
+    });
+    const scary = id === 'stomp' || id === 'gasp';
+    for (const p of this.pets) {
+      if (far(p, at) > REPLY_RANGE || p.bed?.on) continue;
+      if (scary) {
+        p.mood = 'sit';
+        p.path = [];
+        p.wait = 2;
+        this.events.emote(p, 0.95, '💦');
+      } else {
+        p.love = 2.5;
+        p.icon = 0.6;
+        p.mood = 'happy';
+        this.events.emote(p, 0.95, id === 'cry' ? '❔' : '💗');
+      }
+    }
   }
 
   greet(id: StaffId): void {
@@ -408,6 +439,14 @@ export class Crew {
     const busy = open && s.id !== 'helper' && state.stations[s.id].some((slot) => slot && slot.left > 0);
     s.walking = false;
     if (this.kitchenTrip(s, state, dt)) return;
+    if (s.emote) {
+      // 回應玩家：停下來面向玩家做動作
+      s.angle = toward(s, s.emote.face);
+      if (s.emote.delay > 0) s.emote.delay -= dt;
+      else s.emote.left -= dt;
+      if (s.emote.left <= 0) s.emote = null;
+      return;
+    }
     if (busy && s.out) this.recall(s);
     else if (s.hello > 0) {
       s.hello -= dt;
@@ -429,6 +468,7 @@ export class Crew {
       }
       s.wait = visit.seconds;
       s.act = visit.act;
+      s.since = 0;
       s.mood = visit.mood;
       s.angle = toward(s, visit.face);
       this.events.emote(s, 2.05, visit.icon);
@@ -505,6 +545,11 @@ export class Crew {
       { act: 'cheer', mood: 'happy', icon: '🙆' },
       { act: 'think', mood: 'calm', icon: '💭' },
       { act: undefined, mood: 'wink', icon: '🎵' },
+      { act: 'stretch', mood: 'sleepy', icon: '🥱' },
+      { act: 'spin', mood: 'laugh', icon: '💫' },
+      { act: 'peace', mood: 'wink', icon: '✌️' },
+      { act: 'proud', mood: 'smug', icon: '😎' },
+      { act: 'jump', mood: 'happy', icon: '🎶' },
     ] as const);
     options.push({ at: spot, face: { x: spot.x + 0.4, y: spot.y + 1 }, seconds: random(2.5, 4), ...stretch });
     const choice = pick(options);
@@ -519,12 +564,19 @@ export class Crew {
     person.position.set(s.x, person.position.y + ((inside ? 0.12 : 0.03) - person.position.y) * Math.min(1, dt * 10), s.y);
     person.turn(s.angle, dt);
     const hello = s.hello > 0;
+    s.since += dt;
+    const emote = s.emote && s.emote.delay <= 0 ? EMOTES[s.emote.id] : null;
+    if (emote) {
+      person.animate(time, { act: emote.act, mood: emote.mood, since: emote.seconds - s.emote!.left });
+      return;
+    }
     const dance = this.events.isMusicOn() && !s.walking && !s.act;
     person.animate(time, {
       walking: s.walking,
       act: hello ? 'wave' : dance ? 'dance' : s.act,
       talk: hello || s.act === 'wave',
       mood: hello || dance ? 'smile' : s.walking && state.phase === 'open' && s.mood === 'calm' ? 'smile' : s.mood,
+      since: s.since,
     });
   }
 

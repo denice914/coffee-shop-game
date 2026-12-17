@@ -83,6 +83,7 @@ import {
 import { HAPPY_MOOD, MOOD_DROP, PETS, PET_COMFORT, PET_HEARTS, PET_IDS, TREATS, TREAT_IDS, careOf, moodText, petHeartsOf, petLimit, type PetId, type PetTreat } from './game/pets.ts';
 import { loadAvatars } from './game/scene/people.ts';
 import { View } from './game/view.ts';
+import { EMOTES, PLAYER_EMOTES } from './game/emotes.ts';
 import { Wardrobe } from './wardrobe.ts';
 import { ArtGame, type Grade } from './artgame.ts';
 import { clockIcon, clockText } from './game/clock.ts';
@@ -212,10 +213,29 @@ function go(next: Screen): void {
   if (next !== 'playing') art.cancel();
   $('pause').hidden = next !== 'playing';
   $('sound').hidden = next !== 'playing' && next !== 'evening';
+  $('emote-pill').hidden = next !== 'playing' && next !== 'evening';
+  showEmotes(false);
   $('dock').hidden = next !== 'playing';
   closePicker();
   if (next === 'title') showTitle();
 }
+
+// ---------- 表情動作 ----------
+
+/** 打開或關上表情動作的按鈕 */
+function showEmotes(open: boolean): void {
+  $('emotes').hidden = !open;
+  $('emote-pill').classList.toggle('on', open);
+}
+
+for (const id of PLAYER_EMOTES) {
+  const { icon, name } = EMOTES[id];
+  const button = document.createElement('button');
+  button.append(Object.assign(document.createElement('i'), { textContent: icon }), Object.assign(document.createElement('b'), { textContent: name }));
+  button.addEventListener('click', () => view.emote(id, state));
+  $('emotes').append(button);
+}
+$('emote-pill').addEventListener('click', () => showEmotes($('emotes').hidden === true));
 
 function showTitle(): void {
   const started = save.day > 1;
