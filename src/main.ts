@@ -244,6 +244,7 @@ function go(next: Screen): void {
   $('sound').hidden = next !== 'playing' && next !== 'evening';
   $('emote-pill').hidden = next !== 'playing' && next !== 'evening';
   $('help-pill').hidden = next !== 'playing' && next !== 'evening';
+  $('recenter').hidden = (next !== 'playing' && next !== 'evening') || !view.cameraMoved;
   showEmotes(false);
   coopScreen(next);
   $('dock').hidden = next !== 'playing';
@@ -2274,9 +2275,84 @@ function closePicker(): void {
   $('picker').hidden = true;
 }
 
+// ---------- 拖曳和縮放畫面 ----------
+
+/** 手指移動超過幾個像素就算拖曳，不算點擊 */
+const TAP_SLOP = 10;
+/** 畫面上的每根手指 */
+const fingers = new Map<number, { x: number; y: number }>();
+/** 這次按下去還算不算點擊 */
+let tap: { id: number; x: number; y: number; moved: boolean } | null = null;
+let pinch = 0;
+
+const looking = () => screen === 'playing' || screen === 'evening';
+const spread = () => {
+  const [a, b] = [...fingers.values()];
+  return a && b ? { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null;
+};
+
+function showRecenter(): void {
+  $('recenter').hidden = !looking() || !view.cameraMoved;
+}
+
 $('shop').addEventListener('pointerdown', (event) => {
   if (screen === 'arrange') return dragStart(event);
-  if (screen !== 'playing' && screen !== 'evening') return;
+  if (!looking()) return;
+  fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  $('shop').setPointerCapture(event.pointerId);
+  if (fingers.size === 1) tap = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+  else {
+    // 第二根手指放下：改成縮放，不算點擊
+    if (tap) tap.moved = true;
+    pinch = spread()?.d ?? 0;
+  }
+});
+$('shop').addEventListener('pointermove', (event) => {
+  const last = fingers.get(event.pointerId);
+  if (!last || !looking()) return;
+  const before = spread();
+  fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (fingers.size >= 2) {
+    const now = spread()!;
+    if (before) view.panBy(before.x, before.y, now.x, now.y);
+    if (pinch > 0) view.zoomBy(now.d / pinch, now.x, now.y);
+    pinch = now.d;
+  } else if (tap?.id === event.pointerId) {
+    if (!tap.moved && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) < TAP_SLOP) return;
+    if (!tap.moved) {
+      tap.moved = true;
+      closePicker();
+      view.panBy(tap.x, tap.y, event.clientX, event.clientY);
+    } else view.panBy(last.x, last.y, event.clientX, event.clientY);
+  }
+  showRecenter();
+});
+for (const type of ['pointerup', 'pointercancel'] as const) {
+  $('shop').addEventListener(type, (event) => {
+    if (!fingers.delete(event.pointerId)) return;
+    if (fingers.size < 2) pinch = 0;
+    const done = tap?.id === event.pointerId ? tap : null;
+    if (done) tap = null;
+    if (done && !done.moved && type === 'pointerup' && looking()) tapShop(event);
+  });
+}
+$('shop').addEventListener(
+  'wheel',
+  (event) => {
+    if (!looking()) return;
+    event.preventDefault();
+    view.zoomBy(Math.exp(-event.deltaY * 0.0015), event.clientX, event.clientY);
+    showRecenter();
+  },
+  { passive: false },
+);
+$('recenter').addEventListener('click', () => {
+  view.resetCamera();
+  showRecenter();
+});
+
+/** 點了店裡的某個地方 */
+function tapShop(event: PointerEvent): void {
   const hit = view.hitTest(state, ME, event.clientX, event.clientY);
   if (hit?.kind === 'menu') {
     openPicker(hit.station);
@@ -2297,7 +2373,7 @@ $('shop').addEventListener('pointerdown', (event) => {
     view.greet(hit.staff);
     playEffect('hello');
   } else if (hit) doAction(hit);
-});
+}
 // 手機只准在點擊的當下打開聲音。
 for (const type of ['pointerdown', 'pointerup'] as const) document.addEventListener(type, unlockSound, true);
 $('sound').addEventListener('click', () => {

@@ -36,6 +36,7 @@ import { EMOTES, REPLY_RANGE, pickReply, type EmoteId } from './emotes.ts';
 const DUSK = new THREE.Color('#ffb07a');
 import { awardShelf, breakerBox, puddle } from './scene/awards.ts';
 import type { Place as AwardPlace } from './contest.ts';
+import { GRADES, gradeColor, gradeShader, savedGrade } from './grades.ts';
 
 export type Hit = { kind: 'menu'; station: StationId } | { kind: 'machine'; machine: MachineId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | Action;
 
@@ -89,6 +90,9 @@ const DISPLAY: [PrepId, ItemId][] = [['cookies', 'cookie'], ['puddings', 'puddin
 const YAW = 0.42;
 const PITCH = 0.52;
 const FOV = 24;
+/** 玩家可以縮小和放大到幾倍 */
+const ZOOM_MIN = 0.8;
+const ZOOM_MAX = 2.6;
 /** 坐下時面向桌子，身體略轉向鏡頭才看得到臉 */
 const SIT_ANGLE = 1.25;
 const FLIPPED_ANGLE = -0.75;
@@ -196,17 +200,10 @@ const isBoy = (name: AvatarName): boolean => name === 'boy' || name === 'fumiriy
 /** 店裡的人沒用到的臉，留給客人 */
 const guestsFor = (looks: Looks): AvatarName[] => AVATARS.filter((name) => (Object.keys(looks) as Role[]).every((role) => looks[role].face !== name));
 
-/** 彩度和亮度：1 是原本的樣子 */
-const SATURATION = 1.32;
-const EXPOSURE = 1.04;
-THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
-  'vec3 CustomToneMapping( vec3 color ) { return color; }',
-  `vec3 CustomToneMapping( vec3 color ) {
-    color *= toneMappingExposure;
-    float grey = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
-    return max( mix( vec3( grey ), color, ${SATURATION.toFixed(2)} ), 0.0 );
-  }`,
-);
+/** 整體色調（見 grades.ts）；換色調要重新載入，著色器才會重做 */
+const GRADE_ID = savedGrade();
+const GRADE = GRADES[GRADE_ID];
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', gradeShader(GRADE));
 
 export class View {
   private readonly renderer: THREE.WebGLRenderer;
@@ -237,6 +234,12 @@ export class View {
   private shows: Show[] = [];
   /** 畫面下方多留的空間（佔畫面一半的比例），讓按鈕不會蓋到桌子 */
   private raise = 0;
+  /** 鏡頭自動對好的中心和距離；玩家拖曳和縮放是在這之上加的 */
+  private baseTarget = new THREE.Vector3();
+  private baseDistance = 26;
+  /** 玩家拖曳的距離（店內座標）和放大倍數 */
+  private pan = { x: 0, z: 0 };
+  private zoom = 1;
   private readonly weather = new WeatherView();
   /** 突發事件的道具：打翻的水、後牆的電箱；牆上的獎盃架 */
   private readonly puddle = puddle();
@@ -257,7 +260,7 @@ export class View {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // 色彩調得鮮豔一點：每個材質在輸出前把彩度拉高（不用另外的後製步驟，手機也不會變慢）。
     this.renderer.toneMapping = THREE.CustomToneMapping;
-    this.renderer.toneMappingExposure = EXPOSURE;
+    this.renderer.toneMappingExposure = GRADE.exposure;
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -700,6 +703,57 @@ export class View {
       target.addScaledVector(up, ((y0 + y1) / 2 - (top + bottom) / 2) * halfHeight);
       distance *= Math.max((x1 - x0) / 1.94, (y1 - y0) / (top - bottom)) * 0.5 + 0.5;
     }
+    this.baseTarget.copy(target);
+    this.baseDistance = distance;
+    this.placeCamera();
+  }
+
+  /** 照自動對好的位置，加上玩家拖曳和縮放擺鏡頭；布置時不拖不縮 */
+  private placeCamera(): void {
+    const away = new THREE.Vector3(Math.sin(YAW) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(YAW) * Math.cos(PITCH));
+    const { width, depth } = this.stage.layout;
+    const free = !this.arranging;
+    // 中心不能拖出店外太遠
+    this.pan.x = Math.max(-1 - this.baseTarget.x, Math.min(width + 1 - this.baseTarget.x, this.pan.x));
+    this.pan.z = Math.max(-1 - this.baseTarget.z, Math.min(depth + 1 - this.baseTarget.z, this.pan.z));
+    const target = new THREE.Vector3(this.baseTarget.x + (free ? this.pan.x : 0), this.baseTarget.y, this.baseTarget.z + (free ? this.pan.z : 0));
+    this.camera.position.copy(target).addScaledVector(away, this.baseDistance / (free ? this.zoom : 1));
+    this.camera.lookAt(target);
+    this.camera.updateMatrixWorld(true);
+  }
+
+  /** 手指從 from 拖到 to：地板跟著手指走 */
+  panBy(fromX: number, fromY: number, toX: number, toY: number): void {
+    if (this.arranging) return;
+    const a = this.floorAt(fromX, fromY);
+    const b = this.floorAt(toX, toY);
+    this.pan.x += a.x - b.x;
+    this.pan.z += a.y - b.y;
+    this.placeCamera();
+  }
+
+  /** 以螢幕上的某一點為中心放大（factor 大於 1）或縮小 */
+  zoomBy(factor: number, clientX: number, clientY: number): void {
+    if (this.arranging) return;
+    const a = this.floorAt(clientX, clientY);
+    this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.zoom * factor));
+    this.placeCamera();
+    const b = this.floorAt(clientX, clientY);
+    this.pan.x += a.x - b.x;
+    this.pan.z += a.y - b.y;
+    this.placeCamera();
+  }
+
+  /** 鏡頭回到自動對好的位置 */
+  resetCamera(): void {
+    this.pan = { x: 0, z: 0 };
+    this.zoom = 1;
+    this.placeCamera();
+  }
+
+  /** 玩家有沒有拖過或縮放過鏡頭 */
+  get cameraMoved(): boolean {
+    return Math.abs(this.zoom - 1) > 0.02 || Math.hypot(this.pan.x, this.pan.z) > 0.3;
   }
 
   /** 讓桌子和可以玩的家具都不會被這塊螢幕區域蓋到；必要時把店面往上縮一點。 */
@@ -850,6 +904,10 @@ export class View {
   private lighting(night: boolean, weather: Weather, progress: number | null, blackout: boolean): void {
     const { place, room } = this.stage;
     this.background.set(night ? place.night : place.day);
+    if (GRADE_ID !== 'now') {
+      const [r, g, b] = gradeColor(GRADE, [this.background.r, this.background.g, this.background.b]);
+      Object.assign(this.background, { r, g, b });
+    }
     // 陰天、下雨和下雪的白天灰一點、暗一點。
     const grey = !night && (weather === 'rain' || weather === 'cloudy' || weather === 'snow');
     if (grey) {
