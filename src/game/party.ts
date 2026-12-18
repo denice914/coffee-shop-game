@@ -1,5 +1,5 @@
 // 包場和派對預約：偶爾有人想借店裡辦派對，要準備指定的餐點，還要擺出指定風格的家具。
-// 打烊後在手帳裡接下預約，隔天營業時把派對餐點放進櫃台旁的箱子，湊齊就有一大筆收入。
+// 打烊後在手帳裡接下預約，隔天營業時把派對餐點放進垃圾桶旁的箱子，湊齊就有一大筆收入。
 import { MENU, menuOf, type ItemId } from './menu.ts';
 import { STYLES, STYLE_IDS, type StyleId } from './furniture.ts';
 

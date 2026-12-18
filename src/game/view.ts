@@ -440,7 +440,7 @@ export class View {
     ) as Stage['parts'];
     const ship = shipBox();
     ship.position.set(layout.ship.x, 0, layout.ship.y);
-    ship.scale.setScalar(1.2);
+    ship.scale.setScalar(1.45);
     ship.visible = false;
     root.add(ship);
     const showcase = showcaseCart();
@@ -1234,7 +1234,7 @@ export class View {
     }
     test({ kind: 'trash' }, trash.x - 0.45, trash.x + 0.5, trash.y - 0.45, trash.y + 0.5, 1.1);
     const { ship } = this.stage.layout;
-    if (state.order || state.party) test({ kind: 'ship' }, ship.x - 0.45, ship.x + 0.45, ship.y - 0.45, ship.y + 0.5, 1.4);
+    if (state.order || state.party) test({ kind: 'ship' }, ship.x - 0.6, ship.x + 0.6, ship.y - 0.55, ship.y + 0.7, 1.6);
     const machine = this.machineTest(state, clientX, clientY);
     if (machine) found.push(machine);
     found.sort((a, b) => a.distance - b.distance);

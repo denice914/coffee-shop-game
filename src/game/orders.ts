@@ -1,5 +1,5 @@
 // 每日外送訂單和每週任務。
-// 外送：做好指定的餐點，放進吧台旁的外送箱，湊齊就拿到報酬。
+// 外送：做好指定的餐點，放進垃圾桶旁的外送箱，湊齊就拿到報酬。
 // 每週任務：一週換一次，三個目標，各有獎勵，全部完成再多一筆。
 import { dayRandom } from './calendar.ts';
 import { MENU, menuOf, type ItemId } from './menu.ts';

@@ -1550,7 +1550,7 @@ function taskCards(): HTMLElement[] {
   cards.push(
     order
       ? bookCard('🛵', '明天的外送單', [`${order.icon} ${order.from}`, `要 ${MENU[order.item].icon}${MENU[order.item].name} × ${order.count}`, `湊齊給 🪙 ${order.reward}`], { className: 'info' })
-      : bookCard('🛵', '外送單', ['開店第 3 天起，偶爾會有人訂外送', '做好放進櫃台旁的外送箱'], { className: 'info' }),
+      : bookCard('🛵', '外送單', ['開店第 3 天起，偶爾會有人訂外送', '做好放進垃圾桶旁的外送箱'], { className: 'info' }),
   );
   const fresh = weekOf(save.day) !== save.week.index;
   weekTasks().forEach((task, i) => {
@@ -1821,7 +1821,7 @@ function partyCards(): HTMLElement[] {
     const later = save.day < PARTY_FROM ? PARTY_FROM : save.day + PARTY_EVERY - ((save.day - PARTY_FROM) % PARTY_EVERY || PARTY_EVERY);
     return [
       bookCard('🎉', '目前沒有預約', [party?.declined ? '這次的預約婉拒了' : '還沒有人來預約', `大約第 ${later} 天會有新的預約`], { className: 'info' }),
-      bookCard('💡', '包場是什麼', ['有人想借店裡辦派對', '接下來，隔天把派對餐點放進櫃台旁的箱子', '照要求擺出家具，報酬更多'], { className: 'info' }),
+      bookCard('💡', '包場是什麼', ['有人想借店裡辦派對', '接下來，隔天把派對餐點放進垃圾桶旁的箱子', '照要求擺出家具，報酬更多'], { className: 'info' }),
     ];
   }
   const { offer, booked } = party;
@@ -1833,7 +1833,7 @@ function partyCards(): HTMLElement[] {
       buttons: booked ? [bookButton('已經接下 ✓', () => {}, true)] : [bookButton('接下預約', () => answerParty(true)), bookButton('婉拒', () => answerParty(false))],
     }),
     bookCard('🛋️', '布置要求', [`擺出 ${offer.need} 種「${STYLES[offer.style].name}」家具`, `現在擺了 ${placed} 種`, ready ? `達標！報酬 ×${DECOR_BONUS}` : `沒達標只拿 ${DECOR_SHORT * 10} 成，去「布置店面」擺出來`], { className: ready ? 'got' : '', meter: placed / offer.need }),
-    bookCard('🎈', '派對當天', ['餐點放進櫃台旁的箱子', `客人比較有耐心，消費 +${Math.round((PARTY_SPENDING - 1) * 100)}%`, '沒送齊會拿到壞評論'], { className: 'info' }),
+    bookCard('🎈', '派對當天', ['餐點放進垃圾桶旁的箱子', `客人比較有耐心，消費 +${Math.round((PARTY_SPENDING - 1) * 100)}%`, '沒送齊會拿到壞評論'], { className: 'info' }),
   ];
 }
 
@@ -2644,8 +2644,8 @@ function newsText(): string | null {
   const { order, party, showcase } = state;
   const news = [
     dayInfo(state.day).news,
-    ...(party ? [`${party.name}包場！把 ${linesText(party.lines)} 放進櫃台旁的箱子`] : []),
-    ...(order ? [`🛵 今天有外送單：${order.from}要 ${MENU[order.item].icon}${MENU[order.item].name}×${order.count}，做好放進櫃台旁的外送箱`] : []),
+    ...(party ? [`${party.name}包場！把 ${linesText(party.lines)} 放進垃圾桶旁的箱子`] : []),
+    ...(order ? [`🛵 今天有外送單：${order.from}要 ${MENU[order.item].icon}${MENU[order.item].name}×${order.count}，做好放進垃圾桶旁的外送箱`] : []),
     ...(showcase.length > 0 ? [`🍰 門口櫥窗擺了 ${showcase.map((id) => MENU[id].icon).join('')}，路過的人會被吸引進來`] : []),
     ...(state.finale ? [`${STORIES[state.finale.story].finale.icon} 今天是大日子：${STORIES[state.finale.story].finale.notice}，兩人來了要好好招待`] : []),
     `${BEANS[state.bean].icon} 今天的咖啡豆：${BEANS[state.bean].name}（${BEANS[state.bean].flavor}）`,
@@ -2664,7 +2664,7 @@ function shipText(): string {
   if (boxed.length === 0 || state.phase !== 'open') return '';
   const wanted = state.customers.filter((c) => c.state === 'waiting').flatMap((c) => c.order.filter((line) => !line.served).map((line) => line.item));
   const item = me().hands.find((id) => boxed.includes(id) && !wanted.includes(id));
-  return item ? `${shipping.includes(item) ? '🛵' : '🎉'} 點櫃台旁的箱子，把 ${MENU[item].name} 放進去` : '';
+  return item ? `${shipping.includes(item) ? '🛵' : '🎉'} 點垃圾桶旁的箱子，把 ${MENU[item].name} 放進去` : '';
 }
 
 /** 新手教學要指的機器：做好的先拿，再來是缺料的下一步。 */

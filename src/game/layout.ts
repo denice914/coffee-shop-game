@@ -33,7 +33,7 @@ export interface Room {
   depth: number;
   stations: Record<StationId, Station>;
   trash: Point;
-  /** 外送箱，在飲品吧台左邊 */
+  /** 外送箱，在垃圾桶右邊：離排隊的客人和點單泡泡遠一點，比較好點 */
   ship: Point;
   /** 預設的擺法 */
   items: Item[];
@@ -97,7 +97,7 @@ function room(width: number, depth: number, rows: number[][], slots: number): Ro
     depth,
     stations: { drink, dessert },
     trash: { x: dessert.right + 0.9, y: COUNTER_Y },
-    ship: { x: drink.left - 0.62, y: COUNTER_Y },
+    ship: { x: Math.min(dessert.right + 1.75, width - 0.45), y: COUNTER_Y },
     items: [
       ...rows.flatMap((xs, row) => xs.map((x) => item('table', x, row === 0 ? FIRST_ROW : SECOND_ROW))),
       item('planter', 5.1, front),
