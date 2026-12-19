@@ -151,15 +151,30 @@ function chainOf(needs: Amounts, stuff = new Set<StuffId>(), machines = new Set<
   return { stuff, machines };
 }
 
-/** 這一天的菜單會用到的東西 */
+/** 這一天的菜單會用到的東西（只跟天數有關，算過就記住） */
+const usedCache = new Map<number, { stuff: Set<StuffId>; machines: Set<MachineId> }>();
+const onCache = new Map<number, { machines: MachineId[]; raws: RawId[] }>();
 function usedOn(day: number): { stuff: Set<StuffId>; machines: Set<MachineId> } {
+  const known = usedCache.get(day);
+  if (known) return known;
   const all = { stuff: new Set<StuffId>(), machines: new Set<MachineId>() };
   for (const item of menuOf(day)) chainOf(NEEDS[item], all.stuff, all.machines);
+  usedCache.set(day, all);
   return all;
 }
 
 /** 跟著菜單出現的機器 */
-export const machinesOn = (day: number): MachineId[] => MACHINE_IDS.filter((id) => usedOn(day).machines.has(id));
+function onDay(day: number): { machines: MachineId[]; raws: RawId[] } {
+  let known = onCache.get(day);
+  if (!known) {
+    const used = usedOn(day);
+    known = { machines: MACHINE_IDS.filter((id) => used.machines.has(id)), raws: RAW_IDS.filter((id) => used.stuff.has(id)) };
+    onCache.set(day, known);
+  }
+  return known;
+}
+
+export const machinesOn = (day: number): MachineId[] => [...onDay(day).machines];
 
 /** 這台機器現在用得到的配方編號 */
 export function recipesOn(machine: MachineId, day: number): number[] {
@@ -168,7 +183,7 @@ export function recipesOn(machine: MachineId, day: number): number[] {
 }
 
 /** 這一天要進貨的原料 */
-export const rawsOn = (day: number): RawId[] => RAW_IDS.filter((id) => usedOn(day).stuff.has(id));
+export const rawsOn = (day: number): RawId[] => [...onDay(day).raws];
 
 export const have = (pantry: Pantry, id: StuffId): number => pantry[id] ?? 0;
 

@@ -20,6 +20,8 @@
     <div id="hud" hidden>
       <span id="day" class="pill"></span>
       <span id="clock" class="pill"><i id="clock-fill"></i><b id="clock-text"></b></span>
+      <!-- 提示放在上方資訊列的空位，不會蓋到店裡的客人 -->
+      <p id="hint" hidden></p>
       <span id="coins" class="pill"></span>
       <button id="contest-pill" class="pill" hidden>🏅 比賽</button>
       <!-- 右上角的按鈕收成一顆，按了才往下展開 -->
@@ -38,7 +40,6 @@
     </div>
     <button id="recenter" class="pill" aria-label="畫面回到中間" hidden>🎯 回到中間</button>
     <div id="emotes" hidden></div>
-    <p id="hint" hidden></p>
     <div id="dock" hidden>
       <button data-station="drink"><i>☕</i><b>飲品製作</b></button>
       <button data-station="dessert"><i>🍰</i><b>甜點製作</b></button>
@@ -309,6 +310,10 @@
       <span id="arrange-comfort" class="pill"></span>
     </div>
 
-    <div id="rotate">請轉成橫向</div>
+    <div id="rotate">
+      <div class="rotate-phone"><span>☕</span></div>
+      <p>請把手機轉成橫向</p>
+      <small>橫著拿，整間店看得比較清楚</small>
+    </div>
   </body>
 </html>

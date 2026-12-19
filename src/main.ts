@@ -84,7 +84,7 @@ import {
   type GameState,
 } from './game/sim.ts';
 import { HAPPY_MOOD, MOOD_DROP, PETS, PET_COMFORT, PET_HEARTS, PET_IDS, TREATS, TREAT_IDS, careOf, moodText, petHeartsOf, petLimit, type PetId, type PetTreat } from './game/pets.ts';
-import { loadAvatars } from './game/scene/people.ts';
+import { avatarsOf, loadAvatars } from './game/scene/people.ts';
 import { View } from './game/view.ts';
 import { EMOTES, PLAYER_EMOTES, type EmoteId } from './game/emotes.ts';
 import { Wardrobe } from './wardrobe.ts';
@@ -790,6 +790,7 @@ function showEvening(): void {
   $('open-pantry').textContent = rawsOn(save.day).some((id) => have(save.pantry, id) === 0) ? '食材進貨 ❗' : '食材進貨';
   $('open-garden').textContent = save.garden.some((p) => p && isRipe(p)) ? '菜園櫥窗 ❗' : '菜園櫥窗';
   go('evening');
+  view.warm();
 }
 
 /** 看明天有沒有人想包場；同一天只問一次 */
@@ -2867,7 +2868,7 @@ async function prepare(): Promise<void> {
   play.textContent = '準備中…';
   let failed = false;
   try {
-    await loadAvatars((ratio) => {
+    await loadAvatars(avatarsOf([...Object.values(save.looks), myLook]), (ratio) => {
       if (!failed) play.textContent = `準備中 ${Math.round(ratio * 100)}%`;
     });
     ready = true;

@@ -72,7 +72,13 @@ interface Avatar {
   name: AvatarName;
   geometry: THREE.BufferGeometry;
   parts: Record<Part, THREE.BufferGeometry>;
+  /** 三角形少一半的版本，店裡的人用；背景算好之前是 null */
+  lod: { geometry: THREE.BufferGeometry; parts: Record<Part, THREE.BufferGeometry> } | null;
   material: THREE.Material;
+  /** 同一張貼圖，給沒有表情的部位（頭髮、身體、手）用；和有表情的部位共用材質，three.js 每格都要換一次程式 */
+  plain: THREE.Material;
+  /** 包住整個人的球（留了動作的空間）；給畫面判斷人在不在鏡頭裡，不用每次從骨頭去算 */
+  sphere: THREE.Sphere;
   bones: Header['bones'];
   /** 頭頂高度、臉的前緣，都從脖子的關節算起 */
   headTop: number;
@@ -96,15 +102,28 @@ function loadAvatar(name: AvatarName): Promise<Avatar> {
   if (!loading) {
     loading = fetchAvatar(name);
     cache.set(name, loading);
+    loading.then(() => loaded.add(name), () => {});
     loading.catch(() => cache.delete(name));
   }
   return loading;
 }
 
-/** 開店前把所有人物先下載好；onProgress 回報完成的比例。 */
-export async function loadAvatars(onProgress: (ratio: number) => void): Promise<void> {
+const loaded = new Set<AvatarName>();
+
+/** 這個人物已經下載好了 */
+export const isLoaded = (name: AvatarName): boolean => loaded.has(name);
+
+/** 這些造型用到哪些人物檔 */
+export function avatarsOf(looks: Look[]): AvatarName[] {
+  return [...new Set(looks.flatMap((look) => [look.face, look.hair, isOutfit(look.body) ? MODEL : look.body]))];
+}
+
+/** 先下載現在就要用的人物（onProgress 回報完成的比例），其他的開始玩之後在背景慢慢下載；客人只用已經下載好的長相。 */
+export async function loadAvatars(needed: AvatarName[], onProgress: (ratio: number) => void): Promise<void> {
+  const first = [...new Set([...needed, MODEL])];
   let done = 0;
-  await Promise.all(ALL.map((name) => loadAvatar(name).then(() => onProgress(++done / ALL.length))));
+  await Promise.all(first.map((name) => loadAvatar(name).then(() => onProgress(++done / first.length))));
+  for (const name of ALL) if (!first.includes(name)) loadAvatar(name).catch(() => {});
 }
 
 async function fetchAvatar(name: AvatarName): Promise<Avatar> {
@@ -150,7 +169,65 @@ async function fetchAvatar(name: AvatarName): Promise<Avatar> {
   const material = new THREE.MeshToonMaterial({ map, gradientMap: gradient, alphaTest: 0.45, side: THREE.DoubleSide });
   roundFace(name, geometry);
   const parts = split(name, geometry);
-  return { name, geometry, parts, material, bones: header.bones, ...measure(parts, header.bones[HEAD]!.at) };
+  const plain = new THREE.MeshToonMaterial({ map, gradientMap: gradient, alphaTest: 0.45, side: THREE.DoubleSide });
+  geometry.computeBoundingSphere();
+  const sphere = geometry.boundingSphere!.clone();
+  sphere.radius *= 1.35;
+  const avatar: Avatar = { name, geometry, parts, lod: null, material, plain, sphere, bones: header.bones, ...measure(parts, header.bones[HEAD]!.at) };
+  requestLod(avatar);
+  return avatar;
+}
+
+// ---------- 簡化模型 ----------
+
+/** 店裡的人在畫面上很小，三角形留下這個比例就看不出差別 */
+const LOD_RATIO = 0.45;
+let worker: Worker | null | undefined;
+const lodJobs = new Map<number, (index: Uint32Array) => void>();
+let lodId = 0;
+
+function requestLod(avatar: Avatar): void {
+  if (worker === undefined) {
+    try {
+      worker = new Worker(new URL('./simplify-worker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = ({ data }: MessageEvent<{ id: number; index: Uint32Array }>) => {
+        lodJobs.get(data.id)?.(data.index);
+        lodJobs.delete(data.id);
+      };
+    } catch {
+      worker = null;
+    }
+  }
+  if (!worker) return;
+  const { geometry } = avatar;
+  const n = geometry.attributes.position!.count;
+  const index = Uint32Array.from((geometry.index as THREE.BufferAttribute).array);
+  // 每個點主要跟著哪根骨頭；表情會動到的點不能動
+  const joints = geometry.attributes.skinIndex!.array;
+  const weights = geometry.attributes.skinWeight!.array;
+  const bones = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    let best = 0;
+    for (let k = 1; k < 4; k++) if (weights[i * 4 + k]! > weights[i * 4 + best]!) best = k;
+    bones[i] = joints[i * 4 + best]!;
+  }
+  const fixed = new Uint8Array(n);
+  for (const morph of geometry.morphAttributes.position ?? []) {
+    const d = morph.array;
+    for (let i = 0; i < n; i++) if (d[i * 3] || d[i * 3 + 1] || d[i * 3 + 2]) fixed[i] = 1;
+  }
+  const positions = Float32Array.from(geometry.attributes.position!.array);
+  const id = ++lodId;
+  lodJobs.set(id, (simple) => {
+    const lod = new THREE.BufferGeometry();
+    for (const [key, attribute] of Object.entries(geometry.attributes)) lod.setAttribute(key, attribute);
+    lod.setIndex(new THREE.BufferAttribute(n > 65535 ? simple : Uint16Array.from(simple), 1));
+    lod.morphTargetsRelative = true;
+    lod.morphAttributes.position = geometry.morphAttributes.position!;
+    avatar.lod = { geometry: lod, parts: split(avatar.name, lod) };
+  });
+  const target = Math.round((index.length / 3) * LOD_RATIO);
+  worker.postMessage({ id, positions, index, bones, fixed, target }, [positions.buffer, index.buffer, bones.buffer, fixed.buffer]);
 }
 
 // ---------- 拆開和換色 ----------
@@ -420,8 +497,12 @@ export class Person extends THREE.Group {
   /** 人物檔案下載好、組裝完成 */
   readonly ready: Promise<void>;
 
-  constructor(look: Look | AvatarName) {
+  /** shop：店裡的人用簡化模型（還沒算好就用原本的）；試衣間和縮圖要看清楚，用 full */
+  private readonly detail: 'full' | 'shop';
+
+  constructor(look: Look | AvatarName, detail: 'full' | 'shop' = 'full') {
     super();
+    this.detail = detail;
     const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
     shadow.castShadow = true;
     this.hands.forEach((spot, i) => {
@@ -468,13 +549,13 @@ export class Person extends THREE.Group {
       const inverse = ({ at }: Header['bones'][number]) =>
         new THREE.Matrix4().makeTranslation(middle[0] - at[0], middle[1] - at[1], middle[2] - at[2]).scale(new THREE.Vector3(size, size, size));
       const mesh = new THREE.SkinnedMesh(geometry, material);
-      mesh.frustumCulled = false;
+      mesh.boundingSphere = from.sphere;
       mesh.bind(new THREE.Skeleton(list, from.bones.map(inverse)), new THREE.Matrix4());
       this.body.add(mesh);
       return mesh;
     };
     const paintOf = (avatar: Avatar, part: 'hair' | 'cloth' | 'eyes', color: ColorId | undefined): THREE.Material => {
-      if (!color) return avatar.material;
+      if (!color) return part === 'eyes' ? avatar.material : avatar.plain;
       const { key, material } = tint(avatar, part, color);
       this.tints.push(key);
       return material;
@@ -482,16 +563,17 @@ export class Person extends THREE.Group {
     this.body.add(list[0]!);
     const fit = face.skull / hair.skull;
     const whole = face === hair && hair === body && !isOutfit(look.body) && !look.eyeColor && !look.hairColor && !look.bodyColor;
-    if (whole) this.mesh = bind(body.geometry, body.material, body);
+    const shape = (avatar: Avatar) => (this.detail === 'shop' && avatar.lod) || avatar;
+    if (whole) this.mesh = bind(shape(body).geometry, body.material, body);
     else {
-      this.mesh = bind(face.parts.face, paintOf(face, 'eyes', look.eyeColor), face);
-      bind(hair.parts.hair, paintOf(hair, 'hair', look.hairColor), hair, fit);
+      this.mesh = bind(shape(face).parts.face, paintOf(face, 'eyes', look.eyeColor), face);
+      bind(shape(hair).parts.hair, paintOf(hair, 'hair', look.hairColor), hair, fit);
       if (isOutfit(look.body)) {
         const geometry = outfitGeometry(look.body, look.bodyColor, bones);
         this.own.push(geometry);
         bind(geometry, clothMaterial, body);
-        bind(body.parts.hands, body.material, body);
-      } else bind(body.parts.body, paintOf(body, 'cloth', look.bodyColor), body);
+        bind(shape(body).parts.hands, body.plain, body);
+      } else bind(shape(body).parts.body, paintOf(body, 'cloth', look.bodyColor), body);
     }
 
     const attach = (id: Look['hat'], bone: BoneName, at: [number, number, number]) => {

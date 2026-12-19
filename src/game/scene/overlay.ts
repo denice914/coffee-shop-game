@@ -21,6 +21,12 @@ interface Floater extends Point {
 
 type Project = (point: Point, height: number) => Point;
 
+interface Sprite {
+  image: HTMLCanvasElement;
+  w: number;
+  h: number;
+}
+
 const FLOATER_SECONDS = 1.6;
 const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
 
@@ -34,6 +40,9 @@ export class Overlay {
   private height = 0;
   private readonly canvas: HTMLCanvasElement;
   private readonly project: Project;
+  private ratio = 1;
+  private readonly sprites = new Map<string, Sprite>();
+  private readonly widths = new Map<string, number>();
   /** 新手教學：指著要點的那台機器 */
   guide: MachineId | null = null;
 
@@ -47,6 +56,8 @@ export class Overlay {
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     this.width = width;
     this.height = height;
+    if (ratio !== this.ratio) this.sprites.clear();
+    this.ratio = ratio;
     this.canvas.width = Math.round(width * ratio);
     this.canvas.height = Math.round(height * ratio);
     this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -104,7 +115,8 @@ export class Overlay {
         this.bubble(p, 34, '#4fb6ff');
         this.text('🧹', p.x, p.y - 20, 19);
       });
-      state.customers.forEach((c) => this.customer(c));
+      const queue = state.customers.filter((c) => c.state === 'queue');
+      state.customers.forEach((c) => this.customer(c, c === queue[0], queue.length));
       const { order, party } = state;
       if (order) {
         const done = order.done >= order.count;
@@ -121,7 +133,8 @@ export class Overlay {
         this.tag(INCIDENTS[state.incident!.id].marker, { x: p.x, y }, 'rgba(255, 120, 40, .95)', 13);
       }
       for (const p of state.players) {
-        if (p.id === HELPER) this.tag('店員', this.project(p, 2.05), 'rgba(34, 140, 110, .85)');
+        // 店員的名牌貼在腳邊，才不會蓋到客人頭上的泡泡。
+        if (p.id === HELPER) this.tag('店員', this.project(p, 0.02), 'rgba(34, 140, 110, .8)', 10);
         else this.tasks(p, layout, state);
       }
     } else for (const p of state.players) this.tasks(p, layout, state);
@@ -129,6 +142,55 @@ export class Overlay {
     const partner = this.partner && state.players.find((p) => p.id === this.partner!.id);
     if (partner) this.tag(this.partner!.name, this.project(partner, 2.15), 'rgba(232, 90, 140, .9)');
     this.drawFloaters(dt);
+    if (state.phase === 'open') this.warn(state);
+  }
+
+  /** 快等不下去的客人：畫面四周泛紅；拖到畫面外的，在邊緣畫箭頭指過去 */
+  private warn(state: GameState): void {
+    const urgent = state.customers.filter((c) => (c.state === 'ready' || c.state === 'waiting') && c.patience < URGENT);
+    const points = urgent.map((c) => bubblePoint(this.project, c));
+    if (needsFix(state)) points.push(incidentPoint(this.project, state));
+    for (const p of points) this.offscreen(p);
+    if (!urgent.some((c) => c.patience < URGENT * 0.8)) return;
+    const { ctx, width: w, height: h } = this;
+    const alpha = 0.34 + Math.sin(this.time * 7) * 0.14;
+    const edge = 36;
+    const strip = (x0: number, y0: number, x1: number, y1: number, x: number, y: number, sw: number, sh: number) => {
+      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, `rgba(255, 40, 70, ${alpha})`);
+      g.addColorStop(1, 'rgba(255, 40, 70, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, sw, sh);
+    };
+    strip(0, 0, edge, 0, 0, 0, edge, h);
+    strip(w, 0, w - edge, 0, w - edge, 0, edge, h);
+    strip(0, 0, 0, edge, 0, 0, w, edge);
+    strip(0, h, 0, h - edge, 0, h - edge, w, edge);
+  }
+
+  /** 東西在畫面外時，在最近的邊緣畫一個會閃的紅點和箭頭 */
+  private offscreen(p: Point): void {
+    // 上方留給資訊列、下方留給製作按鈕
+    const left = 24, right = this.width - 24, top = 76, bottom = this.height - 60;
+    if (p.x >= 0 && p.x <= this.width && p.y >= 0 && p.y <= this.height) return;
+    const x = Math.min(right, Math.max(left, p.x));
+    const y = Math.min(bottom, Math.max(top, p.y));
+    const angle = Math.atan2(p.y - y, p.x - x);
+    const { ctx } = this;
+    const r = 13 + Math.abs(Math.sin(this.time * 6)) * 2;
+    ctx.fillStyle = '#ff3b4e';
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(angle) * (r + 9), y + Math.sin(angle) * (r + 9));
+    ctx.lineTo(x + Math.cos(angle + 0.7) * r, y + Math.sin(angle + 0.7) * r);
+    ctx.lineTo(x + Math.cos(angle - 0.7) * r, y + Math.sin(angle - 0.7) * r);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    this.text('❗', x, y + 1, 14);
   }
 
   private station(state: GameState, id: StationId, layout: Layout): void {
@@ -180,59 +242,87 @@ export class Overlay {
     this.text('👇', p.x, y, 24);
   }
 
-  private customer(c: Customer): void {
-    const color = c.patience > 0.5 ? '#35c25c' : c.patience > 0.25 ? '#ffab1f' : '#ff3b4e';
-    // 熟客和特別客人頭上有名牌。
+  private customer(c: Customer, first: boolean, queued: number): void {
+    const urgent = c.patience < URGENT;
+    const color = c.patience > 0.5 ? '#35c25c' : !urgent ? '#ffab1f' : '#ff3b4e';
+    // 熟客和特別客人：走路時頭上有名牌；坐下冒泡泡後，改成泡泡左上角的小圓徽章，才不會蓋到別的東西。
     const who = c.guest ? REGULARS[c.guest] : c.special ? SPECIALS[c.special] : null;
-    const bubbled = (c.state === 'ready' || c.state === 'waiting' || (c.state === 'shopping' && c.looking !== null && c.path.length === 0)) && c.path.length === 0;
-    if (who && c.state !== 'leaving') {
-      const at = bubbled ? bubblePoint(this.project, c) : this.project(c, 2.05);
-      this.tag(`${who.icon} ${who.name}`, { x: at.x, y: at.y - (bubbled ? 58 : c.state === 'queue' ? 14 : 0) }, c.guest ? 'rgba(214, 51, 108, .88)' : 'rgba(90, 60, 160, .88)', 11);
-    }
+    const fill = c.guest ? 'rgba(214, 51, 108, .9)' : 'rgba(90, 60, 160, .9)';
+    const bubbled = (c.state === 'ready' || c.state === 'waiting' || (c.state === 'shopping' && c.looking !== null)) && c.path.length === 0;
+    if (who && !bubbled && c.state !== 'leaving' && c.state !== 'queue') this.tag(`${who.icon} ${who.name}`, this.project(c, 2.05), fill, 11);
     if (c.state === 'queue') {
+      // 排隊的人在門口疊成一排：只畫最前面那位（等最久）和人數；後面的人快等不下去才另外畫。
+      if (!first && c.patience >= 0.3) return;
       const p = this.project(c, 1.95);
-      this.bar(p.x - 18, p.y, 36, c.patience, color);
+      const dx = urgent ? Math.sin(this.time * 40) * 1.5 : 0;
+      this.bar(p.x - 18 + dx, p.y, 36, c.patience, color);
+      if (first && queued > 1) this.tag(`👥${queued}`, { x: p.x + 36, y: p.y + 2 }, 'rgba(58, 30, 48, .72)', 10);
       return;
     }
     if (c.state === 'shopping' && c.looking && c.path.length === 0) {
       const p = bubblePoint(this.project, c);
       this.bubble(p, 34, '#35c9b5');
       this.text(GOODS[c.looking.id].icon, p.x, p.y - 20, 19);
+      if (who) this.badge(who.icon, { x: p.x - 19, y: p.y - 36 }, fill);
       return;
     }
     if (c.state !== 'ready' && c.state !== 'waiting') return;
-    const p = bubblePoint(this.project, c);
+    // 快等不下去：泡泡左右晃、框一閃一閃
+    const at = bubblePoint(this.project, c);
+    const p = urgent ? { x: at.x + Math.sin(this.time * 38) * 2.2, y: at.y } : at;
     const icons = c.state === 'ready' ? ['🙋'] : c.order.filter((line) => !line.served).map((line) => MENU[line.item].icon);
     const width = bubbleWidth(icons.length);
-    this.bubble(p, width, color);
+    this.bubble(p, width, urgent && Math.sin(this.time * 10) > 0 ? '#c8002a' : color);
     icons.forEach((icon, i) => this.text(icon, p.x + (i - (icons.length - 1) / 2) * 25, p.y - 24, 20));
     this.bar(p.x - width / 2 + 7, p.y - 10, width - 14, c.patience, color);
+    if (who) this.badge(who.icon, { x: p.x - width / 2 - 1, y: p.y - 37 }, fill);
     if (c.state === 'waiting' && c.wish?.shown && !c.wish.done) this.thought({ x: p.x + width / 2 + 20, y: p.y - 30 + Math.sin(this.time * 3) * 2 }, WISHES[c.wish.id].icon);
+  }
+
+  /** 小圓徽章：熟客、特別客人的圖示 */
+  private badge(icon: string, { x, y }: Point, fill: string): void {
+    const s = this.sprite(`c|${fill}|${icon}`, 22, 22, (ctx) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.arc(11, 11, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.font = `12px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(icon, 11, 12);
+    });
+    this.blit(s, x - 11, y - 11);
   }
 
   /** 雲朵形狀的想法泡泡，左下角兩顆小圓點連到客人 */
   private thought({ x, y }: Point, icon: string): void {
-    const { ctx } = this;
-    ctx.save();
-    ctx.shadowColor = 'rgba(60, 20, 50, .3)';
-    ctx.shadowBlur = 5;
-    ctx.fillStyle = '#fffdf2';
-    ctx.strokeStyle = '#a77bd9';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (const [dx, dy, r] of [[-9, 2, 10], [0, -6, 12], [10, 0, 10], [1, 6, 10]] as const) {
-      ctx.moveTo(x + dx + r, y + dy);
-      ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2);
-    }
-    ctx.fill();
-    ctx.restore();
-    ctx.fillStyle = '#fffdf2';
-    for (const [dx, dy, r] of [[-17, 14, 3.5], [-23, 20, 2.2]] as const) {
+    // 圖案以 (36, 30) 為中心
+    const s = this.sprite('thought', 72, 64, (ctx) => {
+      ctx.save();
+      ctx.shadowColor = 'rgba(60, 20, 50, .3)';
+      ctx.shadowBlur = 5;
+      ctx.fillStyle = '#fffdf2';
       ctx.beginPath();
-      ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+      for (const [dx, dy, r] of [[-9, 2, 10], [0, -6, 12], [10, 0, 10], [1, 6, 10]] as const) {
+        ctx.moveTo(36 + dx + r, 30 + dy);
+        ctx.arc(36 + dx, 30 + dy, r, 0, Math.PI * 2);
+      }
       ctx.fill();
-      ctx.stroke();
-    }
+      ctx.restore();
+      ctx.fillStyle = '#fffdf2';
+      ctx.strokeStyle = '#a77bd9';
+      ctx.lineWidth = 2;
+      for (const [dx, dy, r] of [[-17, 14, 3.5], [-23, 20, 2.2]] as const) {
+        ctx.beginPath();
+        ctx.arc(36 + dx, 30 + dy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    });
+    this.blit(s, x - 36, y - 30);
     this.text(icon, x, y, 17);
   }
 
@@ -259,56 +349,95 @@ export class Overlay {
       f.age += dt;
       const p = this.project(f, f.height + f.age * 0.5);
       // 剛冒出來時彈一下
-      const size = f.size * (f.age < 0.25 ? 0.5 + Math.sin((f.age / 0.25) * 2.2) * 0.65 : 1);
+      const pop = f.age < 0.25 ? 0.5 + Math.sin((f.age / 0.25) * 2.2) * 0.65 : 1;
       ctx.globalAlpha = Math.max(0, Math.min(1, (FLOATER_SECONDS - f.age) * 2));
-      ctx.font = `bold ${size}px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineWidth = 5;
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = '#fff';
-      if (f.size < 20) ctx.strokeText(f.text, p.x, p.y);
-      this.text(f.text, p.x, p.y, size, f.color, true);
+      this.text(f.text, p.x, p.y, f.size, f.color, true, f.size < 20 ? 5 : 0, pop);
     }
     ctx.globalAlpha = 1;
     this.floaters = this.floaters.filter((f) => f.age < FLOATER_SECONDS);
   }
 
   // ---------- 基本圖形 ----------
+  // 文字、泡泡先畫在小畫布上記住，之後每格只要貼上去：每格重畫 emoji、描邊和陰影很花時間。
+
+  private sprite(key: string, w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void): Sprite {
+    const known = this.sprites.get(key);
+    if (known) return known;
+    if (this.sprites.size > 600) this.sprites.clear();
+    const image = document.createElement('canvas');
+    image.width = Math.ceil(w * this.ratio);
+    image.height = Math.ceil(h * this.ratio);
+    const ctx = image.getContext('2d')!;
+    ctx.scale(this.ratio, this.ratio);
+    paint(ctx);
+    const sprite = { image, w, h };
+    this.sprites.set(key, sprite);
+    return sprite;
+  }
+
+  /** 貼到螢幕的整數像素上，才不會糊 */
+  private blit({ image, w, h }: Sprite, x: number, y: number, scale = 1): void {
+    const r = this.ratio;
+    if (scale !== 1) this.ctx.drawImage(image, x, y, w * scale, h * scale);
+    else this.ctx.drawImage(image, Math.round(x * r) / r, Math.round(y * r) / r, w, h);
+  }
+
+  private widthOf(text: string, font: string): number {
+    const key = font + '|' + text;
+    let width = this.widths.get(key);
+    if (width === undefined) {
+      if (this.widths.size > 1000) this.widths.clear();
+      this.ctx.font = font;
+      width = this.ctx.measureText(text).width;
+      this.widths.set(key, width);
+    }
+    return width;
+  }
 
   /** 白色對話泡泡，point 是下方尖角的位置。 */
   private bubble({ x, y }: Point, width: number, stroke: string): void {
-    const { ctx } = this;
-    ctx.save();
-    ctx.shadowColor = 'rgba(60, 20, 50, .35)';
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetY = 2;
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.roundRect(x - width / 2, y - 38, width, 35, 12);
-    ctx.fill();
-    ctx.restore();
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.fillStyle = stroke;
-    ctx.beginPath();
-    ctx.moveTo(x - 6, y - 4);
-    ctx.lineTo(x, y + 4);
-    ctx.lineTo(x + 6, y - 4);
-    ctx.fill();
+    // 圖案的尖角在 (width / 2 + 8, 48)
+    const w = width + 16;
+    const s = this.sprite(`b|${width}|${stroke}`, w, 60, (ctx) => {
+      const cx = w / 2;
+      ctx.save();
+      ctx.shadowColor = 'rgba(60, 20, 50, .35)';
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.roundRect(cx - width / 2, 48 - 38, width, 35, 12);
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = stroke;
+      ctx.beginPath();
+      ctx.moveTo(cx - 6, 48 - 4);
+      ctx.lineTo(cx, 48 + 4);
+      ctx.lineTo(cx + 6, 48 - 4);
+      ctx.fill();
+    });
+    this.blit(s, x - w / 2, y - 48);
   }
 
   private tag(text: string, { x, y }: Point, fill = 'rgba(58, 30, 48, .78)', size = 12): void {
-    const { ctx } = this;
-    ctx.font = `bold ${size}px ${FONT}`;
-    const w = ctx.measureText(text).width + size + 4;
+    const font = `bold ${size}px ${FONT}`;
+    const w = Math.ceil(this.widthOf(text, font) + size + 4);
     const h = size + 8;
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
-    ctx.fill();
-    this.text(text, x, y + 0.5, size, '#fff', true);
+    const s = this.sprite(`g|${size}|${fill}|${text}`, w, h, (ctx) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, w, h, h / 2);
+      ctx.fill();
+      ctx.font = font;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(text, w / 2, h / 2 + 0.5);
+    });
+    this.blit(s, x - w / 2, y - h / 2);
   }
 
   private bar(x: number, y: number, width: number, value: number, color: string): void {
@@ -323,15 +452,33 @@ export class Overlay {
     ctx.fill();
   }
 
-  private text(text: string, x: number, y: number, size: number, color = '#000', bold = false): void {
-    const { ctx } = this;
-    ctx.font = `${bold ? 'bold ' : ''}${size}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = color;
-    ctx.fillText(text, x, y);
+  /** outline：白色描邊的粗細 */
+  /** scale：剛冒出來彈一下時放大縮小，用同一張圖縮放就好 */
+  private text(text: string, x: number, y: number, size: number, color = '#000', bold = false, outline = 0, scale = 1): void {
+    const px = Math.round(size);
+    const font = `${bold ? 'bold ' : ''}${px}px ${FONT}`;
+    const pad = outline / 2 + 2;
+    const w = Math.ceil(this.widthOf(text, font) + pad * 2);
+    const h = Math.ceil(px * 1.5 + pad * 2);
+    const s = this.sprite(`t|${font}|${color}|${outline}|${text}`, w, h, (ctx) => {
+      ctx.font = font;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (outline) {
+        ctx.lineWidth = outline;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#fff';
+        ctx.strokeText(text, w / 2, h / 2);
+      }
+      ctx.fillStyle = color;
+      ctx.fillText(text, w / 2, h / 2);
+    });
+    this.blit(s, x - (w / 2) * scale, y - (h / 2) * scale, scale);
   }
 }
+
+/** 客人剩下的耐心低於這個比例，就開始提醒 */
+const URGENT = 0.25;
 
 const bubbleWidth = (icons: number) => icons * 25 + 13;
 
@@ -355,7 +502,8 @@ export function bubbleAt(project: Project, state: GameState, at: Point): { seat:
 /** 突發事件的標籤在哪裡：電箱在牆上高一點，水攤貼地，野貓在牠頭上 */
 function incidentPoint(project: Project, state: GameState): Point {
   const inc = state.incident!;
-  return project(inc, inc.id === 'blackout' ? 2.2 : inc.id === 'stray' ? 1 : 0.6);
+  // 水攤的標籤貼近地面，才不會跟客人頭上的泡泡疊在一起。
+  return project(inc, inc.id === 'blackout' ? 2.2 : inc.id === 'stray' ? 1 : 0.2);
 }
 
 /** 點到突發事件的標籤 */

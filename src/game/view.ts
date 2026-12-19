@@ -1,7 +1,7 @@
 // 3D 店面：鏡頭、燈光、人物和餐點。只讀 state，不改遊戲內容。
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { COUNTER_HEIGHT, COUNTER_Y, DOOR, WALL, MACHINE_DEPTH, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, DOOR, QUEUE, WALL, MACHINE_DEPTH, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
 import { MACHINE_IDS, machineAt, machinesOn, type MachineId, type PrepId } from './kitchen.ts';
 import { MACHINE_HEIGHT, MACHINE_SCALE, STEAMY, machinePart, machineShape, ovenGlow, type Motion } from './scene/machines.ts';
 import { KINDS, type ItemKind, type PlayKind } from './furniture.ts';
@@ -18,7 +18,7 @@ import { ShelfGoods } from './scene/goods.ts';
 import { Overlay, bubbleAt, incidentAt } from './scene/overlay.ts';
 import { AVATARS, ROLE_IDS, accessory, type AccessoryId, type AvatarName, type Look, type Looks, type Role } from './outfits.ts';
 import { DressingRoom } from './scene/dressing.ts';
-import { Person, type Act, type Mood, type Pose } from './scene/people.ts';
+import { Person, isLoaded, type Act, type Mood, type Pose } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildRoom, caseSpots, itemObject, type ItemObject, type Room } from './scene/room.ts';
 import { HAND, Shape, picture, solid } from './scene/shape.ts';
@@ -40,6 +40,10 @@ import { GRADES, gradeColor, gradeShader, savedGrade } from './grades.ts';
 
 export type Hit = { kind: 'menu'; station: StationId } | { kind: 'machine'; machine: MachineId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | Action;
 
+/** 兩個人站得比這個近，畫面上就往旁邊讓一點；最多讓 SPREAD_MAX */
+const SPREAD = 0.62;
+const SPREAD_MAX = 0.4;
+
 interface Actor {
   person: Person;
   x: number;
@@ -52,6 +56,10 @@ interface Actor {
   chat: number;
   /** 暫時蓋過平常的表情 */
   flash: Flash | null;
+  /** 和旁邊的人太近時，畫面上往旁邊讓開的距離（只影響畫面，不影響規則） */
+  push: Point;
+  /** 坐著的人不動，也不推別人 */
+  free: boolean;
 }
 
 /** 暫時的表情和動作；from 是開始的時間，mine 代表玩家自己按的表情 */
@@ -231,6 +239,7 @@ export class View {
   private height = 0;
   private ratio = Math.min(window.devicePixelRatio || 1, 2);
   private slow = 0;
+  private shadowTurn = false;
   private arranging = false;
   private readonly crew: Crew;
   private shows: Show[] = [];
@@ -254,12 +263,15 @@ export class View {
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement, shop: Shop, looks: Looks) {
     this.canvas = canvas;
+    this.watcher.observe(canvas);
     this.looks = looks;
     this.guests = guestsFor(looks);
     this.overlay = new Overlay(overlay, (point, height) => this.toScreen(point, height));
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // 影子隔一格才重畫一次，看不出差別，省下一半畫影子的時間
+    this.renderer.shadowMap.autoUpdate = false;
     // 色彩調得鮮豔一點：每個材質在輸出前把彩度拉高（不用另外的後製步驟，手機也不會變慢）。
     this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.toneMappingExposure = GRADE.exposure;
@@ -276,7 +288,7 @@ export class View {
     shadow.normalBias = 0.03;
     shadow.radius = 4;
     this.lamps = Array.from({ length: 4 }, () => new THREE.PointLight('#ffb55a', 0, 9, 1.6));
-    const helpers = { drink: new Person(looks.drink), dessert: new Person(looks.dessert) };
+    const helpers = { drink: new Person(looks.drink, 'shop'), dessert: new Person(looks.dessert, 'shop') };
     this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, helpers.drink, helpers.dessert);
     this.outline.rotation.x = -Math.PI / 2;
     this.outline.visible = false;
@@ -315,7 +327,7 @@ export class View {
       if (looks[role] === this.looks[role]) continue;
       if (role === 'drink' || role === 'dessert') {
         const staff = this.crew.staff.find((s) => s.id === role)!;
-        const person = new Person(looks[role]);
+        const person = new Person(looks[role], 'shop');
         person.position.copy(staff.person!.position);
         this.scene.remove(staff.person!);
         staff.person!.dispose();
@@ -611,6 +623,11 @@ export class View {
     this.shows = this.shows.filter((s) => s.age < SHOWS[s.kind].seconds);
   }
 
+  /** 打烊時先把開店會用到的畫面程式（客人、水攤、外送箱）準備好，開店那一下才不會卡 */
+  warm(): void {
+    this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
+  }
+
   /** 店內座標加高度，換成螢幕座標（CSS 像素）。 */
   toScreen({ x, y }: Point, height = 0): Point {
     const v = new THREE.Vector3(x, height, y).project(this.camera);
@@ -624,6 +641,7 @@ export class View {
     this.adapt(dt);
     this.resize();
     if (this.isDressing) {
+      this.renderer.shadowMap.needsUpdate = true;
       this.dressing!.render(this.renderer, this.width, this.height, this.time);
       this.overlay.clear();
       return;
@@ -646,14 +664,22 @@ export class View {
       for (const l of due) l.run();
     }
     this.updateThings(state, live ? dt : 0);
+    this.shadowTurn = !this.shadowTurn;
+    this.renderer.shadowMap.needsUpdate = this.shadowTurn;
     this.renderer.render(this.scene, this.camera);
     this.overlay.draw(state, dt);
   }
 
   // ---------- 鏡頭與效能 ----------
 
+  /** 畫面大小變了才要重量；每格都讀 clientWidth 會逼瀏覽器重排版面 */
+  private sized = false;
+  private readonly watcher = new ResizeObserver(() => (this.sized = false));
+
   private resize(): void {
+    if (this.sized) return;
     const { clientWidth: w, clientHeight: h } = this.canvas;
+    this.sized = !!w && !!h;
     if ((w === this.width && h === this.height) || !w || !h) return;
     this.width = w;
     this.height = h;
@@ -681,11 +707,17 @@ export class View {
     const away = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const up = new THREE.Vector3().crossVectors(away, right);
-    const { width, depth, tables } = this.stage.layout;
+    const { width, depth, tables, items } = this.stage.layout;
+    // 前面只要看到最前排的桌子、門口排隊的人和能玩的家具；再前面的空地板不用留，店看起來比較大。
+    const front = Math.min(depth - 0.7, QUEUE[0]!.y + 0.9);
+    const toys = items.filter((item) => KINDS[item.kind].play).map((item) => {
+      const [x0, , x1, y1] = boxOf(item);
+      return [(x0 + x1) / 2, 0, Math.min(depth - 0.3, y1)] as const;
+    });
     const mustSee = [
-      [0.2, 1.9, 1.4], [0.2, 0, depth - 0.7], [2.4, 3.6, 0], [width - 1.4, 3.4, 0], [width - 0.9, 0.7, 1.3],
-      [width - 5, 0, depth - 0.6],
+      [0.2, 1.9, 1.4], [0.2, 0, front], [2.4, 3.6, 0], [width - 1.4, 3.4, 0], [width - 0.9, 0.7, 1.3],
       ...tables.flatMap((t) => [[t.x + 0.8, 0, t.y + 0.85], [t.x - 0.8, 0, t.y + 0.85]] as const),
+      ...toys,
       ...(this.arranging ? ([[width - 0.1, 0, depth - 0.1], [0.1, 0, depth - 0.1]] as const) : []),
     ] as const;
     // 布置時上方有工具列，多留一點空間。
@@ -813,6 +845,7 @@ export class View {
 
   /** 拍一張現在店裡的樣子（不含泡泡和文字），縮小成 JPEG */
   snapshot(width = 480): string {
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -964,7 +997,7 @@ export class View {
   private actor(key: string, create: () => Person, at: Point): Actor {
     let actor = this.people.get(key);
     if (!actor) {
-      actor = { person: create(), x: at.x, y: at.y, seen: true, state: '', patience: 1, chat: this.time + 2 + Math.random() * 6, flash: null };
+      actor = { person: create(), x: at.x, y: at.y, seen: true, state: '', patience: 1, chat: this.time + 2 + Math.random() * 6, flash: null, push: { x: 0, y: 0 }, free: true };
       this.scene.add(actor.person);
       this.people.set(key, actor);
     }
@@ -977,8 +1010,9 @@ export class View {
 
     for (const c of state.customers) {
       // 每天的客人編號會重來，所以連同日期一起當名字。
-      const actor = this.actor(`c${state.day}-${c.id}`, () => new Person(c.guest ? REGULARS[c.guest].look : this.guestLook(c)), c);
+      const actor = this.actor(`c${state.day}-${c.id}`, () => new Person(c.guest ? REGULARS[c.guest].look : this.guestLook(c), 'shop'), c);
       const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving';
+      actor.free = !sitting;
       const angle = c.seat !== null && this.stage.layout.tables[c.seat]?.flip ? FLIPPED_ANGLE : SIT_ANGLE;
       const walking = this.moveActor(actor, c, sitting ? angle : c.state === 'shopping' ? this.shelfAngle(c) : 0.5, dt);
       actor.person.animate(this.time, {
@@ -990,7 +1024,7 @@ export class View {
     }
 
     for (const p of state.players) {
-      const actor = this.actor(`p-${p.id}`, () => new Person(p.id === HELPER ? this.looks.helper : (this.playerLooks[p.id] ?? this.looks.me)), p);
+      const actor = this.actor(`p-${p.id}`, () => new Person(p.id === HELPER ? this.looks.helper : (this.playerLooks[p.id] ?? this.looks.me), 'shop'), p);
       // 打烊後的店員自己在店裡逛，位置由 crew 決定。
       const stroll = p.id === HELPER && state.phase === 'closed' ? this.crew.staff.find((s) => s.id === 'helper' && s.out) : undefined;
       const walking = this.moveActor(actor, stroll ?? p, stroll ? stroll.angle : this.playerAngle(p), dt);
@@ -1008,12 +1042,51 @@ export class View {
     for (const [key, actor] of [...this.people]) {
       if (!actor.seen) this.removeActor(key);
     }
+    this.spread(dt);
+  }
+
+  /** 站在一起的人（玩家、店員、走動的客人）稍微往兩邊讓開，才不會疊成一個人 */
+  private spread(dt: number): void {
+    const list = [...this.people.values()];
+    const want = list.map(() => ({ x: 0, y: 0 }));
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i]!;
+        const b = list[j]!;
+        if (!a.free || !b.free) continue;
+        let dx = a.x - b.x;
+        let dy = a.y - b.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= SPREAD) continue;
+        // 完全疊在同一點時，往左右分開
+        if (d < 1e-3) [dx, dy] = [i % 2 ? 1 : -1, 0];
+        else [dx, dy] = [dx / d, dy / d];
+        const half = (SPREAD - d) / 2;
+        want[i]!.x += dx * half;
+        want[i]!.y += dy * half;
+        want[j]!.x -= dx * half;
+        want[j]!.y -= dy * half;
+      }
+    }
+    const k = 1 - Math.exp(-dt * 6);
+    list.forEach((actor, i) => {
+      const w = want[i]!;
+      const most = Math.hypot(w.x, w.y);
+      if (most > SPREAD_MAX) [w.x, w.y] = [(w.x / most) * SPREAD_MAX, (w.y / most) * SPREAD_MAX];
+      actor.push.x += (w.x - actor.push.x) * k;
+      actor.push.y += (w.y - actor.push.y) * k;
+      actor.person.position.x = actor.x + actor.push.x;
+      actor.person.position.z = actor.y + actor.push.y;
+    });
   }
 
   /** 客人的長相避開店裡的人；髮型和衣服偶爾和別人交換，看起來就不會都一樣。 */
   private guestLook({ id, look, special }: Customer): Look {
-    const face = this.guests[look % this.guests.length]!;
-    const alike = this.guests.filter((name) => isBoy(name) === isBoy(face));
+    // 人物檔在背景下載；還沒下載好的長相先不用，客人才不會晚一步才出現。
+    const ready = this.guests.filter(isLoaded);
+    const guests = ready.length > 0 ? ready : this.guests;
+    const face = guests[look % guests.length]!;
+    const alike = guests.filter((name) => isBoy(name) === isBoy(face));
     const other = (step: number) => (id % 3 === 0 ? face : alike[(id + step) % alike.length]!);
     // 特別客人穿戴固定的衣服和配件，一眼就認得出來。
     return { face, hair: other(0), body: other(1), ...(special && SPECIALS[special].look) };

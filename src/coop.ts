@@ -4,8 +4,6 @@ import { describeDevice } from './device.ts';
 import { Peer } from './net/peer.ts';
 import { PROTOCOL_VERSION, parseMessage, type Message, type Role } from './net/protocol.ts';
 import { decodeSdp, encodeSdp } from './net/sdp-codec.ts';
-import { startScan } from './qr/scan.ts';
-import { showQr } from './qr/show.ts';
 
 /** 等 STUN 找位址最多幾毫秒 */
 const GATHER_MS = 3000;
@@ -160,6 +158,8 @@ export class Coop {
     $<HTMLCanvasElement>('link-qr').hidden = true;
     video.hidden = false;
     try {
+      // 掃描和畫 QR 碼的套件只有雙人模式用得到，用到時才下載。
+      const { startScan } = await import('./qr/scan.ts');
       this.stopScan = await startScan(video, async (text) => {
         try {
           await onCode(text);
@@ -231,7 +231,7 @@ export class Coop {
 
   private showCode(text: string): void {
     const canvas = $<HTMLCanvasElement>('link-qr');
-    showQr(canvas, text);
+    void import('./qr/show.ts').then(({ showQr }) => showQr(canvas, text));
     this.code = text;
     canvas.hidden = false;
     $('link-video').hidden = true;

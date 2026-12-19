@@ -37,7 +37,10 @@ declare module 'three' {
     applyMatrix4(m: Matrix4): this;
     dispose(): void;
     translate(x: number, y: number, z: number): this;
+    boundingSphere: Sphere | null;
+    computeBoundingSphere(): void;
   }
+  export class Sphere { constructor(center?: Vector3, radius?: number); center: Vector3; radius: number; clone(): Sphere }
   export class BoxGeometry extends BufferGeometry { constructor(w: number, h: number, d: number) }
   export class PlaneGeometry extends BufferGeometry { constructor(w: number, h: number) }
   export class CircleGeometry extends BufferGeometry { constructor(r: number, seg?: number) }
@@ -91,7 +94,7 @@ declare module 'three' {
   export class Mesh extends Object3D { constructor(g: BufferGeometry, m: Material); geometry: BufferGeometry; material: Material }
   export class Bone extends Object3D {}
   export class Skeleton { constructor(bones: Bone[], inverses?: Matrix4[]) }
-  export class SkinnedMesh extends Mesh { morphTargetInfluences?: number[]; bind(s: Skeleton, m?: Matrix4): void }
+  export class SkinnedMesh extends Mesh { morphTargetInfluences?: number[]; boundingSphere: Sphere | null; bind(s: Skeleton, m?: Matrix4): void }
   export class Scene extends Object3D { background: Color | Texture | null; environment: Texture | null; environmentIntensity: number }
   export class Camera extends Object3D {}
   export class PerspectiveCamera extends Camera {
@@ -116,13 +119,14 @@ declare module 'three' {
   export class WebGLRenderer {
     constructor(p: Params);
     domElement: HTMLCanvasElement;
-    shadowMap: { enabled: boolean; type: number };
+    shadowMap: { enabled: boolean; type: number; autoUpdate: boolean; needsUpdate: boolean };
     toneMapping: number;
     toneMappingExposure: number;
     info: { render: { calls: number; triangles: number } };
     setPixelRatio(r: number): void;
     setSize(w: number, h: number, style?: boolean): void;
     render(s: Scene, c: Camera): void;
+    compileAsync(s: Scene, c: Camera): Promise<unknown>;
   }
   export class PMREMGenerator { constructor(r: WebGLRenderer); fromScene(s: Scene, sigma?: number): { texture: Texture }; dispose(): void }
   export const SRGBColorSpace: string;
