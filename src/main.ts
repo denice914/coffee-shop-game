@@ -246,11 +246,33 @@ function go(next: Screen): void {
   $('help-pill').hidden = next !== 'playing' && next !== 'evening';
   $('recenter').hidden = (next !== 'playing' && next !== 'evening') || !view.cameraMoved;
   showEmotes(false);
+  openMenu(false);
   coopScreen(next);
   $('dock').hidden = next !== 'playing';
   closePicker();
   if (next === 'title') showTitle();
 }
+
+// ---------- 右上角收起來的按鈕 ----------
+
+/** 展開或收起右上角的按鈕 */
+function openMenu(open: boolean): void {
+  $('menu-pills').hidden = !open;
+  $('menu-pill').classList.toggle('on', open);
+  $('menu-pill').setAttribute('aria-expanded', String(open));
+  showMenuPill();
+}
+
+/** 裡面有按鈕要顯示才出現；有獎勵可以領就亮紅點 */
+function showMenuPill(): void {
+  const shown = [...$('menu-pills').children].filter((b) => !(b as HTMLElement).hidden && getComputedStyle(b).display !== 'none');
+  $('menu-pill').hidden = shown.length === 0;
+  $('menu-pill').classList.toggle('ready', $('menu-pills').hidden && shown.some((b) => b.classList.contains('ready')));
+}
+
+$('menu-pill').addEventListener('click', () => openMenu($('menu-pills').hidden === true));
+// 按了裡面的按鈕就收起來
+$('menu-pills').addEventListener('click', () => openMenu(false));
 
 // ---------- 表情動作 ----------
 
@@ -1432,6 +1454,7 @@ function showTrophyButton(): void {
   const ready = TROPHY_IDS.filter(canTake).length;
   $('trophy').textContent = ready > 0 ? `🏆 ${ready}` : '🏆';
   $('trophy').classList.toggle('ready', ready > 0);
+  showMenuPill();
 }
 
 function takeTrophies(ids: TrophyId[]): void {
@@ -1505,6 +1528,7 @@ function showBookButton(): void {
   const ready = bookReady();
   $('book-pill').textContent = ready > 0 ? `📒 ${ready}` : '📒';
   $('book-pill').classList.toggle('ready', ready > 0);
+  showMenuPill();
 }
 
 /** 一張卡：大圖示、標題、幾行字，還可以加進度條和按鈕 */
@@ -2296,6 +2320,7 @@ function showRecenter(): void {
 }
 
 $('shop').addEventListener('pointerdown', (event) => {
+  openMenu(false);
   if (screen === 'arrange') return dragStart(event);
   if (!looking()) return;
   fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });

@@ -87,8 +87,10 @@ interface Show {
 /** 玻璃櫃擺哪些備料，用哪道餐點的樣子 */
 const DISPLAY: [PrepId, ItemId][] = [['cookies', 'cookie'], ['puddings', 'pudding'], ['sponge', 'cake'], ['donuts', 'donut'], ['croissants', 'croissant'], ['pies', 'pie']];
 
-const YAW = 0.42;
-const PITCH = 0.52;
+/** 鏡頭：正面看店（吧台和後牆跟螢幕平行），往下看的角度；視野（度） */
+const VIEW = { yaw: 0, pitch: 0.62 };
+/** 布置時斜著看，左牆的裝飾才看得到 */
+const ARRANGE_VIEW = { yaw: 0.42, pitch: 0.52 };
 const FOV = 24;
 /** 玩家可以縮小和放大到幾倍 */
 const ZOOM_MIN = 0.8;
@@ -675,8 +677,9 @@ export class View {
 
   /** 調整鏡頭距離和位置，讓能互動的東西都留在畫面內。 */
   private frameRoom(): void {
-    const away = new THREE.Vector3(Math.sin(YAW) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(YAW) * Math.cos(PITCH));
-    const right = new THREE.Vector3(Math.cos(YAW), 0, -Math.sin(YAW));
+    const { yaw, pitch } = this.angles;
+    const away = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const up = new THREE.Vector3().crossVectors(away, right);
     const { width, depth, tables } = this.stage.layout;
     const mustSee = [
@@ -687,7 +690,8 @@ export class View {
     ] as const;
     // 布置時上方有工具列，多留一點空間。
     const top = this.arranging ? 0.72 : 0.91;
-    const bottom = -0.95 + this.raise;
+    // 下方留一條按鈕的高度，最前排的桌子才不會被蓋到
+    const bottom = (this.arranging ? -0.95 : -0.86) + this.raise;
     const target = new THREE.Vector3(width / 2, 0.5, depth / 2);
     let distance = 26;
     for (let i = 0; i < 24; i++) {
@@ -710,7 +714,8 @@ export class View {
 
   /** 照自動對好的位置，加上玩家拖曳和縮放擺鏡頭；布置時不拖不縮 */
   private placeCamera(): void {
-    const away = new THREE.Vector3(Math.sin(YAW) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(YAW) * Math.cos(PITCH));
+    const { yaw, pitch } = this.angles;
+    const away = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const { width, depth } = this.stage.layout;
     const free = !this.arranging;
     // 中心不能拖出店外太遠
@@ -719,6 +724,9 @@ export class View {
     const target = new THREE.Vector3(this.baseTarget.x + (free ? this.pan.x : 0), this.baseTarget.y, this.baseTarget.z + (free ? this.pan.z : 0));
     this.camera.position.copy(target).addScaledVector(away, this.baseDistance / (free ? this.zoom : 1));
     this.camera.lookAt(target);
+    // 視野很小時鏡頭會拉得很遠，看得到的最遠距離也要跟著拉長
+    this.camera.far = this.baseDistance / (free ? this.zoom : 1) + 90;
+    this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld(true);
   }
 
@@ -742,6 +750,11 @@ export class View {
     this.pan.x += a.x - b.x;
     this.pan.z += a.y - b.y;
     this.placeCamera();
+  }
+
+  /** 現在的鏡頭角度 */
+  private get angles(): { yaw: number; pitch: number } {
+    return this.arranging ? ARRANGE_VIEW : VIEW;
   }
 
   /** 鏡頭回到自動對好的位置 */
@@ -971,7 +984,7 @@ export class View {
       actor.person.animate(this.time, {
         walking,
         sitting,
-        headTurn: sitting ? Math.max(-0.6, Math.min(0.6, YAW - angle)) : 0,
+        headTurn: sitting ? Math.max(-0.6, Math.min(0.6, this.angles.yaw - angle)) : 0,
         ...this.guestPose(c, actor, walking),
       });
     }

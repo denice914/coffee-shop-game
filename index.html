@@ -21,14 +21,20 @@
       <span id="day" class="pill"></span>
       <span id="clock" class="pill"><i id="clock-fill"></i><b id="clock-text"></b></span>
       <span id="coins" class="pill"></span>
-      <button id="book-pill" class="pill" aria-label="手帳">📒</button>
-      <button id="trophy" class="pill" aria-label="成就">🏆</button>
-      <button id="photo-pill" class="pill" aria-label="拍照發文">📸</button>
       <button id="contest-pill" class="pill" hidden>🏅 比賽</button>
-      <button id="emote-pill" class="pill" aria-label="表情動作">😊</button>
-      <button id="help-pill" class="pill" aria-label="遊戲教學">❓</button>
-      <button id="sound" class="pill"></button>
-      <button id="pause" class="pill" aria-label="暫停">⏸</button>
+      <!-- 右上角的按鈕收成一顆，按了才往下展開 -->
+      <div id="menu">
+        <button id="menu-pill" class="pill" aria-label="更多按鈕" aria-expanded="false">☰</button>
+        <div id="menu-pills" hidden>
+          <button id="book-pill" class="pill" aria-label="手帳">📒</button>
+          <button id="trophy" class="pill" aria-label="成就">🏆</button>
+          <button id="photo-pill" class="pill" aria-label="拍照發文">📸</button>
+          <button id="emote-pill" class="pill" aria-label="表情動作">😊</button>
+          <button id="help-pill" class="pill" aria-label="遊戲教學">❓</button>
+          <button id="sound" class="pill"></button>
+          <button id="pause" class="pill" aria-label="暫停">⏸</button>
+        </div>
+      </div>
     </div>
     <button id="recenter" class="pill" aria-label="畫面回到中間" hidden>🎯 回到中間</button>
     <div id="emotes" hidden></div>

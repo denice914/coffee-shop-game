@@ -97,6 +97,8 @@ declare module 'three' {
   export class PerspectiveCamera extends Camera {
     constructor(fov: number, aspect: number, near: number, far: number);
     aspect: number;
+    fov: number;
+    far: number;
     setViewOffset(fullWidth: number, fullHeight: number, x: number, y: number, w: number, h: number): void;
     updateProjectionMatrix(): void;
   }
