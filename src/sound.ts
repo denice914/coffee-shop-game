@@ -92,6 +92,28 @@ function tone(out: AudioNode, wave: OscillatorType, from: number, at: number, le
   voice.stop(at + length + 0.02);
 }
 
+/** 一小段雜音，只留 pitch 附近的頻率：拍手、快門 */
+function noise(at: number, length: number, pitch: number, volume: number): void {
+  hiss ??= (() => {
+    const buffer = context!.createBuffer(1, context!.sampleRate / 2, context!.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    return buffer;
+  })();
+  const source = context!.createBufferSource();
+  const band = context!.createBiquadFilter();
+  const gain = context!.createGain();
+  source.buffer = hiss;
+  band.type = 'bandpass';
+  band.frequency.value = pitch;
+  band.Q.value = 1.2;
+  gain.gain.setValueAtTime(volume, at);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  source.connect(band).connect(gain).connect(master!);
+  source.start(at, Math.random() * 0.3, length + 0.02);
+}
+let hiss: AudioBuffer | null = null;
+
 /** 演奏下一首；前一首會停下來。 */
 export function playSong(instrument: Instrument): void {
   if (!context || !master) return;
@@ -114,7 +136,7 @@ export function playSong(instrument: Instrument): void {
 }
 
 /** 短音效 */
-export function playEffect(effect: 'cat' | 'dog' | 'boing' | 'launch' | 'hover' | 'sparkle' | 'hello'): void {
+export function playEffect(effect: 'cat' | 'dog' | 'quack' | 'squeak' | 'boing' | 'launch' | 'hover' | 'sparkle' | 'hello' | 'clap' | 'shutter'): void {
   if (!context || !master) return;
   const t = context.currentTime + 0.01;
   const sound = (wave: OscillatorType, from: number, to: number, delay: number, length: number, volume: number) => tone(master!, wave, from, t + delay, length, volume, to);
@@ -129,6 +151,17 @@ export function playEffect(effect: 'cat' | 'dog' | 'boing' | 'launch' | 'hover' 
         sound('triangle', 300, 130, delay, 0.15, 0.4);
       }
       break;
+    case 'quack':
+      for (const delay of [0, 0.19, 0.34]) {
+        sound('sawtooth', 520, 330, delay, 0.12, 0.13);
+        sound('square', 260, 190, delay, 0.12, 0.06);
+      }
+      break;
+    case 'squeak':
+      sound('sine', 1250, 1750, 0, 0.09, 0.22);
+      sound('sine', 1500, 2050, 0.12, 0.08, 0.2);
+      sound('sine', 1700, 1250, 0.24, 0.13, 0.2);
+      break;
     case 'boing':
       for (let i = 0; i < 3; i++) sound('sine', 240, 520, i * 0.45, 0.28, 0.35);
       break;
@@ -141,6 +174,14 @@ export function playEffect(effect: 'cat' | 'dog' | 'boing' | 'launch' | 'hover' 
       break;
     case 'sparkle':
       ['C6', 'E6', 'G6', 'B6', 'C7'].forEach((note, i) => sound('sine', frequency(note), frequency(note), i * 0.11, 0.7, 0.2));
+      break;
+    case 'clap':
+      // 掌聲：很多下短短的雜音，由密到疏
+      for (let i = 0; i < 70; i++) noise(t + (i / 70) ** 1.35 * 2.6 + Math.random() * 0.05, 0.035 + Math.random() * 0.03, 900 + Math.random() * 1500, 0.32 * (1 - (i / 70) * 0.75));
+      break;
+    case 'shutter':
+      noise(t, 0.03, 3200, 0.5);
+      noise(t + 0.11, 0.05, 2300, 0.4);
       break;
     case 'hello':
       sound('triangle', 660, 880, 0, 0.14, 0.25);

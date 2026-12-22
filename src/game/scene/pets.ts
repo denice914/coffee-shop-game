@@ -2,38 +2,9 @@
 // 頭、身體、四隻腳、尾巴分開，才能走路、坐下、睡覺。正面朝 +z。
 import * as THREE from 'three';
 import { kindOf, type AnyPetId, type GuestPetId, type PetId } from '../pets.ts';
+import { INK, PINK, SIDES, WHITE, blush, earUp, whiskers, type Model } from './pet-parts.ts';
+import { MORE_GUESTS, MORE_PETS } from './pets-more.ts';
 import { Shape, type Vec } from './shape.ts';
-
-const INK = '#2b1c22';
-const PINK = '#ff9db5';
-const WHITE = '#ffffff';
-
-interface Model {
-  body(s: Shape): void;
-  /** 頭的原點在 headAt */
-  head(s: Shape): void;
-  headAt: Vec;
-  eyes: { x: number; y: number; z: number; size: number; color?: string };
-  /** 腳：左右、前腳和後腳的位置、長度、粗細 */
-  leg: { x: number; front: number; back: number; length: number; r: number; color: string; paw: string; pom?: number };
-  tail(s: Shape): void;
-  tailAt: Vec;
-}
-
-const SIDES = [-1, 1] as const;
-
-/** 兩頰的腮紅 */
-const blush = (s: Shape, x: number, y: number, z: number) => SIDES.forEach((side) => s.ball(0.035, 0.02, 0.015, PINK, { at: [side * x, y, z], rot: [0, side * 0.6, 0] }, 7));
-const whiskers = (s: Shape, x: number, y: number, z: number) =>
-  SIDES.forEach((side) => [-0.02, 0.015].forEach((dy) => s.box(0.13, 0.006, 0.006, WHITE, { at: [side * x, y + dy, z], rot: [0, side * 0.35, side * dy * 8] }, 0.002)));
-
-/** 豎起來的三角耳：w 是寬，h 是高，lean 是往外倒多少 */
-function earUp(s: Shape, x: number, y: number, w: number, h: number, lean: number, color: string, round = 0.008): void {
-  for (const side of SIDES) {
-    s.tube(round, w, h, color, { at: [side * x, y, -0.01], rot: [0, 0, side * -lean], scale: [1, 1, 0.6] }, 12);
-    s.tube(round * 0.6, w * 0.6, h * 0.66, PINK, { at: [side * x * 1.01, y + 0.01, -0.01 + w * 0.42], rot: [0.12, 0, side * -lean], scale: [1, 1, 0.4] }, 10);
-  }
-}
 
 const ORANGE = '#ffa640';
 const BLACK = '#33303f';
@@ -42,6 +13,7 @@ const CREAM = '#fff4e2';
 const GRAY = '#69788f';
 
 const MODELS: Record<PetId, Model> = {
+  ...MORE_PETS,
   // 圓滾滾的胖貓：大肚子、短腿、小圓耳、粗尾巴
   orange: {
     body(s) {
@@ -221,6 +193,7 @@ const APRICOT = '#f6b27e';
 const STREET = '#9aa3ad';
 const STRIPE = '#5f6872';
 const GUEST_MODELS: Record<GuestPetId, Model> = {
+  ...MORE_GUESTS,
   // 柯基：長長矮矮的身體、超短腿、又大又尖的耳朵、圓圓的屁股，尾巴只有一小球
   corgi: {
     body(s) {
@@ -355,6 +328,7 @@ export class Pet extends THREE.Group {
   private readonly phase = Math.random() * 10;
   private readonly cat: boolean;
   private readonly tall: number;
+  private readonly two: boolean;
 
   constructor(id: AnyPetId) {
     super();
@@ -385,7 +359,8 @@ export class Pet extends THREE.Group {
 
     const { leg } = model;
     this.tall = leg.length;
-    for (const [side, at] of [[-1, leg.front], [1, leg.front], [-1, leg.back], [1, leg.back]] as const) {
+    this.two = leg.two === true;
+    for (const [side, at] of [[-1, leg.front], [1, leg.front], ...(leg.two ? [] : ([[-1, leg.back], [1, leg.back]] as const))] as const) {
       const group = new THREE.Group();
       const paw = leg.pom ? new Shape().ball(leg.pom, leg.pom, leg.pom, leg.paw, { at: [0, -leg.length + leg.pom * 0.8, 0] }, 9) : new Shape().ball(leg.r * 1.12, 0.036, leg.r * 1.4, leg.paw, { at: [0, -leg.length + 0.015, 0.015] }, 9);
       group.add(new Shape().tube(leg.r, leg.r * 0.85, leg.length, leg.color, { at: [0, -leg.length, 0] }, 10).put(paw).mesh());
@@ -414,10 +389,15 @@ export class Pet extends THREE.Group {
     legs.forEach((leg, i) => {
       const back = i > 1;
       const diagonal = i === 0 || i === 3 ? 1 : -1;
-      leg.rotation.set(mood === 'walk' ? step * diagonal * 0.65 : mood === 'sit' ? (back ? -1.15 : 0.42) : mood === 'sleep' ? (back ? 1.35 : -1.35) : 0, 0, 0);
+      leg.rotation.set(mood === 'walk' ? step * diagonal * 0.65 : mood === 'sit' ? (this.two ? -1.35 : back ? -1.15 : 0.42) : mood === 'sleep' ? (back ? 1.35 : -1.35) : 0, 0, 0);
     });
-    if (mood === 'walk') body.position.y = Math.abs(step) * 0.025;
-    else if (mood === 'sit') {
+    if (mood === 'walk') {
+      body.position.y = Math.abs(step) * 0.025;
+      // 兩隻腳的走路會左右搖
+      if (this.two) body.rotation.z = step * 0.13;
+    } else if (mood === 'sit' && this.two) {
+      body.position.y = 0.03 - this.tall;
+    } else if (mood === 'sit') {
       body.rotation.x = -0.42;
       body.position.set(0, -0.015 - Math.max(0, this.tall - 0.18) * 0.3, 0);
       head.rotation.x = 0.42;

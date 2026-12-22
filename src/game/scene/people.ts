@@ -3,15 +3,16 @@ import * as THREE from 'three';
 import { AVATARS, COLORS, OUTFITS, isOutfit, plainLook, type AvatarName, type ColorId, type Look } from '../outfits.ts';
 import { accessoryShape } from './accessories.ts';
 import CELLS from './avatar-cells.json';
-import { outfitParts, type BoneName } from './clothes.ts';
+import { outfitParts } from './clothes.ts';
+import type { BoneName } from './tailor.ts';
 import { FoodSpot } from './food.ts';
-import { Shape, paint } from './shape.ts';
+import { Shape, paint, solid } from './shape.ts';
 
 export type Mood = 'calm' | 'smile' | 'happy' | 'wow' | 'wink' | 'worried' | 'sad' | 'angry' | 'love' | 'shy' | 'sleepy' | 'cry' | 'laugh' | 'smug' | 'pout';
 /** 手上的動作；bow 以下是互動用的表情動作 */
 export type Act =
   | 'wave' | 'work' | 'carry' | 'cheer' | 'think' | 'pat' | 'dance'
-  | 'bow' | 'clap' | 'heart' | 'peace' | 'jump' | 'spin' | 'shrug' | 'cry' | 'stomp' | 'shy' | 'stretch' | 'gasp' | 'nod' | 'proud';
+  | 'bow' | 'clap' | 'heart' | 'peace' | 'jump' | 'spin' | 'shrug' | 'cry' | 'stomp' | 'shy' | 'stretch' | 'gasp' | 'nod' | 'proud' | 'kneel';
 
 /** 人物檔裡的表情，順序和 tools/avatars/convert.html 一樣 */
 const MORPHS = ['joy', 'angry', 'blink', 'sorrow', 'fun', 'surprised', 'talk', 'wink'] as const;
@@ -414,6 +415,44 @@ function recolor(data: Uint8ClampedArray, hex: number, mainOnly: boolean): void 
 const toon = (options: Record<string, unknown>) => new THREE.MeshToonMaterial({ gradientMap: gradient, side: THREE.DoubleSide, ...options });
 const clothMaterial = toon({ vertexColors: true });
 
+/** 大家共用的模型：同一套衣服只做一次。沒人穿的先留著，超過 keep 個才丟掉最久沒用的。 */
+class Shared {
+  private readonly all = new Map<string, { geometry: THREE.BufferGeometry; users: number }>();
+
+  constructor(private readonly keep: number) {}
+
+  take(key: string, build: () => THREE.BufferGeometry): THREE.BufferGeometry {
+    const entry = this.all.get(key) ?? { geometry: build(), users: 0 };
+    // 重新放進去，最近用過的排在後面
+    this.all.delete(key);
+    this.all.set(key, entry);
+    entry.users++;
+    return entry.geometry;
+  }
+
+  drop(key: string): void {
+    const entry = this.all.get(key);
+    if (entry) entry.users--;
+    const idle = [...this.all].filter(([, e]) => e.users <= 0);
+    for (const [old, { geometry }] of idle.slice(0, Math.max(0, idle.length - this.keep))) {
+      geometry.dispose();
+      this.all.delete(old);
+    }
+  }
+}
+
+const outfits = new Shared(10);
+const trinkets = new Shared(24);
+const outfitKey = (body: string, color: ColorId | undefined) => `${body}-${color ?? ''}`;
+
+/** 先把衣服做好放著，客人進門那一下才不會卡 */
+export async function prepareOutfit(body: keyof typeof OUTFITS, color?: ColorId): Promise<void> {
+  const { bones } = await loadAvatar(MODEL);
+  const key = outfitKey(body, color);
+  outfits.take(key, () => outfitGeometry(body, color, bones));
+  outfits.drop(key);
+}
+
 /** 把每根骨頭上的零件合成一個會跟著骨架動的模型。 */
 function outfitGeometry(body: keyof typeof OUTFITS, color: ColorId | undefined, bones: Header['bones']): THREE.BufferGeometry {
   const parts = outfitParts(body, color ? COLORS[color] : OUTFITS[body].color);
@@ -430,17 +469,17 @@ function outfitGeometry(body: keyof typeof OUTFITS, color: ColorId | undefined, 
     merged.setAttribute(key, new THREE.BufferAttribute(all, 3));
   }
   const joints = new Uint8Array(total * 4);
-  const weights = new Float32Array(total * 4);
+  const weights = new Uint8Array(total * 4);
   let at = 0;
   for (const { bone, g } of list) {
     for (let i = 0; i < g.attributes.position!.count; i++, at += 4) {
       joints[at] = bone;
-      weights[at] = 1;
+      weights[at] = 255;
     }
     g.dispose();
   }
   merged.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4));
-  merged.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+  merged.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
   return merged;
 }
 
@@ -478,6 +517,8 @@ export interface Pose {
 
 export class Person extends THREE.Group {
   readonly hands = Array.from({ length: 4 }, () => new FoodSpot());
+  /** 抱在胸前的東西（花束、小貓、戒指盒……） */
+  readonly lap = new THREE.Group();
   heading = 0;
   movedAt = -1;
   private readonly body = new THREE.Group();
@@ -488,7 +529,8 @@ export class Person extends THREE.Group {
   private last = 0;
   private readonly face = MORPHS.map(() => 0);
   private readonly tints: string[] = [];
-  private readonly own: THREE.BufferGeometry[] = [];
+  /** 離開時要還回去的共用模型 */
+  private readonly borrowed: (() => void)[] = [];
   private gone = false;
   private readonly blushMaterial = new THREE.MeshBasicMaterial({ color: '#ff6f9a', transparent: true, opacity: 0, depthWrite: false });
   private readonly tearMaterial = new THREE.MeshBasicMaterial({ color: '#8fd8ff', transparent: true, opacity: 0, depthWrite: false });
@@ -510,7 +552,8 @@ export class Person extends THREE.Group {
       spot.scale.setScalar(1.3);
     });
     this.body.scale.setScalar(SIZE);
-    this.body.add(shadow, ...this.hands);
+    this.lap.position.set(0, 0.7, 0.4);
+    this.body.add(shadow, ...this.hands, this.lap);
     this.add(this.body);
     const wear = typeof look === 'string' ? plainLook(look) : look;
     this.ready = Promise.all([wear.face, wear.hair, isOutfit(wear.body) ? MODEL : wear.body].map(loadAvatar)).then(
@@ -523,7 +566,7 @@ export class Person extends THREE.Group {
   dispose(): void {
     this.gone = true;
     this.tints.splice(0).forEach(release);
-    this.own.splice(0).forEach((g) => g.dispose());
+    this.borrowed.splice(0).forEach((giveBack) => giveBack());
     this.blushMaterial.dispose();
     this.tearMaterial.dispose();
   }
@@ -569,8 +612,10 @@ export class Person extends THREE.Group {
       this.mesh = bind(shape(face).parts.face, paintOf(face, 'eyes', look.eyeColor), face);
       bind(shape(hair).parts.hair, paintOf(hair, 'hair', look.hairColor), hair, fit);
       if (isOutfit(look.body)) {
-        const geometry = outfitGeometry(look.body, look.bodyColor, bones);
-        this.own.push(geometry);
+        const { body: outfit, bodyColor } = look;
+        const key = outfitKey(outfit, bodyColor);
+        const geometry = outfits.take(key, () => outfitGeometry(outfit, bodyColor, bones));
+        this.borrowed.push(() => outfits.drop(key));
         bind(geometry, clothMaterial, body);
         bind(shape(body).parts.hands, body.plain, body);
       } else bind(shape(body).parts.body, paintOf(body, 'cloth', look.bodyColor), body);
@@ -578,8 +623,9 @@ export class Person extends THREE.Group {
 
     const attach = (id: Look['hat'], bone: BoneName, at: [number, number, number]) => {
       if (!id) return;
-      const mesh = accessoryShape(id).mesh();
-      this.own.push(mesh.geometry);
+      const mesh = new THREE.Mesh(trinkets.take(id, () => accessoryShape(id).geometry()), solid);
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.borrowed.push(() => trinkets.drop(id));
       mesh.position.set(...at);
       this.bones[bone]!.add(mesh);
     };
@@ -628,12 +674,15 @@ export class Person extends THREE.Group {
     const crouch = act === 'jump' && cycle >= 0.72 ? Math.sin(((cycle - 0.72) / 0.28) * Math.PI) : 0;
     // 鞠躬：彎下去、停一下、再起來
     const bow = act === 'bow' ? ease(since / 0.35) * (1 - ease((since - 1.5) / 0.4)) : 0;
+    // 單膝跪下
+    const kneel = act === 'kneel' ? ease(since / 0.6) : 0;
     const startle = act === 'gasp' && since < 0.35 ? Math.sin((since / 0.35) * Math.PI) : 0;
     const hop =
       act === 'cheer' ? Math.abs(Math.sin(t * 7)) * 0.12
       : act === 'dance' ? Math.abs(beat) * 0.05
       : act === 'jump' ? up * 0.32 - crouch * 0.05
       : act === 'stomp' ? Math.abs(Math.sin(t * 9)) * 0.03
+      : act === 'kneel' ? -0.4 * this.hipHeight * SIZE * kneel
       : startle * 0.13;
     this.body.position.y = sitting ? SEAT_HEIGHT + 0.05 - this.hipHeight * SIZE : pose.walking ? Math.abs(step) * 0.05 : hop;
     // 轉圈：一秒半轉兩圈，最後正好轉回原來的方向
@@ -734,6 +783,13 @@ export class Person extends THREE.Group {
           arm.rotation.set(-0.75, 0, sign * 0.32);
           elbow.rotation.set(-1.85, 0, 0);
           break;
+        case 'kneel':
+          // 左腳踩在前面，右膝著地，兩手把東西捧到對方面前
+          leg.rotation.x = (sign === 1 ? -1.18 : 0.12) * kneel;
+          knee.rotation.x = (sign === 1 ? 1.12 : 1.5) * kneel;
+          arm.rotation.set(-1.0 * kneel, 0, -sign * 0.2);
+          elbow.rotation.set(-0.6, 0, 0);
+          break;
         case 'proud':
           arm.rotation.set(0.12, 0, sign * 0.65);
           elbow.rotation.set(0, 0, -sign * 1.55);
@@ -770,7 +826,7 @@ export class Person extends THREE.Group {
     const idle = (pose.mood ?? 'calm') === 'calm' && !act && t % 3.4 < 1.7;
     const glance = idle && !pose.walking ? Math.sin(turnNo * 12.9) * 0.4 : 0;
     const nodBy: Partial<Record<Act, number>> = {
-      think: 0.12, bow: 0.3 * bow, cry: 0.3, shy: 0.22, nod: 0.26 * Math.max(0, Math.sin(t * 8)), stretch: -0.28, gasp: -0.12, proud: -0.14, stomp: 0.12, heart: 0.04,
+      kneel: -0.22, think: 0.12, bow: 0.3 * bow, cry: 0.3, shy: 0.22, nod: 0.26 * Math.max(0, Math.sin(t * 8)), stretch: -0.28, gasp: -0.12, proud: -0.14, stomp: 0.12, heart: 0.04,
     };
     const nod = (act && nodBy[act]) ?? (sitting ? 0.02 : 0);
     const rollBy: Partial<Record<Act, number>> = {

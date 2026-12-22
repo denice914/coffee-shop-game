@@ -2,7 +2,8 @@
 // 頭連頭髮的半徑大約 0.27。
 import * as THREE from 'three';
 import type { AccessoryId } from '../outfits.ts';
-import { bow, flower, lathe, star } from './clothes.ts';
+import { MORE } from './accessories-more.ts';
+import { bow, flower, lathe, star } from './tailor.ts';
 import { Shape, type Vec } from './shape.ts';
 
 const WHITE = '#ffffff';
@@ -14,6 +15,7 @@ const CENTER: Vec = [0, 0, 0];
 const band = (color: string): Shape => new Shape().ring(0.262, 0.014, color, { at: [0, -0.255, 0] }, Math.PI);
 
 const MODELS: Record<AccessoryId, () => Shape> = {
+  ...MORE,
   catEars: () => {
     const s = band('#3a3142');
     for (const side of [-1, 1]) {

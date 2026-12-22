@@ -122,10 +122,10 @@ const ACCESSORY_VIEWS = { hat: [0, 0.02, 0, 0.42], glasses: [0, 0, -0.06, 0.24],
 export function photoOfAccessory(id: AccessoryId, slot: keyof typeof ACCESSORY_VIEWS): string {
   let photo = photos.get(id);
   if (photo) return photo;
-  const [x, y, z, radius] = ACCESSORY_VIEWS[slot];
+  const [x, y, z, radius] = id === 'balloons' ? ([0, 0.56, -0.12, 0.62] as const) : id === 'foxTail' ? ([0.17, -0.18, -0.1, 0.36] as const) : ACCESSORY_VIEWS[slot];
   const mesh = accessoryShape(id).mesh();
-  // 背包的正面朝後，轉過來拍。
-  if (id === 'backpack') mesh.rotation.set(0, Math.PI, 0);
+  // 背包這類的正面朝後，轉過來拍。
+  if (id === 'backpack' || id === 'turtleShell' || id === 'rocketPack') mesh.rotation.set(0, Math.PI, 0);
   photos.set(id, (photo = shoot(mesh, [x, y, z], radius, 0.2)));
   return photo;
 }

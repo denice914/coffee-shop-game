@@ -166,14 +166,17 @@ export class Wardrobe {
       // 換衣服時，套裝的帽子跟著換；自己搭的帽子留著。
       const worn = isOutfit(look.body) ? OUTFITS[look.body].hat : undefined;
       const others = look.hat === worn ? undefined : look.hat;
-      const sets = OUTFIT_IDS.map((id) => {
+      const sets = BY_PRICE.map((id) => {
         const { name, hat, price } = OUTFITS[id];
         return photoCard(name, price === 0 ? '🎁 開店禮物' : owned.includes(id) ? '已擁有' : `🪙 ${price}`, look.body === id, () => view.lookPhoto({ face: 'vivi', hair: 'vivi', body: id, hat }, 'body'), () => this.change({ body: id, hat, bodyColor: undefined }));
       });
       const plain = AVATARS.map((id) => photoCard(AVATAR_NAMES[id].body, '免費', look.body === id, () => view.lookPhoto({ face: id, hair: id, body: id }, 'body'), () => this.change({ body: id, hat: others, bodyColor: undefined })));
       return [...sets, ...plain];
     }
-    return ACCESSORY_IDS.filter((id) => accessory(id).slot === tab).map((id) => {
+    // 單買的先列，套裝附贈的帽子跟著服裝的順序排在後面。
+    const list = ACCESSORY_IDS.filter((id) => accessory(id).slot === tab && !accessory(id).set).sort((a, b) => accessory(a).price - accessory(b).price);
+    if (tab === 'hat') list.push(...BY_PRICE.map((id) => OUTFITS[id].hat));
+    return list.map((id) => {
       const { name, price, set } = accessory(id);
       const note = owned.includes(id) ? '已擁有' : set && isOutfit(set) ? `買${OUTFITS[set].name}就送` : `🪙 ${price}`;
       const on = look[tab] === id;
@@ -182,6 +185,8 @@ export class Wardrobe {
   }
 }
 
+/** 送的在最前面，再來從便宜排到貴 */
+const BY_PRICE = [...OUTFIT_IDS].sort((a, b) => OUTFITS[a].price - OUTFITS[b].price);
 const priceOf = (id: OwnedId): number => (isOutfit(id) ? OUTFITS[id].price : accessory(id).price);
 const nameOf = (id: OwnedId): string => (isOutfit(id) ? OUTFITS[id].name : accessory(id).name);
 

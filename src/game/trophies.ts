@@ -29,6 +29,7 @@ export interface Progress {
   places: readonly string[];
   decors: readonly string[];
   owned: readonly string[];
+  petHome: readonly string[];
   record: Tally;
 }
 
@@ -96,7 +97,7 @@ export function measureOf(p: Progress, measure: Measure): number {
     case 'decors':
       return new Set([...p.places, ...p.decors]).size;
     case 'pets':
-      return p.shop.pets?.length ?? 0;
+      return (p.shop.pets?.length ?? 0) + p.petHome.length;
     case 'furniture':
       return layoutOf(p.shop).items.filter((i) => !i.away).length;
     case 'outfits':

@@ -178,6 +178,12 @@ export class Crew {
     if (this.stray) this.stray.pet.visible = visible;
   }
 
+  /** 演故事時，站在舞台上的店員和寵物先藏起來；演完傳 () => false 全部放回來 */
+  mask(hidden: (at: Point) => boolean): void {
+    for (const p of [...this.pets, ...this.guestPets.values(), ...(this.stray ? [this.stray] : [])]) p.pet.visible = !hidden(p);
+    for (const s of this.staff) if (s.person) s.person.visible = !hidden(s);
+  }
+
   // ---------- 被點到 ----------
 
   /** 寵物跑到玩家身邊撒嬌 */
@@ -640,7 +646,7 @@ export class Crew {
     const kind = PETS[p.id].kind;
     return this.layout!.items.flatMap((item) => {
       const rest = KINDS[item.kind].rest;
-      if (!rest || item.away || (rest.for !== 'any' && rest.for !== kind)) return [];
+      if (!rest || item.away || (rest.for !== 'any' && rest.for !== (kind === 'critter' ? 'dog' : kind))) return [];
       return rest.spots.flatMap(([sx, h, sy]) => {
         const at = { x: item.x + (item.flip ? -sx : sx), y: item.y + sy };
         if (this.pets.some((o) => o !== p && o.bed && far(o.bed.at, at) < 0.2)) return [];

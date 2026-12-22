@@ -24,6 +24,7 @@ import { CUP_IDS, FREE_CUPS, FREE_SIGNS, SIGN_IDS, checkBrand, type CupId, type 
 import { KEEP_PHOTOS, KEEP_POSTS, type Post } from './social.ts';
 import { RATING_DAYS, ratingsFrom, type Rating } from './reviews.ts';
 import { PLACES as AWARD_PLACES, type Award } from './contest.ts';
+import { checkPages, type DiaryPage } from './diary.ts';
 
 /** 單人和雙人（自己當店長）的店分開存 */
 let KEY = 'coffee-save-solo';
@@ -38,6 +39,7 @@ const OLD_COOP_PHOTOS = 'coffee-photos-coop';
 export function useCoopSlot(friend: string): void {
   KEY = `coffee-save-coop-${friend}`;
   PHOTO_KEY = `coffee-photos-coop-${friend}`;
+  DIARY_KEY = `coffee-diary-coop-${friend}`;
   readOnly = false;
   try {
     const old = localStorage.getItem(OLD_COOP_KEY);
@@ -99,6 +101,8 @@ export interface Save {
   week: WeekSave;
   /** 雇用的店員和排班 */
   staff: StaffSave;
+  /** 養了、但現在在家休息的寵物（店裡的在 shop.pets） */
+  petHome: PetId[];
   /** 每隻寵物的心情和親密度 */
   petCare: Partial<Record<PetId, PetCare>>;
   /** 菜園：每一格種了什麼（null 是空地） */
@@ -130,6 +134,8 @@ export interface Save {
   /** 比賽拿過的獎；最後一次參加的是第幾天的比賽 */
   awards: Award[];
   contest: number;
+  /** 店長日記，新的在前面；照片另外存 */
+  diary: DiaryPage[];
 }
 
 export interface PartySave {
@@ -161,7 +167,7 @@ export interface StaffSave {
 export const newWeek = (index: number): WeekSave => ({ index, tally: newWeekTally(), claimed: [], bonus: false });
 export const newStaff = (): StaffSave => ({ hired: Object.values(STARTERS), roles: { ...STARTERS }, looks: {}, xp: {}, lesson: {} });
 
-export const newSave = (): Save => ({ version: 2, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petCare: {}, garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], followers: 0, posts: [], awards: [], contest: 0 });
+export const newSave = (): Save => ({ version: 2, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petHome: [], petCare: {}, garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], followers: 0, posts: [], awards: [], contest: 0, diary: [] });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
@@ -335,8 +341,11 @@ export function parseSave(text: string): Save | null {
     // 第 1 版還沒有廚房：家具跟著店面往前移，再送一份開店食材。
     const old = data.version === 1;
     const items = checkItems(level, saved.items, old ? KITCHEN : 0);
-    const owned: unknown[] | undefined = saved.pets;
-    const pets: PetId[] = Array.isArray(owned) ? [...new Set(owned.filter((id): id is PetId => PET_IDS.includes(id as PetId)))].slice(0, petLimit(level)) : [];
+    // 店裡住不下的寵物回家休息，不會不見
+    const known = (ids: unknown): PetId[] => (Array.isArray(ids) ? ids.filter((id): id is PetId => PET_IDS.includes(id as PetId)) : []);
+    const allPets = [...new Set([...known(saved.pets), ...known(data.petHome)])];
+    const pets = [...new Set(known(saved.pets))].slice(0, petLimit(level));
+    const petHome = allPets.filter((id) => !pets.includes(id));
     const bought: unknown = data.decors;
     const decors = STYLE_DECOR_IDS.filter((id) => Array.isArray(bought) && bought.includes(id));
     const decor: DecorId | undefined = saved.decor && ownsDecor({ places, decors }, saved.decor) ? saved.decor : undefined;
@@ -356,6 +365,7 @@ export function parseSave(text: string): Save | null {
       dishes: checkCounts(ITEM_IDS, data.dishes),
       week: checkWeek(data.week, data.day!),
       staff: checkStaff(data.staff, wardrobe),
+      petHome,
       petCare: checkCare(data.petCare),
       garden: checkGarden(data.garden),
       reviews,
@@ -378,6 +388,7 @@ export function parseSave(text: string): Save | null {
       posts: checkPosts(data.posts),
       awards: checkAwards(data.awards),
       contest: isCount(data.contest) ? data.contest : 0,
+      diary: checkPages(data.diary),
     };
   } catch {
     return null;
@@ -419,12 +430,75 @@ export function writePhotos(photos: Photo[]): boolean {
   return false;
 }
 
+// ---------- 日記的照片 ----------
+
+let DIARY_KEY = 'coffee-diary-solo';
+
+/** 日記的照片：只有重要的日子才有 */
+export interface DiaryPhoto extends Photo {
+  /** 越大越捨不得丟：第一張 9、故事 5、紀念日 4、派對 3、節日 2 */
+  worth: number;
+}
+
+/** 最多留幾張 */
+export const KEEP_DIARY_PHOTOS = 12;
+
+/** 放進一張新的；太多時丟掉最不重要、最舊的（同一天只留一張比較重要的） */
+export function addDiaryPhoto(photos: readonly DiaryPhoto[], photo: DiaryPhoto): DiaryPhoto[] {
+  const same = photos.find((p) => p.day === photo.day);
+  // 第一張永遠留著；同一天又有故事或合照，就換成那張，一樣永遠留著
+  const first = same?.worth === 9 && photo.worth >= 3;
+  if (same && same.worth > photo.worth && !first) return [...photos];
+  const all = [first ? { ...photo, worth: 9 } : photo, ...photos.filter((p) => p.day !== photo.day)].sort((a, b) => b.day - a.day);
+  while (all.length > KEEP_DIARY_PHOTOS) all.splice(leastWorth(all), 1);
+  return all;
+}
+
+const leastWorth = (photos: readonly DiaryPhoto[]): number => {
+  const least = Math.min(...photos.map((p) => p.worth));
+  return photos.map((p) => p.worth).lastIndexOf(least);
+};
+
+export function loadDiaryPhotos(): DiaryPhoto[] {
+  try {
+    const data = JSON.parse(localStorage.getItem(DIARY_KEY) ?? '[]') as unknown;
+    if (!Array.isArray(data)) return [];
+    return data
+      .filter((p: Partial<DiaryPhoto> | null) => p && isCount(p.day) && isCount(p.worth) && typeof p.src === 'string' && p.src.startsWith('data:image/jpeg'))
+      .slice(0, KEEP_DIARY_PHOTOS) as DiaryPhoto[];
+  } catch {
+    return [];
+  }
+}
+
+/** 存不下就先丟最不重要的；回傳真正留下來的 */
+export function writeDiaryPhotos(photos: readonly DiaryPhoto[]): DiaryPhoto[] {
+  const kept = [...photos];
+  if (readOnly) return kept;
+  for (;;) {
+    try {
+      localStorage.setItem(DIARY_KEY, JSON.stringify(kept));
+      return kept;
+    } catch {
+      if (kept.length === 0) return kept;
+      kept.splice(leastWorth(kept), 1);
+    }
+  }
+}
+
 export function writeSave(save: Save): boolean {
   if (readOnly) return true;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(save));
-    return true;
-  } catch {
-    return false;
+  const text = JSON.stringify(save);
+  for (;;) {
+    try {
+      localStorage.setItem(KEY, text);
+      return true;
+    } catch {
+      // 手機空間滿了：先丟日記的照片，進度比較重要
+      const photos = loadDiaryPhotos();
+      if (photos.length === 0) return false;
+      photos.splice(leastWorth(photos), 1);
+      writeDiaryPhotos(photos);
+    }
   }
 }

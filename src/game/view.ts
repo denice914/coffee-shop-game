@@ -18,7 +18,8 @@ import { ShelfGoods } from './scene/goods.ts';
 import { Overlay, bubbleAt, incidentAt } from './scene/overlay.ts';
 import { AVATARS, ROLE_IDS, accessory, type AccessoryId, type AvatarName, type Look, type Looks, type Role } from './outfits.ts';
 import { DressingRoom } from './scene/dressing.ts';
-import { Person, isLoaded, type Act, type Mood, type Pose } from './scene/people.ts';
+import { passerby, stylesOf, type Style } from './passersby.ts';
+import { Person, isLoaded, prepareOutfit, type Act, type Mood, type Pose } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildRoom, caseSpots, itemObject, type ItemObject, type Room } from './scene/room.ts';
 import { HAND, Shape, picture, solid } from './scene/shape.ts';
@@ -31,6 +32,9 @@ import type { DecorId } from './decors.ts';
 import { decorOf, layoutOf, type Shop } from './shop.ts';
 import { DAY_SECONDS, HELPER, cookSeconds, customerAt, isBlackout, isBurnt, isSmoking, isUseful, needsFix, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
 import { duskAt, sunAt } from './clock.ts';
+import type { GuestId } from './guests.ts';
+import { starsOf, sceneOf, type Beat, type Programme } from './scenes.ts';
+import { SCENE_PITCH, Theatre, blocks } from './scene/theatre.ts';
 import { EMOTES, REPLY_RANGE, pickReply, type EmoteId } from './emotes.ts';
 
 const DUSK = new THREE.Color('#ffb07a');
@@ -206,7 +210,6 @@ interface Puff {
   drift: THREE.Vector3;
 }
 
-const isBoy = (name: AvatarName): boolean => name === 'boy' || name === 'fumiriya';
 /** 店裡的人沒用到的臉，留給客人 */
 const guestsFor = (looks: Looks): AvatarName[] => AVATARS.filter((name) => (Object.keys(looks) as Role[]).every((role) => looks[role].face !== name));
 
@@ -574,6 +577,96 @@ export class View {
     this.crew.react(me, id, (at, reply, delay) => this.later.push({ at: this.time + delay, run: () => this.overlay.emote(at, 2.05, EMOTES[reply].icon) }));
   }
 
+  // ---------- 演故事 ----------
+
+  /** 正在演的故事 */
+  private theatre: Theatre | null = null;
+  /** 上台的熟客；店裡的本人先藏起來 */
+  private onStage = new Set<GuestId>();
+  /** 大合照：店員和寵物都到前面來，原地的先藏起來 */
+  private everyone = false;
+
+  /** 搭好舞台，等人物都準備好；cast 是要一起上台的玩家和店員 */
+  openScene(programme: Programme, state: GameState): Promise<unknown> {
+    this.closeScene();
+    const scene = sceneOf(programme);
+    const stars = starsOf(programme);
+    const looks = (ids: GuestId[]) => ids.map((id) => REGULARS[id].look);
+    const players = scene.audience ? state.players.map((p) => (p.id === HELPER ? this.looks.helper : (this.playerLooks[p.id] ?? this.looks.me))) : [];
+    this.everyone = programme.kind === 'photo';
+    const pair = stars && ([REGULARS[stars[0]].look, REGULARS[stars[1]].look] as [Look, Look]);
+    const staff = this.everyone ? [this.looks.drink, this.looks.dessert] : [];
+    this.onStage = new Set([...(stars ?? []), ...programme.crowd]);
+    this.overlay.stage(true);
+    this.later = [];
+    this.theatre = new Theatre(scene, { pair, crowd: [...players, ...staff, ...looks(programme.crowd)], pets: this.everyone ? (state.shop.pets ?? []) : [] }, this.stage.layout, (at, height, icon) => this.overlay.cue(at, height, icon));
+    this.scene.add(this.theatre.root);
+    return this.theatre.ready;
+  }
+
+  /** 演下一拍；坐著的客人也一起反應 */
+  cueScene(beat: Beat): void {
+    this.theatre?.cue(beat, this.time);
+    if (!beat.crowd) return;
+    for (const [key, actor] of this.people) if (key.startsWith('c')) this.act(actor, beat.crowd, false, Math.random() * 0.6);
+  }
+
+  /** 主角走到定位了沒有 */
+  get sceneSettled(): boolean {
+    return this.theatre?.settled ?? true;
+  }
+
+  /** 馬上站到定位 */
+  settleScene(): void {
+    this.theatre?.settle();
+  }
+
+  closeScene(): void {
+    const { theatre } = this;
+    if (!theatre) return;
+    this.theatre = null;
+    this.scene.remove(theatre.root);
+    theatre.dispose();
+    this.overlay.stage(false);
+    this.stage.layout.items.forEach((item, i) => (this.stage.furniture[i]!.root.visible = !item.away));
+    for (const spots of this.stage.served) for (const spot of spots) spot.visible = true;
+    for (const actor of this.people.values()) actor.person.visible = true;
+    this.crew.mask(() => false);
+    this.placeCamera();
+  }
+
+  /** 每一格：舞台上和擋在鏡頭前的東西先藏起來，鏡頭對著舞台 */
+  private runScene(theatre: Theatre, state: GameState, dt: number): void {
+    theatre.update(dt, this.time);
+    const { items, tables } = this.stage.layout;
+    items.forEach((item, i) => {
+      if (blocks(item, theatre.center.x)) this.stage.furniture[i]!.root.visible = false;
+    });
+    // 收起來的座位，桌上的餐點和坐著的客人也一起收
+    const cleared = tables.map((t) => blocks(t, theatre.center.x));
+    cleared.forEach((hidden, seat) => {
+      if (!hidden) return;
+      this.stage.dishes[seat]!.visible = false;
+      for (const spot of this.stage.served[seat]!) spot.visible = false;
+    });
+    for (const [key, actor] of this.people) if (key.startsWith('p-')) actor.person.visible = false;
+    for (const c of state.customers) {
+      const actor = this.people.get(`c${state.day}-${c.id}`);
+      if (actor) actor.person.visible = !(c.guest && this.onStage.has(c.guest)) && (actor.free ? !theatre.covers(c) : !cleared[c.seat!]);
+    }
+    this.crew.mask(this.everyone ? () => true : (at) => theatre.covers(at));
+    this.aimScene(0, 1);
+  }
+
+  /** 演出的鏡頭：對著舞台；up 往上抬多少，back 退後幾倍 */
+  private aimScene(up: number, back: number): void {
+    const { x, y, z, distance } = this.theatre!.shot(this.camera.aspect, Math.tan((FOV * Math.PI) / 360));
+    const far = distance * back;
+    this.camera.position.set(x, y + up + Math.sin(SCENE_PITCH) * far, z + Math.cos(SCENE_PITCH) * far);
+    this.camera.lookAt(new THREE.Vector3(x, y + up, z));
+    this.camera.updateMatrixWorld(true);
+  }
+
   // ---------- 互動 ----------
 
   /** 讓一件互動家具動起來；正在動的就從頭開始。 */
@@ -650,13 +743,16 @@ export class View {
     const today = dayInfo(state.day);
     this.weather.set(this.arranging ? 'sunny' : today.weather, this.arranging ? null : today.festival, this.stage.layout);
     const open = state.phase === 'open' && !this.arranging;
-    this.lighting(state.phase === 'closed' && !this.arranging, this.arranging ? 'sunny' : today.weather, open ? 1 - state.timeLeft / DAY_SECONDS : null, open && isBlackout(state));
+    const { theatre } = this;
+    if (theatre) this.lighting(theatre.light !== 'day', 'sunny', theatre.light === 'day' ? 0.2 : null, theatre.light === 'dark');
+    else this.lighting(state.phase === 'closed' && !this.arranging, this.arranging ? 'sunny' : today.weather, open ? 1 - state.timeLeft / DAY_SECONDS : null, open && isBlackout(state));
     this.stage.ship.visible = state.phase === 'open' && (state.order !== null || state.party !== null) && !this.arranging;
     if (live && !this.arranging) {
       this.crew.update(state, dt, this.time);
       this.updateShows(dt);
       this.weather.update(dt, this.time);
     }
+    this.prepareGuests(state.day, dt);
     this.updatePeople(state, dt);
     if (this.later.length > 0) {
       const due = this.later.filter((l) => l.at <= this.time);
@@ -664,10 +760,12 @@ export class View {
       for (const l of due) l.run();
     }
     this.updateThings(state, live ? dt : 0);
+    if (theatre) this.runScene(theatre, state, live ? dt : 0);
     this.shadowTurn = !this.shadowTurn;
     this.renderer.shadowMap.needsUpdate = this.shadowTurn;
     this.renderer.render(this.scene, this.camera);
-    this.overlay.draw(state, dt);
+    if (theatre) this.overlay.drawScene(live ? dt : 0);
+    else this.overlay.draw(state, dt);
   }
 
   // ---------- 鏡頭與效能 ----------
@@ -843,15 +941,39 @@ export class View {
     return photoOfCup(cup, color);
   }
 
-  /** 拍一張現在店裡的樣子（不含泡泡和文字），縮小成 JPEG */
-  snapshot(width = 480): string {
+  /** 拍一張現在店裡的樣子（不含泡泡和文字），縮小成 JPEG；給 aspect 就只留中間那一塊 */
+  snapshot(width = 480, aspect = this.width / Math.max(1, this.height)): string {
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
     const canvas = document.createElement('canvas');
     canvas.width = width;
-    canvas.height = Math.round((width * this.height) / Math.max(1, this.width));
-    canvas.getContext('2d')!.drawImage(this.canvas, 0, 0, canvas.width, canvas.height);
+    canvas.height = Math.round(width / aspect);
+    const full = this.canvas.width / Math.max(1, this.canvas.height);
+    const w = this.canvas.width * Math.min(1, aspect / full);
+    const h = this.canvas.height * Math.min(1, full / aspect);
+    canvas.getContext('2d')!.drawImage(this.canvas, (this.canvas.width - w) / 2, (this.canvas.height - h) / 2, w, h, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/jpeg', 0.72);
+  }
+
+  /** 演出的照片：少拍一點地板，人才會在照片中間；全店大合照要退後一點，兩邊的人才不會被切掉 */
+  scenePhoto(width: number, aspect: number, everyone: boolean): string {
+    this.aimScene(everyone ? 0.4 : 0.46, everyone ? 1.2 : 1);
+    const src = this.snapshot(width, aspect);
+    this.aimScene(0, 1);
+    return src;
+  }
+
+  /** 拍整間店：不管玩家怎麼拖曳縮放，都用自動對好的位置拍 */
+  shopPhoto(width: number, aspect: number): string {
+    const { pan, zoom } = this;
+    this.pan = { x: 0, z: 0 };
+    this.zoom = 1.12;
+    this.placeCamera();
+    const src = this.snapshot(width, aspect);
+    this.pan = pan;
+    this.zoom = zoom;
+    this.placeCamera();
+    return src;
   }
 
   goodsPhoto(id: GoodsId): string {
@@ -1010,7 +1132,7 @@ export class View {
 
     for (const c of state.customers) {
       // 每天的客人編號會重來，所以連同日期一起當名字。
-      const actor = this.actor(`c${state.day}-${c.id}`, () => new Person(c.guest ? REGULARS[c.guest].look : this.guestLook(c), 'shop'), c);
+      const actor = this.actor(`c${state.day}-${c.id}`, () => new Person(c.guest ? REGULARS[c.guest].look : this.guestLook(c, state.day), 'shop'), c);
       const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving';
       actor.free = !sitting;
       const angle = c.seat !== null && this.stage.layout.tables[c.seat]?.flip ? FLIPPED_ANGLE : SIT_ANGLE;
@@ -1080,16 +1202,28 @@ export class View {
     });
   }
 
-  /** 客人的長相避開店裡的人；髮型和衣服偶爾和別人交換，看起來就不會都一樣。 */
-  private guestLook({ id, look, special }: Customer): Look {
+  /** 先做好今天客人會穿的衣服，一次一套，不要擠在同一格 */
+  private styles: { day: number; todo: Style[]; wait: number } = { day: 0, todo: [], wait: 0 };
+
+  private prepareGuests(day: number, dt: number): void {
+    const { styles } = this;
+    if (styles.day !== day) this.styles = { day, todo: stylesOf(day), wait: 1 };
+    else if (styles.todo.length > 0 && (styles.wait -= dt) <= 0) {
+      const { body, color } = styles.todo.shift()!;
+      styles.wait = 0.4;
+      void prepareOutfit(body, color).catch(() => {});
+    }
+  }
+
+  /** 客人的長相避開店裡的人；髮型、衣服和配件每位都不一樣。 */
+  private guestLook({ id, look, special }: Customer, day: number): Look {
     // 人物檔在背景下載；還沒下載好的長相先不用，客人才不會晚一步才出現。
     const ready = this.guests.filter(isLoaded);
     const guests = ready.length > 0 ? ready : this.guests;
     const face = guests[look % guests.length]!;
-    const alike = guests.filter((name) => isBoy(name) === isBoy(face));
-    const other = (step: number) => (id % 3 === 0 ? face : alike[(id + step) % alike.length]!);
+    const dressed = passerby(day, id, face, AVATARS.filter(isLoaded));
     // 特別客人穿戴固定的衣服和配件，一眼就認得出來。
-    return { face, hair: other(0), body: other(1), ...(special && SPECIALS[special].look) };
+    return special ? { face, hair: dressed.hair, ...SPECIALS[special].look } : dressed;
   }
 
   private playAct(item: number): Act {

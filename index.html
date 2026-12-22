@@ -39,6 +39,13 @@
       </div>
     </div>
     <button id="recenter" class="pill" aria-label="畫面回到中間" hidden>🎯 回到中間</button>
+    <div id="scene" hidden>
+      <span id="scene-title"></span>
+      <button id="scene-skip">跳過 ⏭</button>
+      <div id="scene-caption"><p id="scene-text"></p><i>點一下繼續 ▸</i></div>
+      <div id="scene-flash"></div>
+    </div>
+    <div id="fade"></div>
     <div id="emotes" hidden></div>
     <div id="dock" hidden>
       <button data-station="drink"><i>☕</i><b>飲品製作</b></button>
@@ -172,7 +179,10 @@
         <h2 id="result-title"></h2>
         <table id="result-table"></table>
         <p id="result-note"></p>
-        <button id="to-evening" class="big">打烊收店</button>
+        <div class="row">
+          <button id="to-diary" class="big second">📔 今天的日記</button>
+          <button id="to-evening" class="big">打烊收店</button>
+        </div>
       </div>
     </div>
 
@@ -295,6 +305,19 @@
         </header>
         <div id="trophies-cards" class="cards"></div>
       </div>
+    </div>
+
+    <div id="diary" hidden>
+      <button id="diary-prev" aria-label="前一頁">◀</button>
+      <div id="diary-book">
+        <div id="diary-left" class="leaf"></div>
+        <div id="diary-right" class="leaf"></div>
+      </div>
+      <button id="diary-next" aria-label="後一頁">▶</button>
+      <button id="diary-close" class="big">合上日記</button>
+    </div>
+    <div id="diary-zoom" hidden>
+      <figure><img id="diary-zoom-img" alt="日記的照片" /><figcaption id="diary-zoom-text"></figcaption></figure>
     </div>
 
     <div id="arrange" hidden>

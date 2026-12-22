@@ -35,6 +35,7 @@ export class Overlay {
   /** 雙人模式：另一位玩家的編號和頭上的名字 */
   partner: { id: string; name: string } | null = null;
   private floaters: Floater[] = [];
+  private staging = false;
   private time = 0;
   private width = 0;
   private height = 0;
@@ -87,16 +88,36 @@ export class Overlay {
   }
 
   say(at: Point, text: string, color = '#8a3d62'): void {
+    if (this.staging) return;
     this.floaters.push({ x: at.x, y: at.y, text, color, age: 0, height: 2.1, size: 17 });
   }
 
-  /** 頭上冒出一個小圖示 */
   /** 試衣間打開時，清掉店裡的泡泡和文字。 */
   clear(): void {
     this.ctx.clearRect(0, 0, this.width, this.height);
   }
 
+  /** 演故事時：客人的泡泡和工作提示都不畫，只留頭上冒出來的小圖示 */
+  drawScene(dt: number): void {
+    this.time += dt;
+    this.ctx.clearRect(0, 0, this.width, this.height);
+    this.drawFloaters(dt);
+  }
+
+  /** 開演和演完時：把還飄著的字和圖示收掉；演的時候店裡其他人不冒圖示 */
+  stage(on: boolean): void {
+    this.floaters = [];
+    this.staging = on;
+  }
+
+  /** 演員頭上的圖示 */
+  cue(at: Point, height: number, icon: string): void {
+    this.floaters.push({ x: at.x, y: at.y, text: icon, color: '#d6336c', age: 0, height, size: 30 });
+  }
+
+  /** 頭上冒出一個小圖示 */
   emote(at: Point, height: number, icon: string): void {
+    if (this.staging) return;
     this.floaters.push({ x: at.x, y: at.y, text: icon, color: '#d6336c', age: 0, height, size: 22 });
   }
 
