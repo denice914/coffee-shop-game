@@ -33,9 +33,9 @@ export const LOOKS = 6;
 /** 店員在 players 裡的編號；店員由規則自動指揮，不收玩家的操作 */
 export const HELPER = 'helper';
 
-const PLAYER_SPEED = 5.5;
-const HELPER_SPEED = 4;
-const CUSTOMER_SPEED = 2.8;
+const PLAYER_SPEED = 6.4;
+const HELPER_SPEED = 4.6;
+const CUSTOMER_SPEED = 3.2;
 const MAX_TASKS = 6;
 const EAT_SECONDS = 6;
 /** 站在貨架前看多久 */

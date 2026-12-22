@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { COUNTER_HEIGHT, COUNTER_Y, DOOR, QUEUE, WALL, MACHINE_DEPTH, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
 import { MACHINE_IDS, machineAt, machinesOn, type MachineId, type PrepId } from './kitchen.ts';
 import { MACHINE_HEIGHT, MACHINE_SCALE, STEAMY, machinePart, machineShape, ovenGlow, type Motion } from './scene/machines.ts';
-import { KINDS, type ItemKind, type PlayKind } from './furniture.ts';
+import { KINDS, SHOP_SCALE, type ItemKind, type PlayKind } from './furniture.ts';
 import { shelved, type GoodsId } from './goods.ts';
 import type { ItemId, StationId } from './menu.ts';
 import { isReachable } from './nav.ts';
@@ -47,6 +47,8 @@ export type Hit = { kind: 'menu'; station: StationId } | { kind: 'machine'; mach
 /** 兩個人站得比這個近，畫面上就往旁邊讓一點；最多讓 SPREAD_MAX */
 const SPREAD = 0.62;
 const SPREAD_MAX = 0.4;
+/** 店裡的桌面多高 */
+const TABLE_TOP = 0.69 * SHOP_SCALE;
 
 interface Actor {
   person: Person;
@@ -291,7 +293,7 @@ export class View {
     shadow.normalBias = 0.03;
     shadow.radius = 4;
     this.lamps = Array.from({ length: 4 }, () => new THREE.PointLight('#ffb55a', 0, 9, 1.6));
-    const helpers = { drink: new Person(looks.drink, 'shop'), dessert: new Person(looks.dessert, 'shop') };
+    const helpers = { drink: shopPerson(looks.drink), dessert: shopPerson(looks.dessert) };
     this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, helpers.drink, helpers.dessert);
     this.outline.rotation.x = -Math.PI / 2;
     this.outline.visible = false;
@@ -330,7 +332,7 @@ export class View {
       if (looks[role] === this.looks[role]) continue;
       if (role === 'drink' || role === 'dessert') {
         const staff = this.crew.staff.find((s) => s.id === role)!;
-        const person = new Person(looks[role], 'shop');
+        const person = shopPerson(looks[role]);
         person.position.copy(staff.person!.position);
         this.scene.remove(staff.person!);
         staff.person!.dispose();
@@ -410,7 +412,8 @@ export class View {
     const dirty = dirtyDishes();
     const dishes = tables.map((t) => {
       const mesh = dirty.mesh();
-      mesh.position.set(t.x, 0.69, t.y + 0.1);
+      mesh.position.set(t.x, TABLE_TOP, t.y + 0.1);
+      mesh.scale.setScalar(SHOP_SCALE);
       root.add(mesh);
       return mesh;
     });
@@ -496,7 +499,7 @@ export class View {
       place,
       room,
       slots: { drink: counterSpots('drink'), dessert: counterSpots('dessert') },
-      served: tables.map((t) => [0.3, -0.12].map((dz) => spot(t.x + (t.flip ? 0.12 : -0.12), 0.69, t.y + dz, 1.15))),
+      served: tables.map((t) => [0.28, -0.11].map((dz) => spot(t.x + (t.flip ? 0.11 : -0.11), TABLE_TOP, t.y + dz, 1.08))),
       dishes,
       furniture,
       goods,
@@ -565,16 +568,16 @@ export class View {
     const actor = me && this.people.get(`p-${me.id}`);
     if (!me || !actor) return;
     this.act(actor, id, true);
-    this.overlay.emote(me, 2.1, EMOTES[id].icon);
+    this.overlay.emote(me, 1.92, EMOTES[id].icon, true);
     const near = [...this.people].filter(([key, other]) => other !== actor && (key.startsWith('c') || key.startsWith('p-')) && Math.hypot(other.x - me.x, other.y - me.y) < REPLY_RANGE);
     near.sort(([, a], [, b]) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y));
     near.slice(0, 5).forEach(([, other], i) => {
       const reply = pickReply(id);
       const delay = 0.45 + i * 0.3;
       this.act(other, reply, false, delay);
-      this.later.push({ at: this.time + delay, run: () => this.overlay.emote(other, 2.1, EMOTES[reply].icon) });
+      this.later.push({ at: this.time + delay, run: () => this.overlay.emote(other, 1.92, EMOTES[reply].icon) });
     });
-    this.crew.react(me, id, (at, reply, delay) => this.later.push({ at: this.time + delay, run: () => this.overlay.emote(at, 2.05, EMOTES[reply].icon) }));
+    this.crew.react(me, id, (at, reply, delay) => this.later.push({ at: this.time + delay, run: () => this.overlay.emote(at, 1.88, EMOTES[reply].icon) }));
   }
 
   // ---------- 演故事 ----------
@@ -1132,7 +1135,7 @@ export class View {
 
     for (const c of state.customers) {
       // 每天的客人編號會重來，所以連同日期一起當名字。
-      const actor = this.actor(`c${state.day}-${c.id}`, () => new Person(c.guest ? REGULARS[c.guest].look : this.guestLook(c, state.day), 'shop'), c);
+      const actor = this.actor(`c${state.day}-${c.id}`, () => shopPerson(c.guest ? REGULARS[c.guest].look : this.guestLook(c, state.day)), c);
       const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving';
       actor.free = !sitting;
       const angle = c.seat !== null && this.stage.layout.tables[c.seat]?.flip ? FLIPPED_ANGLE : SIT_ANGLE;
@@ -1146,7 +1149,7 @@ export class View {
     }
 
     for (const p of state.players) {
-      const actor = this.actor(`p-${p.id}`, () => new Person(p.id === HELPER ? this.looks.helper : (this.playerLooks[p.id] ?? this.looks.me), 'shop'), p);
+      const actor = this.actor(`p-${p.id}`, () => shopPerson(p.id === HELPER ? this.looks.helper : (this.playerLooks[p.id] ?? this.looks.me)), p);
       // 打烊後的店員自己在店裡逛，位置由 crew 決定。
       const stroll = p.id === HELPER && state.phase === 'closed' ? this.crew.staff.find((s) => s.id === 'helper' && s.out) : undefined;
       const walking = this.moveActor(actor, stroll ?? p, stroll ? stroll.angle : this.playerAngle(p), dt);
@@ -1245,7 +1248,7 @@ export class View {
   /** 客人的表情、手勢和頭上的小圖示：看現在的階段、剩下的耐心，還有店裡發生什麼事。 */
   private guestPose(c: Customer, actor: Actor, walking: boolean): Pose {
     const { time } = this;
-    const emote = (icon: string) => this.overlay.emote(c, c.state === 'queue' ? 2.2 : 2, icon);
+    const emote = (icon: string) => this.overlay.emote(c, c.state === 'queue' ? 2 : 1.82, icon);
     if (actor.state !== c.state) {
       if (c.state === 'eating') {
         // 東西送來：先驚喜，熟客會比心，其他人有時拍手
@@ -1556,7 +1559,7 @@ export class View {
 function moveShow(root: THREE.Group, { x, y, flip }: Item, kind: PlayKind, k: number, age: number): void {
   const ease = k * k * (3 - 2 * k);
   const side = flip ? -1 : 1;
-  const stretch = (tall: number) => root.scale.set(side * (2 - tall), tall, 2 - tall);
+  const stretch = (tall: number) => root.scale.set(side * (2 - tall), tall, 2 - tall).multiplyScalar(SHOP_SCALE);
   switch (kind) {
     case 'spin':
       root.rotation.y = ease * Math.PI * 6;
@@ -1592,8 +1595,8 @@ function moveShow(root: THREE.Group, { x, y, flip }: Item, kind: PlayKind, k: nu
       // 前後搖，越來越慢；底部是弧形，搖的時候稍微往前後滾
       const tilt = Math.sin(age * 5) * 0.22 * (1 - k);
       root.rotation.x = tilt;
-      root.position.z = y + tilt * 1.2;
-      root.position.y = 1.2 * (1 - Math.cos(tilt));
+      root.position.z = y + tilt * 1.2 * SHOP_SCALE;
+      root.position.y = 1.2 * SHOP_SCALE * (1 - Math.cos(tilt));
       break;
     }
     case 'wish':
@@ -1602,11 +1605,19 @@ function moveShow(root: THREE.Group, { x, y, flip }: Item, kind: PlayKind, k: nu
   }
 }
 
+/** 店裡的人和家具一樣縮小一點；試衣間和演故事時維持原來的大小 */
+function shopPerson(look: Look): Person {
+  const person = new Person(look, 'shop');
+  person.scale.setScalar(SHOP_SCALE);
+  return person;
+}
+
 function putItem({ root }: ItemObject, { x, y, flip, away, kind }: Item): void {
   const { mount, lift = 0 } = KINDS[kind];
   root.position.set(x, lift, y);
   // 牆面裝飾的模型正面朝 +z，轉過來貼在左牆上。
   root.rotation.set(0, mount === 'wall' ? Math.PI / 2 : 0, 0);
-  root.scale.set(flip ? -1 : 1, 1, 1);
+  const size = mount ? 1 : SHOP_SCALE;
+  root.scale.set(flip ? -size : size, size, size);
   root.visible = !away;
 }

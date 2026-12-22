@@ -1,7 +1,7 @@
 // 店裡會自己走動的角色：咖啡師、甜點師（沒訂單時走出吧台）、打烊後的店員，還有寵物。
 // 只影響畫面，不影響規則，所以用一般的亂數就好。
 import type * as THREE from 'three';
-import { KINDS } from '../furniture.ts';
+import { KINDS, SHOP_SCALE } from '../furniture.ts';
 import { COUNTER_Y, DOOR, KITCHEN, START, atMachine, boxOf, chair, type Layout, type Point } from '../layout.ts';
 import { machineAt, machinesOn, type MachineId } from '../kitchen.ts';
 import type { StationId } from '../menu.ts';
@@ -167,7 +167,10 @@ export class Crew {
       const old = this.pets.find((p) => p.id === id);
       const at = old ? this.nearest(old) : this.spot();
       const body: PetBody = old ?? { id, pet: new Pet(id), x: 0, y: 0, path: [], wait: 1, angle: CAMERA_ANGLE, mood: 'stand', love: 0, icon: 0 };
-      if (!old) this.scene.add(body.pet);
+      if (!old) {
+        body.pet.scale.setScalar(SHOP_SCALE);
+        this.scene.add(body.pet);
+      }
       return Object.assign(body, { x: at.x, y: at.y, path: [], wait: random(0.5, 3), bed: undefined });
     });
   }
@@ -215,7 +218,7 @@ export class Crew {
       body.back = back;
       body.love = 3;
       body.mood = 'walk';
-      this.events.emote(player, 2.05, '🎾');
+      this.events.emote(player, 1.88, '🎾');
       return;
     }
     this.callPet(index, player);
@@ -299,7 +302,7 @@ export class Crew {
     if (!this.stray || this.stray.day !== state.day) {
       if (this.stray) this.dropStray();
       const pet = new Pet('stray');
-      pet.scale.setScalar(0.85);
+      pet.scale.setScalar(0.85 * SHOP_SCALE);
       this.scene.add(pet);
       this.stray = { pet, x: inc.x, y: inc.y, angle: CAMERA_ANGLE, icon: 2, day: state.day };
     }
@@ -357,7 +360,7 @@ export class Crew {
       let g = this.guestPets.get(key);
       if (!g) {
         g = { pet: new Pet(c.pet as GuestPetId), x: c.x - 0.5, y: c.y + 0.3, angle: CAMERA_ANGLE, mood: 'walk', seen: true, icon: random(2, 5) };
-        g.pet.scale.setScalar(0.9);
+        g.pet.scale.setScalar(0.9 * SHOP_SCALE);
         this.scene.add(g.pet);
         this.guestPets.set(key, g);
       }
@@ -477,7 +480,7 @@ export class Crew {
       s.since = 0;
       s.mood = visit.mood;
       s.angle = toward(s, visit.face);
-      this.events.emote(s, 2.05, visit.icon);
+      this.events.emote(s, 1.88, visit.icon);
       visit.arrive?.();
       return;
     }

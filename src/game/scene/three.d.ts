@@ -9,6 +9,7 @@ declare module 'three' {
     add(v: Vector3): this;
     addScaledVector(v: Vector3, s: number): this;
     setScalar(s: number): this;
+    multiplyScalar(s: number): this;
     normalize(): this;
     crossVectors(a: Vector3, b: Vector3): this;
     project(camera: Camera): this;

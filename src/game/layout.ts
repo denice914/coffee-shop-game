@@ -1,6 +1,6 @@
 // 店內座標，單位約等於公尺；x 往右、y 往鏡頭方向。畫面和規則共用。
 // 房間大小和吧台看擴建等級（ROOMS），家具看玩家的擺法（Item[]）。
-import { COUNTER_TOP, KINDS, comfortOf, isBase, type ItemKind } from './furniture.ts';
+import { COUNTER_TOP, KINDS, SHOP_SCALE, comfortOf, isBase, type ItemKind } from './furniture.ts';
 import type { StationId } from './menu.ts';
 import { buildNav, isReachable, findPath, nearestReachable, type Box, type Nav } from './nav.ts';
 
@@ -65,7 +65,7 @@ export const WALL = 3;
 export const KITCHEN = 3.2;
 export const COUNTER_Y = KITCHEN + 1.3;
 export const COUNTER_HEIGHT = COUNTER_TOP;
-/** 沙發在桌子左邊（翻轉後在右邊） */
+/** 沙發在桌子左邊（翻轉後在右邊）；這是模型的尺寸，店裡的還要乘上 SHOP_SCALE */
 export const SOFA_OFFSET = -1.05;
 const COUNTER_AISLE_Y = COUNTER_Y + 1;
 
@@ -80,8 +80,8 @@ export const START: Point = { x: 7, y: COUNTER_AISLE_Y };
 
 // ---------- 各等級的房間和預設擺法 ----------
 
-const FIRST_ROW = KITCHEN + 4.75;
-const SECOND_ROW = KITCHEN + 8.45;
+const FIRST_ROW = KITCHEN + 5;
+const SECOND_ROW = KITCHEN + 9.1;
 
 function station(left: number, count: number): Station {
   return { left, right: left + 2.3 + count, center: left + 1.1, slots: Array.from({ length: count }, (_, i) => left + 2.7 + i) };
@@ -115,10 +115,18 @@ function room(width: number, depth: number, rows: number[][], slots: number): Ro
 
 /** 依擴建等級排列：開店的小店，加上三次擴建。深度包含後面的廚房。 */
 export const ROOMS: Room[] = [
-  room(14, KITCHEN + 7.5, [[3.7, 6.3, 8.9, 11.5]], 2),
-  room(17.6, KITCHEN + 7.5, [[3.7, 6.3, 8.9, 11.5, 14.1]], 3),
-  room(17.6, KITCHEN + 10.2, [[3.7, 6.3, 9.7, 12.3], [3.7, 6.3, 9.7, 12.3]], 3),
-  room(19.2, KITCHEN + 10.2, [[3.7, 6.3, 8.9, 12.3, 14.9], [3.7, 6.3, 8.9, 12.3, 14.9]], 4),
+  room(15, KITCHEN + 7.9, [[3.7, 6.6, 9.5, 12.4]], 2),
+  room(18.8, KITCHEN + 7.9, [[3.7, 6.6, 9.5, 12.4, 15.3]], 3),
+  room(18.8, KITCHEN + 11, [[3.7, 6.6, 10.3, 13.2], [3.7, 6.6, 10.3, 13.2]], 3),
+  room(20.6, KITCHEN + 11, [[3.7, 6.6, 9.5, 13.2, 16.1], [3.7, 6.6, 9.5, 13.2, 16.1]], 4),
+];
+
+/** 店面加大以前各等級的大小；舊存檔的擺法要從這裡換算 */
+const SMALLER: Pick<Room, 'width' | 'depth'>[] = [
+  { width: 14, depth: KITCHEN + 7.5 },
+  { width: 17.6, depth: KITCHEN + 7.5 },
+  { width: 17.6, depth: KITCHEN + 10.2 },
+  { width: 19.2, depth: KITCHEN + 10.2 },
 ];
 
 // ---------- 廚房 ----------
@@ -338,6 +346,27 @@ export function growItems(from: Room, to: Room, items: Item[]): Item[] {
   return settle(to, [...moved, ...missingBase(to, items)]);
 }
 
+/** 店面加大以前的擺法：照比例拉開，相對位置不變。拉開後會卡到走道或別的家具時，那一件就少移一點 */
+export function spreadItems(level: number, items: Item[]): Item[] {
+  const from = SMALLER[level]!;
+  const to = ROOMS[level]!;
+  const cm = (v: number) => Math.round(v * 100) / 100;
+  const result = [...items];
+  const placed: Item[] = [];
+  const order = items.map((_, i) => i).sort((a, b) => Number(KINDS[items[b]!.kind].seat ?? 0) - Number(KINDS[items[a]!.kind].seat ?? 0));
+  for (const i of order) {
+    const item = items[i]!;
+    if (item.away || KINDS[item.kind].mount) continue;
+    const x = cm((item.x * to.width) / from.width);
+    const y = cm(KITCHEN + ((item.y - KITCHEN) * (to.depth - KITCHEN)) / (from.depth - KITCHEN));
+    const tries = [{ x, y }, { x, y: item.y }, { x: item.x, y }, { x: item.x, y: item.y }].map((at) => ({ ...item, ...at }));
+    const spot = tries.find((t) => problem(to, [...placed, t]) === null) ?? findSpot(to, placed, item) ?? { ...item, away: true };
+    result[i] = spot;
+    if (!spot.away) placed.push(spot);
+  }
+  return result;
+}
+
 /** 這個等級本來該有、但 items 裡少了的家具 */
 function missingBase(base: Room, items: Item[]): Item[] {
   const have = items.map((i) => i.kind);
@@ -377,10 +406,10 @@ const side = (table: Item, dx: number) => table.x + (table.flip ? -dx : dx);
 /** 店員服務一張桌子可以站的位置 */
 const standsAt = (table: Item): Point[] => [-1.15, 1.15].map((dy) => ({ x: table.x, y: table.y + dy }));
 /** 客人從沙發和桌子之間的縫進出 */
-const GAP = -0.52;
+const GAP = -0.52 * SHOP_SCALE;
 const seatEntries = (table: Item): Point[] => [-1.15, 1.15].map((dy) => ({ x: side(table, GAP), y: table.y + dy }));
 
-export const chair = (table: Item): Point => ({ x: side(table, SOFA_OFFSET + 0.08), y: table.y });
+export const chair = (table: Item): Point => ({ x: side(table, (SOFA_OFFSET + 0.08) * SHOP_SCALE), y: table.y });
 export const atCounter = (x: number): Point => ({ x, y: COUNTER_AISLE_Y });
 
 export const pathToTable = ({ nav }: Layout, from: Point, table: Item): Point[] => findPath(nav, from, standsAt(table));

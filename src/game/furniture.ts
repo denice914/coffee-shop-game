@@ -1540,7 +1540,23 @@ export type FishingKind = keyof typeof FISHING;
 export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind | SweetPlusKind | StarPlusKind | ForestPlusKind | TeaPlusKind | SkyPlusKind | GardenPlusKind | WinterPlusKind | MagicPlusKind | OceanPlusKind | RetroPlusKind | CircusPlusKind | SpacePlusKind | ChinesePlusKind | JunglePlusKind | ToyboxPlusKind | LibraryPlusKind | DesertPlusKind | SteamPlusKind | FarmPlusKind | MusicPlusKind | DinoPlusKind | TikiPlusKind | PalacePlusKind | NordicPlusKind | SpookyPlusKind | SportsPlusKind | ArtPlusKind | BakeryPlusKind | RobotPlusKind | WestPlusKind | HoneyKind | PolarKind | FruitKind | TrainKind | ArcadeKind | CampingKind | PandaKind | ChocolateKind | UnicornKind | FishingKind;
 export type ItemKind = BaseKind | SaleKind;
 
-export const KINDS: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS, ...CIRCUS_PLUS, ...SPACE_PLUS, ...CHINESE_PLUS, ...JUNGLE_PLUS, ...TOYBOX_PLUS, ...LIBRARY_PLUS, ...DESERT_PLUS, ...STEAM_PLUS, ...FARM_PLUS, ...MUSIC_PLUS, ...DINO_PLUS, ...TIKI_PLUS, ...PALACE_PLUS, ...NORDIC_PLUS, ...SPOOKY_PLUS, ...SPORTS_PLUS, ...ART_PLUS, ...BAKERY_PLUS, ...ROBOT_PLUS, ...WEST_PLUS, ...HONEY, ...POLAR, ...FRUIT, ...TRAIN, ...ARCADE, ...CAMPING, ...PANDA, ...CHOCOLATE, ...UNICORN, ...FISHING };
+const FULL_SIZE: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS, ...CIRCUS_PLUS, ...SPACE_PLUS, ...CHINESE_PLUS, ...JUNGLE_PLUS, ...TOYBOX_PLUS, ...LIBRARY_PLUS, ...DESERT_PLUS, ...STEAM_PLUS, ...FARM_PLUS, ...MUSIC_PLUS, ...DINO_PLUS, ...TIKI_PLUS, ...PALACE_PLUS, ...NORDIC_PLUS, ...SPOOKY_PLUS, ...SPORTS_PLUS, ...ART_PLUS, ...BAKERY_PLUS, ...ROBOT_PLUS, ...WEST_PLUS, ...HONEY, ...POLAR, ...FRUIT, ...TRAIN, ...ARCADE, ...CAMPING, ...PANDA, ...CHOCOLATE, ...UNICORN, ...FISHING };
+
+/** 店裡的人、寵物和落地家具一起縮小一點，座位之間才有空隙。吧台、機器、牆面和吧台上的東西維持原來的大小 */
+export const SHOP_SCALE = 0.91;
+
+const shrunk = (box: Box): Box => box.map((v) => v * SHOP_SCALE) as Box;
+
+/** 每一款家具在店裡實際佔的大小；模型照原尺寸做，擺進店裡時才縮（見 view.ts 的 putItem） */
+export const KINDS = Object.fromEntries(
+  Object.entries(FULL_SIZE).map(([kind, f]) => [kind, f.mount ? f : {
+    ...f,
+    box: shrunk(f.box),
+    solids: f.solids.map(shrunk),
+    height: f.height * SHOP_SCALE,
+    ...(f.rest && { rest: { ...f.rest, spots: f.rest.spots.map((spot) => spot.map((v) => v * SHOP_SCALE) as typeof spot) } }),
+  }]),
+) as Record<ItemKind, Furniture>;
 
 export const STYLES = {
   sweets: { name: '🍓 草莓甜點屋', kinds: [...Object.keys(SWEETS), ...Object.keys(SWEETS_PLUS)] as SaleKind[] },

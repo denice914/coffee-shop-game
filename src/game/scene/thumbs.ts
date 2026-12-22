@@ -1,6 +1,6 @@
 // 家具和貨架商品的圖：用同一個 3D 模型拍一張，拍過就留著。
 import * as THREE from 'three';
-import { KINDS, type ItemKind } from '../furniture.ts';
+import { KINDS, SHOP_SCALE, type ItemKind } from '../furniture.ts';
 import type { GoodsId } from '../goods.ts';
 import { goodsShape } from './goods.ts';
 import type { PetId } from '../pets.ts';
@@ -139,6 +139,7 @@ export function photoOf(kind: ItemKind, theme: Theme): string {
   const { root } = itemObject({ kind }, 0, theme, studio.glow);
   // 牆面裝飾的模型沿著 x 排、正面朝 +z，從正前方拍。
   const wall = mount === 'wall';
+  if (!mount) root.scale.setScalar(SHOP_SCALE);
   const radius = wall ? Math.hypot(box[3] - box[1], height) / 2 : Math.hypot(box[2] - box[0], box[3] - box[1], height) / 2;
   // 鏡頭角度和店裡差不多；地毯從比較高的地方拍才看得到圖案。
   photo = shoot(root, wall ? [0, height / 2, 0.1] : [(box[0] + box[2]) / 2, height / 2, (box[1] + box[3]) / 2], radius, flat ? 0.95 : wall ? 0.15 : 0.42);

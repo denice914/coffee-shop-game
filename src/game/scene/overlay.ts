@@ -14,10 +14,28 @@ import { INCIDENTS } from '../incidents.ts';
 interface Floater extends Point {
   text: string;
   color: string;
-  age: number;
   height: number;
   size: number;
+  /** line：一句話或金額；icon：頭上的小圖示，沒位置就不冒；cue：演故事時的圖示，一律照畫 */
+  kind: 'line' | 'icon' | 'cue';
+  /** 玩家自己按出來的，馬上要看到 */
+  must: boolean;
+  /** 還在等位置時是 null */
+  age: number | null;
+  /** 等了幾秒 */
+  wait: number;
+  /** 顯示幾秒；後面還有人在排就縮短 */
+  life: number;
+  /** 為了不蓋到別的東西，往旁邊或往上移多少（螢幕像素） */
+  dx: number;
+  dy: number;
 }
+
+/** 螢幕上的一塊：[左, 上, 右, 下] */
+type Area = [number, number, number, number];
+const overlaps = (a: Area, b: Area) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+/** 兩塊疊到多少平方像素 */
+const shared = (a: Area, b: Area) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
 
 type Project = (point: Point, height: number) => Point;
 
@@ -28,6 +46,19 @@ interface Sprite {
 }
 
 const FLOATER_SECONDS = 1.6;
+/** 飄字每秒往上多少公尺 */
+const RISE = 0.28;
+/** 後面還有同一位要說的話時，前一句至少顯示多久 */
+const SHORT_SECONDS = 1.1;
+/** 等這麼久還沒位置就算了 */
+const LONGEST_WAIT = 4;
+/** 站得比這個近，就當作是同一位在說話 */
+const SAME_SPEAKER = 0.7;
+/** 可以挪到哪些位置（螢幕像素）：越前面越靠近說話的人 */
+const LINE_SPOTS = [0, -22, -44, -66, -88, 22].flatMap((dy) => [0, -40, 40, -80, 80].map((dx) => [dx, dy] as const));
+const ICON_SPOTS = [[0, 0], [-24, 0], [24, 0], [0, -26], [-24, -26], [24, -26], [0, -60]] as const;
+/** 每挪開一個像素，相當於蓋到泡泡幾平方像素；字會離說話的人近一點 */
+const FAR_COST = 4;
 const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
 
 export class Overlay {
@@ -35,6 +66,8 @@ export class Overlay {
   /** 雙人模式：另一位玩家的編號和頭上的名字 */
   partner: { id: string; name: string } | null = null;
   private floaters: Floater[] = [];
+  /** 這一格畫了泡泡和名牌的地方；飄字盡量避開 */
+  private marks: Area[] = [];
   private staging = false;
   private time = 0;
   private width = 0;
@@ -67,19 +100,21 @@ export class Overlay {
   addEvents(events: GameEvent[]): void {
     const add = (at: Point, text: string, color: string) => this.say(at, text, color);
     for (const e of events) {
-      if (e.kind === 'paid') add(e, `+${e.amount}${e.tip > 0 ? ' 💛' : ''}`, '#e0620d');
+      // 同一位客人付錢又給評價：合成一句
+      const review = e.kind === 'paid' ? events.find((r) => r.kind === 'review' && r.x === e.x && r.y === e.y) : undefined;
+      if (e.kind === 'paid') add(e, `+${e.amount}${e.tip > 0 ? ' 💛' : ''}${review?.kind === 'review' ? ` ⭐${review.stars}` : ''}`, '#e0620d');
       else if (e.kind === 'sold') add(e, `${GOODS[e.id].icon} +${e.amount}`, '#1d8f80');
       else if (e.kind === 'tooDear') add(e, '太貴了…', '#6b5a8a');
       else if (e.kind === 'angry') add(e, '💢', '#e02d3c');
       else if (e.kind === 'play' && e.cheered) add(e, '客人心情變好了 💗', '#d6336c');
-      else if (e.kind === 'blocked') add(e, e.text, '#4a2a3a');
+      else if (e.kind === 'blocked') this.say(e, e.text, '#4a2a3a', true);
       else if (e.kind === 'prepped' && e.x > 0) add(e, `${stuffInfo(e.stuff).icon} +${e.count}`, '#1d8f5a');
       else if (e.kind === 'burnt') add(e, '焦掉了… 🔥', '#7a2a1a');
       else if (e.kind === 'flair') add(e, `${e.perfect ? '完美！✨' : '不錯 👍'} +${e.amount}`, e.perfect ? '#d6336c' : '#e0620d');
       else if (e.kind === 'guest') add(e, e.text, '#b0306a');
       else if (e.kind === 'shipped') add(e, `🛵 外送完成 +${e.amount}`, '#1d8f5a');
       else if (e.kind === 'party') add(e, `🎉 派對餐點湊齊 +${e.amount}`, '#d6336c');
-      else if (e.kind === 'review') add(e, '⭐'.repeat(e.stars), '#c98a00');
+      else if (e.kind === 'review' && !events.some((p) => p.kind === 'paid' && p.x === e.x && p.y === e.y)) add(e, '⭐'.repeat(e.stars), '#c98a00');
       else if (e.kind === 'request') add(e, `🎵 點歌〈${e.song}〉+${e.amount}`, '#6a3ab0');
       else if (e.kind === 'oops') add(e, '手滑了，重做 😵', '#7a4a2a');
       else if (e.kind === 'wish' && e.done) add(e, `${WISHES[e.wish].icon} 願望成真！😊`, '#1d8f80');
@@ -87,9 +122,16 @@ export class Overlay {
     }
   }
 
-  say(at: Point, text: string, color = '#8a3d62'): void {
+  /** must：玩家自己按出來的提示，不排隊 */
+  say(at: Point, text: string, color = '#8a3d62', must = false): void {
     if (this.staging) return;
-    this.floaters.push({ x: at.x, y: at.y, text, color, age: 0, height: 2.1, size: 17 });
+    this.float('line', at, text, color, 1.95, 17, must);
+  }
+
+  private float(kind: Floater['kind'], at: Point, text: string, color: string, height: number, size: number, must: boolean): void {
+    // 同一位說一樣的話，正在顯示或排隊中的就不再加
+    if (kind === 'line' && this.floaters.some((f) => f.text === text && f.kind === 'line' && (f.age ?? 0) < 0.6 && Math.hypot(f.x - at.x, f.y - at.y) < 0.05)) return;
+    this.floaters.push({ x: at.x, y: at.y, text, color, height, size, kind, must, age: kind === 'cue' ? 0 : null, wait: 0, life: FLOATER_SECONDS, dx: 0, dy: 0 });
   }
 
   /** 試衣間打開時，清掉店裡的泡泡和文字。 */
@@ -112,17 +154,18 @@ export class Overlay {
 
   /** 演員頭上的圖示 */
   cue(at: Point, height: number, icon: string): void {
-    this.floaters.push({ x: at.x, y: at.y, text: icon, color: '#d6336c', age: 0, height, size: 30 });
+    this.float('cue', at, icon, '#d6336c', height, 30, true);
   }
 
   /** 頭上冒出一個小圖示 */
-  emote(at: Point, height: number, icon: string): void {
+  emote(at: Point, height: number, icon: string, must = false): void {
     if (this.staging) return;
-    this.floaters.push({ x: at.x, y: at.y, text: icon, color: '#d6336c', age: 0, height, size: 22 });
+    this.float('icon', at, icon, '#d6336c', height, 22, must);
   }
 
   draw(state: GameState, dt: number): void {
     this.time += dt;
+    this.marks = [];
     this.ctx.clearRect(0, 0, this.width, this.height);
     const layout = layoutOf(state.shop);
     for (const id of machinesOn(state.menuDay)) this.machine(state, id, layout);
@@ -141,12 +184,12 @@ export class Overlay {
       const { order, party } = state;
       if (order) {
         const done = order.done >= order.count;
-        // 貼在外送箱前面、靠地上，不會跟頭上的名牌和泡泡疊在一起。
-        this.tag(done ? '🛵 ✓' : `🛵${MENU[order.item].icon}${order.done}/${order.count}`, this.project({ x: layout.ship.x, y: layout.ship.y + 0.4 }, 0.05), done ? 'rgba(29, 143, 90, .9)' : 'rgba(224, 98, 13, .9)');
+        // 貼在外送箱上，不會跟最右邊那桌的泡泡疊在一起。
+        this.tag(done ? '🛵 ✓' : `🛵${MENU[order.item].icon}${order.done}/${order.count}`, this.project({ x: layout.ship.x, y: layout.ship.y + 0.4 }, 0.6), done ? 'rgba(29, 143, 90, .9)' : 'rgba(224, 98, 13, .9)');
       }
       if (party) {
         const text = party.finished ? '🎉 ✓' : `🎉${party.lines.map((l) => `${MENU[l.item].icon}${l.done}/${l.count}`).join(' ')}`;
-        this.tag(text, this.project({ x: layout.ship.x, y: layout.ship.y + 0.4 }, order ? 1.05 : 0.05), party.finished ? 'rgba(29, 143, 90, .9)' : 'rgba(214, 51, 108, .9)');
+        this.tag(text, this.project({ x: layout.ship.x, y: layout.ship.y + 0.4 }, order ? 1.45 : 0.6), party.finished ? 'rgba(29, 143, 90, .9)' : 'rgba(214, 51, 108, .9)');
       }
       if (needsFix(state)) {
         const p = incidentPoint(this.project, state);
@@ -161,7 +204,7 @@ export class Overlay {
     } else for (const p of state.players) this.tasks(p, layout, state);
     // 雙人模式：另一位玩家頭上標名字
     const partner = this.partner && state.players.find((p) => p.id === this.partner!.id);
-    if (partner) this.tag(this.partner!.name, this.project(partner, 2.15), 'rgba(232, 90, 140, .9)');
+    if (partner) this.tag(this.partner!.name, this.project(partner, 1.98), 'rgba(232, 90, 140, .9)');
     this.drawFloaters(dt);
     if (state.phase === 'open') this.warn(state);
   }
@@ -270,11 +313,11 @@ export class Overlay {
     const who = c.guest ? REGULARS[c.guest] : c.special ? SPECIALS[c.special] : null;
     const fill = c.guest ? 'rgba(214, 51, 108, .9)' : 'rgba(90, 60, 160, .9)';
     const bubbled = (c.state === 'ready' || c.state === 'waiting' || (c.state === 'shopping' && c.looking !== null)) && c.path.length === 0;
-    if (who && !bubbled && c.state !== 'leaving' && c.state !== 'queue') this.tag(`${who.icon} ${who.name}`, this.project(c, 2.05), fill, 11);
+    if (who && !bubbled && c.state !== 'leaving' && c.state !== 'queue') this.tag(`${who.icon} ${who.name}`, this.project(c, 1.88), fill, 11);
     if (c.state === 'queue') {
       // 排隊的人在門口疊成一排：只畫最前面那位（等最久）和人數；後面的人快等不下去才另外畫。
       if (!first && c.patience >= 0.3) return;
-      const p = this.project(c, 1.95);
+      const p = this.project(c, 1.78);
       const dx = urgent ? Math.sin(this.time * 40) * 1.5 : 0;
       this.bar(p.x - 18 + dx, p.y, 36, c.patience, color);
       if (first && queued > 1) this.tag(`👥${queued}`, { x: p.x + 36, y: p.y + 2 }, 'rgba(58, 30, 48, .72)', 10);
@@ -366,16 +409,74 @@ export class Overlay {
 
   private drawFloaters(dt: number): void {
     const { ctx } = this;
+    for (const f of this.floaters) if (f.age !== null) f.age += dt;
+    this.floaters = this.floaters.filter((f) => f.age === null || f.age < f.life);
+    // 先讓玩家自己的提示找位置，再輪到排隊的
+    const queued = this.floaters.filter((f) => f.age === null).sort((a, b) => Number(b.must) - Number(a.must));
+    for (const f of queued) this.settle(f, dt);
     for (const f of this.floaters) {
-      f.age += dt;
-      const p = this.project(f, f.height + f.age * 0.5);
+      if (f.age === null) continue;
+      const p = this.placeOf(f, f.age);
       // 剛冒出來時彈一下
       const pop = f.age < 0.25 ? 0.5 + Math.sin((f.age / 0.25) * 2.2) * 0.65 : 1;
-      ctx.globalAlpha = Math.max(0, Math.min(1, (FLOATER_SECONDS - f.age) * 2));
-      this.text(f.text, p.x, p.y, f.size, f.color, true, f.size < 20 ? 5 : 0, pop);
+      ctx.globalAlpha = Math.max(0, Math.min(1, (f.life - f.age) / 0.35));
+      this.text(f.text, p.x, p.y, f.size, f.color, true, f.kind === 'line' ? 5 : 0, pop);
     }
     ctx.globalAlpha = 1;
-    this.floaters = this.floaters.filter((f) => f.age < FLOATER_SECONDS);
+  }
+
+  /** 飄字的中心在螢幕上的哪裡；人在畫面裡時，整句話也留在畫面裡 */
+  private placeOf(f: Floater, age: number): Point {
+    const p = this.project(f, f.height + age * RISE);
+    const half = this.floaterWidth(f) / 2 + 4;
+    const inside = p.x > 0 && p.x < this.width && half * 2 < this.width;
+    return { x: (inside ? Math.max(half, Math.min(this.width - half, p.x)) : p.x) + f.dx, y: p.y + f.dy };
+  }
+
+  private floaterWidth(f: Floater): number {
+    return this.widthOf(f.text, `bold ${f.size}px ${FONT}`);
+  }
+
+  private areaOf(f: Floater, age: number): Area {
+    const { x, y } = this.placeOf(f, age);
+    const w = this.floaterWidth(f) / 2 + 3;
+    const h = f.size * 0.62 + 2;
+    return [x - w, y - h, x + w, y + h];
+  }
+
+  /** 幫排隊中的字找位置：同一位一次只說一句，字和字不重疊，也盡量不蓋到客人的泡泡 */
+  private settle(f: Floater, dt: number): void {
+    f.wait += dt;
+    // 晚一點點再找：剛進門的客人，名牌要過一下才畫出來
+    if (f.wait < 0.08 && !f.must) return;
+    const drop = (list: Floater[]) => void (this.floaters = this.floaters.filter((o) => !list.includes(o)));
+    const shown = this.floaters.filter((o) => o.age !== null);
+    if (f.kind === 'line') {
+      const same = shown.filter((o) => o.kind === 'line' && Math.hypot(o.x - f.x, o.y - f.y) < SAME_SPEAKER);
+      if (same.length > 0 && !f.must) {
+        for (const o of same) o.life = Math.min(o.life, Math.max(SHORT_SECONDS, o.age! + 0.35));
+        if (f.wait > LONGEST_WAIT) drop([f]);
+        return;
+      }
+      drop(same);
+    }
+    const others = this.floaters.filter((o) => o !== f && o.age !== null).map((o) => ({ o, area: this.areaOf(o, o.age!) }));
+    const spots = (f.kind === 'line' ? LINE_SPOTS : ICON_SPOTS).map(([dx, dy]) => {
+      Object.assign(f, { dx, dy });
+      const from = this.areaOf(f, 0);
+      const top = this.areaOf(f, f.life)[1];
+      const path: Area = [from[0], top, from[2], from[3]];
+      const covered = this.marks.reduce((sum, m) => sum + shared(m, path), 0);
+      return { dx, dy, covered, cost: covered + Math.hypot(dx, dy) * FAR_COST, clash: others.filter(({ area }) => overlaps(area, from)).map(({ o }) => o) };
+    });
+    // 小圖示只是點綴，會蓋到泡泡就不冒了
+    const free = spots.filter((s) => s.clash.length === 0 && (s.covered === 0 || f.kind === 'line' || f.must));
+    const best = free.sort((a, b) => a.cost - b.cost)[0];
+    if (best) Object.assign(f, { dx: best.dx, dy: best.dy, age: 0 });
+    else if (f.must) {
+      drop(spots[0]!.clash);
+      Object.assign(f, { dx: 0, dy: 0, age: 0 });
+    } else if (f.kind === 'icon' || f.wait > LONGEST_WAIT) drop([f]);
   }
 
   // ---------- 基本圖形 ----------
@@ -441,6 +542,7 @@ export class Overlay {
       ctx.fill();
     });
     this.blit(s, x - w / 2, y - 48);
+    this.marks.push([x - width / 2, y - 40, x + width / 2, y + 2]);
   }
 
   private tag(text: string, { x, y }: Point, fill = 'rgba(58, 30, 48, .78)', size = 12): void {
@@ -459,6 +561,7 @@ export class Overlay {
       ctx.fillText(text, w / 2, h / 2 + 0.5);
     });
     this.blit(s, x - w / 2, y - h / 2);
+    this.marks.push([x - w / 2, y - h / 2, x + w / 2, y + h / 2]);
   }
 
   private bar(x: number, y: number, width: number, value: number, color: string): void {
@@ -504,7 +607,7 @@ const URGENT = 0.25;
 const bubbleWidth = (icons: number) => icons * 25 + 13;
 
 function bubblePoint(project: Project, c: Customer): Point {
-  return project(c, 1.88);
+  return project(c, 1.72);
 }
 
 /** 點到哪位客人頭上的泡泡；泡泡大小是螢幕像素，所以在這裡判定。 */
