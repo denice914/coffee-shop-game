@@ -1,8 +1,9 @@
 // 單人模式的存檔。多人的店之後會用另一個 key，兩邊分開計算。
-import { STYLE_DECOR_IDS, ownsDecor, type DecorId, type StyleDecorId } from './decors.ts';
+import type { Plans } from './arranger.ts';
+import { DECOR_IDS, STYLE_DECOR_IDS, ownsDecor, type DecorId, type StyleDecorId } from './decors.ts';
 import { KINDS } from './furniture.ts';
 import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, highestPrice, type GoodsId } from './goods.ts';
-import { KITCHEN, ROOMS, repairItems, spreadItems, type Item } from './layout.ts';
+import { KITCHEN, repairItems, roomOf, spreadItems, type Item } from './layout.ts';
 import { MOST_PANTRY, PREP_IDS, RAW_IDS, STARTER, type Pantry } from './kitchen.ts';
 import { DEFAULT_LOOKS, checkLook, checkLooks, checkOwned, GIFTS, type Look, type Looks, type OwnedId } from './outfits.ts';
 import { RECORD_KEYS, TROPHY_IDS, newTally, type Tally, type TrophyId } from './trophies.ts';
@@ -11,7 +12,7 @@ import { GUEST_IDS, SPECIAL_IDS, type GuestId, type SpecialId } from './guests.t
 import { ITEM_IDS, type ItemId } from './menu.ts';
 import { TASK_IDS, WEEK_KEYS, newWeekTally, type TaskId, type WeekTally } from './orders.ts';
 import { CREW_ROLES, STAFF_IDS, STARTERS, type CrewRole, type StaffId } from './staff.ts';
-import { LEVELS, PLACES, newShop, type PlaceId, type Shop } from './shop.ts';
+import { LEVELS, PLACES, decorOf, newShop, type PlaceId, type Shop } from './shop.ts';
 import { CROP_IDS, FIRST_PLOTS, MOST_PLOTS, type Plot } from './garden.ts';
 import { KEEP_REVIEWS, type Review } from './reviews.ts';
 import { FREE_TRACKS, TRACK_IDS, type TrackId } from './tracks.ts';
@@ -67,13 +68,17 @@ export interface Owned {
 }
 
 export interface Save {
-  /** 2：加了廚房，店面往前加深；原料和備料存在 pantry */
-  version: 3;
+  /** 2：加了廚房，店面往前加深；3：店面加大；4：每個場景有自己的布局 */
+  version: 4;
   /** 下一個要營業的日子 */
   day: number;
   coins: number;
   served: number;
   shop: Shop;
+  /** 其他場景的家具擺法（現在這個場景的在 shop.items） */
+  plans: Plans;
+  /** 每個場景有自己的布局以前的存檔：還沒問過要不要換成新的布局 */
+  newPlan?: true;
   /** 已經付過搬家費的地點 */
   places: PlaceId[];
   /** 買過的裝潢 */
@@ -167,19 +172,32 @@ export interface StaffSave {
 export const newWeek = (index: number): WeekSave => ({ index, tally: newWeekTally(), claimed: [], bonus: false });
 export const newStaff = (): StaffSave => ({ hired: Object.values(STARTERS), roles: { ...STARTERS }, looks: {}, xp: {}, lesson: {} });
 
-export const newSave = (): Save => ({ version: 3, day: 1, coins: 0, served: 0, shop: newShop(), places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petHome: [], petCare: {}, garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], followers: 0, posts: [], awards: [], contest: 0, diary: [] });
+export const newSave = (): Save => ({ version: 4, day: 1, coins: 0, served: 0, shop: newShop(), plans: {}, places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petHome: [], petCare: {}, garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], followers: 0, posts: [], awards: [], contest: 0, diary: [] });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
 /** 看不懂的項目略過，其他的補齊、檢查後再用。沒有自己的擺法就回傳 undefined。 */
-function checkItems(level: number, items: unknown, version: number): Item[] | undefined {
+function checkItems(level: number, style: DecorId, items: unknown, version: number): Item[] | undefined {
   if (!Array.isArray(items)) return undefined;
   const clean: Item[] = [];
   for (const i of items as (Partial<Item> | null)[]) {
     if (!i || typeof i.kind !== 'string' || !Object.hasOwn(KINDS, i.kind) || !Number.isFinite(i.x) || !Number.isFinite(i.y)) continue;
     clean.push({ kind: i.kind, x: i.x!, y: Math.round((i.y! + (version === 1 ? KITCHEN : 0)) * 100) / 100, flip: i.flip === true, ...(i.away === true && { away: true }) });
   }
-  return repairItems(ROOMS[level]!, version < 3 ? spreadItems(level, clean) : clean);
+  const base = roomOf(level, style);
+  return repairItems(base, version < 3 ? spreadItems(level, base, clean) : clean);
+}
+
+function checkPlans(plans: unknown): Plans {
+  const clean: Plans = {};
+  if (!plans || typeof plans !== 'object') return clean;
+  for (const id of DECOR_IDS) {
+    const plan = (plans as Plans)[id];
+    if (!plan || !Number.isInteger(plan.level) || !LEVELS[plan.level]) continue;
+    const items = checkItems(plan.level, id, plan.items, 3);
+    if (items) clean[id] = { level: plan.level, items };
+  }
+  return clean;
 }
 
 const isCount = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
@@ -332,7 +350,7 @@ export function loadSave(): Save | null {
 export function parseSave(text: string): Save | null {
   try {
     const data = JSON.parse(text) as (Omit<Partial<Save>, 'version'> & { version?: number }) | null;
-    const ok = [1, 2, 3].includes(data?.version ?? 0) && data && [data.day, data.coins, data.served].every(isCount);
+    const ok = [1, 2, 3, 4].includes(data?.version ?? 0) && data && [data.day, data.coins, data.served].every(isCount);
     if (!ok || data.day! < 1) return null;
     // 加入擴建之前的存檔沒有 shop 和 places，用開店時的樣子補上。
     const places = [...new Set<PlaceId>(['city', ...(Array.isArray(data.places) ? data.places.filter(isPlace) : [])])];
@@ -340,7 +358,6 @@ export function parseSave(text: string): Save | null {
     const level = Number.isInteger(saved.level) && saved.level >= 0 && saved.level < LEVELS.length ? saved.level : 0;
     // 第 1 版還沒有廚房：家具跟著店面往前移，再送一份開店食材。第 2 版的店面比較小：家具照比例拉開。
     const old = data.version === 1;
-    const items = checkItems(level, saved.items, data.version!);
     // 店裡住不下的寵物回家休息，不會不見
     const known = (ids: unknown): PetId[] => (Array.isArray(ids) ? ids.filter((id): id is PetId => PET_IDS.includes(id as PetId)) : []);
     const allPets = [...new Set([...known(saved.pets), ...known(data.petHome)])];
@@ -349,6 +366,7 @@ export function parseSave(text: string): Save | null {
     const bought: unknown = data.decors;
     const decors = STYLE_DECOR_IDS.filter((id) => Array.isArray(bought) && bought.includes(id));
     const decor: DecorId | undefined = saved.decor && ownsDecor({ places, decors }, saved.decor) ? saved.decor : undefined;
+    const items = checkItems(level, decorOf({ place: places.includes(saved.place) ? saved.place : 'city', level, ...(decor && { decor }) }), saved.items, data.version!);
     const signs = [...new Set<SignId>([...FREE_SIGNS, ...SIGN_IDS.filter((id) => Array.isArray(data.signs) && data.signs.includes(id))])];
     const cups = [...new Set<CupId>([...FREE_CUPS, ...CUP_IDS.filter((id) => Array.isArray(data.cups) && data.cups.includes(id))])];
     const brand = saved.brand ? checkBrand(saved.brand, signs, cups) : undefined;
@@ -359,7 +377,7 @@ export function parseSave(text: string): Save | null {
     const sold = isCount(data.sold) ? data.sold : 0;
     const wardrobe = checkOwned(data.owned);
     const pantry = old ? { ...STARTER } : checkPantry(data.pantry);
-    return { version: 3, day: data.day!, coins: data.coins!, served: data.served!, shop, places, decors, goods: checkGoods(data.goods), sold, owned: wardrobe, looks: checkLooks(data.looks, wardrobe), pantry, record: checkRecord(data.record), trophies: TROPHY_IDS.filter((id) => Array.isArray(data.trophies) && data.trophies.includes(id)),
+    return { version: 4, day: data.day!, coins: data.coins!, served: data.served!, shop, plans: checkPlans(data.plans), ...(((data.version! < 4 && items) || data.newPlan === true) && { newPlan: true as const }), places, decors, goods: checkGoods(data.goods), sold, owned: wardrobe, looks: checkLooks(data.looks, wardrobe), pantry, record: checkRecord(data.record), trophies: TROPHY_IDS.filter((id) => Array.isArray(data.trophies) && data.trophies.includes(id)),
       friends: checkCounts(GUEST_IDS, data.friends),
       met: [...GUEST_IDS, ...SPECIAL_IDS].filter((id) => Array.isArray(data.met) && data.met.includes(id)),
       dishes: checkCounts(ITEM_IDS, data.dishes),

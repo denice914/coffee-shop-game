@@ -49,11 +49,14 @@ export function awardShape(place: Place): Shape {
   return s;
 }
 
+/** 擺這麼多座獎盃的木板多寬 */
+export const shelfWidth = (count: number): number => Math.max(0.8, count * 0.32 + 0.16);
+
 /** 牆上的獎盃架：一塊木板，上面依序擺最多 6 座 */
 export function awardShelf(places: Place[]): THREE.Group {
   const group = new THREE.Group();
   if (places.length === 0) return group;
-  const width = Math.max(0.8, places.length * 0.32 + 0.16);
+  const width = shelfWidth(places.length);
   const shelf = new Shape().box(width, 0.05, 0.26, WOOD, {}, 0.015);
   for (const side of SIDES) shelf.box(0.04, 0.16, 0.04, '#6b4128', { at: [side * (width / 2 - 0.1), -0.16, -0.08] }, 0.01);
   group.add(shelf.mesh());

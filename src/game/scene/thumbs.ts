@@ -70,7 +70,7 @@ export function photoOfGoods(id: GoodsId): string {
 export function photoOfDecor(id: DecorId): string {
   let photo = photos.get(`decor-${id}`);
   if (photo) return photo;
-  const { root, views } = buildRoom(layoutOf(newShop()), id, () => (ctx, w, h) => {
+  const { root, views } = buildRoom(layoutOf({ ...newShop(), decor: id }), id, () => (ctx, w, h) => {
     ctx.fillStyle = '#a8e0ff';
     ctx.fillRect(0, 0, w, h);
   });

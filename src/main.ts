@@ -45,7 +45,9 @@ import { Help } from './help.ts';
 import type { Message } from './net/protocol.ts';
 import type { Shop } from './game/shop.ts';
 import { DECOR_IDS, DECOR_INFO, ownsDecor, type DecorId, type StyleDecorId } from './game/decors.ts';
-import { LEVELS, PLACES, PLACE_IDS, comfortStars, decorOf, expanded, layoutOf, petComfort } from './game/shop.ts';
+import { autoArrange, bestSpot, movedTo, tally } from './game/arranger.ts';
+import { PLANS } from './game/floorplans.ts';
+import { LEVELS, PLACES, PLACE_IDS, baseOf, comfortStars, decorOf, expanded, layoutOf, petComfort } from './game/shop.ts';
 import {
   CATEGORIES,
   COMFORT_REPEAT,
@@ -68,7 +70,7 @@ import {
   type SaleKind,
   type StyleId,
 } from './game/furniture.ts';
-import { COUNTER_BACK, ROOMS, findSpot, flipped, isShelfBlocked, problem, resetItems, seatLimit, type Item } from './game/layout.ts';
+import { COUNTER_BACK, flipped, isShelfBlocked, problem, resetItems, seatLimit, snapped, type Item } from './game/layout.ts';
 import {
   DAY_SECONDS,
   LAST_ENTRY_SECONDS,
@@ -987,6 +989,7 @@ function showEvening(): void {
   $('open-garden').textContent = save.garden.some((p) => p && isRipe(p)) ? '菜園櫥窗 ❗' : '菜園櫥窗';
   go('evening');
   view.warm();
+  if (save.newPlan) setTimeout(offerNewPlan, 700);
 }
 
 /** 看明天有沒有人想包場；同一天只問一次 */
@@ -1092,13 +1095,13 @@ function showManage(): void {
     const title = `${icon} ${name}`;
     if (shop.place === id) return card(title, [about, '目前開在這裡']);
     if (places.includes(id)) {
-      return card(title, [about, '已經買下，隨時可以搬'], { label: '搬過去', price: 0, run: () => buy(0, { shop: { ...shop, place: id } }) });
+      return card(title, [about, '已經買下，隨時可以搬'], { label: '搬過去', price: 0, run: () => buy(0, movedTo(shop, save.plans, { ...shop, place: id })) });
     }
     return card(title, [about, '買下後來回搬都免費，擴建等級會保留'], {
       label: '買下並搬家',
       price,
       run: () => {
-        if (confirm(`要花 ${price} 金幣買下「${name}」並搬過去嗎？`)) buy(price, { shop: { ...shop, place: id }, places: [...places, id] });
+        if (confirm(`要花 ${price} 金幣買下「${name}」並搬過去嗎？`)) buy(price, { ...movedTo(shop, save.plans, { ...shop, place: id }), places: [...places, id] });
       },
     });
   });
@@ -1171,28 +1174,29 @@ function brandCards(): HTMLElement[] {
   return [name, colors, ...signs, ...cups];
 }
 
-/** 換裝潢；地點原本的樣子不記下來，搬家時才會跟著換。 */
-function withDecor(id: DecorId): Save['shop'] {
-  const { decor: _, ...shop } = save.shop;
-  return id === shop.place ? shop : { ...shop, decor: id };
+/** 換裝潢，布局也跟著換；地點原本的樣子不記下來，搬家時才會跟著換。 */
+function withDecor(id: DecorId): Pick<Save, 'shop' | 'plans'> {
+  const { place } = save.shop;
+  return movedTo(save.shop, save.plans, id === place ? { place } : { place, decor: id });
 }
 
 function decorCard(id: DecorId): HTMLElement {
   const { name, icon, about, price } = DECOR_INFO[id];
   const title = `${icon} ${name}`;
   const now = decorOf(save.shop) === id;
-  const use = () => buy(0, { shop: withDecor(id) });
+  const use = () => buy(0, withDecor(id));
+  const plan = `🗺️ ${PLANS[id].name}：${PLANS[id].about}`;
   const box = now
-    ? card(title, [about, '目前的裝潢'])
+    ? card(title, [about, plan, '目前的裝潢'])
     : ownsDecor(save, id)
-      ? card(title, [about], { label: '換上', price: 0, run: use })
+      ? card(title, [about, plan], { label: '換上', price: 0, run: use })
       : price === 0
-        ? card(title, [about, `買下「${PLACES[id as keyof typeof PLACES].name}」這個地點就送`])
-        : card(title, [about], {
+        ? card(title, [about, plan, `買下「${PLACES[id as keyof typeof PLACES].name}」這個地點就送`])
+        : card(title, [about, plan], {
             label: '買下',
             price,
             run: () => {
-              if (confirm(`要花 ${price} 金幣把店面換成「${name}」嗎？買下後隨時可以換回來`)) buy(price, { shop: withDecor(id), decors: [...save.decors, id as StyleDecorId] });
+              if (confirm(`要花 ${price} 金幣把店面換成「${name}」嗎？買下後隨時可以換回來`)) buy(price, { ...withDecor(id), decors: [...save.decors, id as StyleDecorId] });
             },
           });
   box.prepend(Object.assign(document.createElement('img'), { src: view.decorPhoto(id), alt: '' }));
@@ -1372,7 +1376,7 @@ function furnitureCard(kind: SaleKind): HTMLElement {
 
 /** 買到或領到的家具先進倉庫，再到布置畫面擺出來。 */
 function takeHome(kind: SaleKind, price: number): void {
-  const { width, depth } = ROOMS[save.shop.level]!;
+  const { width, depth } = baseOf(save.shop);
   const item: Item = { kind, x: Math.round(width / 2), y: depth - 1.5, flip: false, away: true };
   const items = [...layoutOf(save.shop).items, item];
   const { scrollLeft } = $('store-cards');
@@ -2268,18 +2272,19 @@ let selected: number | null = null;
 let drag: { pointer: number; dx: number; dy: number; from: Item } | null = null;
 
 function startArrange(): void {
+  leaveNewPlan();
   state = closedShop();
   draft = layoutOf(save.shop).items.map((item) => ({ ...item }));
   selected = null;
   drag = null;
   go('arrange');
   view.startArranging(true, save.shop);
-  showArrange('按住家具拖曳；紅色的地方是走道，要留空');
+  showArrange('按住家具拖曳，會對齊格子；紅色是走道，要留空');
 }
 
 function showArrange(message?: string): void {
   const item = selected === null ? null : draft[selected]!;
-  const trouble = item && !item.away ? problem(ROOMS[save.shop.level]!, draft) : null;
+  const trouble = item && !item.away ? problem(baseOf(save.shop), draft) : null;
   view.showItems(draft, selected, trouble === null);
   if (message !== undefined) $('arrange-info').textContent = message;
   $('arrange-info').classList.toggle('bad', drag !== null && trouble !== null);
@@ -2303,29 +2308,55 @@ function showArrange(message?: string): void {
 
 /** 擺好之後的提示；貨架擺在客人走不到的地方要提醒。 */
 const placedText = (text: string) =>
-  selected !== null && isShelfBlocked(ROOMS[save.shop.level]!, draft, selected) ? '⚠️ 客人走不到這座貨架，商品會賣不掉；旁邊留一點空位' : text;
+  selected !== null && isShelfBlocked(baseOf(save.shop), draft, selected) ? '⚠️ 客人走不到這座貨架，商品會賣不掉；旁邊留一點空位' : text;
 
 /** 改一件家具；不能這樣放就還原。 */
 function tryItem(index: number, change: Partial<Item>, done: string): void {
   const before = draft[index]!;
   draft[index] = { ...before, ...change };
-  const trouble = problem(ROOMS[save.shop.level]!, draft);
+  const trouble = problem(baseOf(save.shop), draft);
   if (trouble) draft[index] = before;
   showArrange(trouble ?? placedText(done));
 }
 
 function bringOut(index: number): void {
-  const base = ROOMS[save.shop.level]!;
+  const base = baseOf(save.shop);
   const isSeat = KINDS[draft[index]!.kind].seat;
   if (isSeat && draft.filter((i) => KINDS[i.kind].seat && !i.away).length >= seatLimit(base)) {
     return showArrange(`這個店面最多擺 ${seatLimit(base)} 組座位，先點一組舊的「收起來」`);
   }
-  const others = draft.filter((_, i) => i !== index);
-  const spot = findSpot(base, others, draft[index]!);
+  const spot = bestSpot(base, draft, index);
   if (!spot) return showArrange('店裡沒有空位了，先挪開一些家具');
   draft[index] = spot;
   selected = index;
   showArrange(placedText('擺出來了，可以拖到喜歡的地方'));
+}
+
+/** 自動擺：座位照場景的布局，擺飾各自找最好的位置；倉庫裡的也會拿出來用 */
+function autoPlace(): void {
+  const base = baseOf(save.shop);
+  selected = null;
+  draft = autoArrange(base, draft);
+  const { seats, things, stored } = tally(draft);
+  showArrange(`照「${PLANS[base.style].name}」擺好了：${seats} 組座位、${things} 件擺飾${stored ? `，${stored} 件放不下的在倉庫` : ''}`);
+}
+
+/** 舊存檔第一次打開：問要不要看看新的布局。只問一次，看了不喜歡可以取消。 */
+function offerNewPlan(): void {
+  if (!save.newPlan || COOP === 'guest' || screen !== 'evening') return;
+  const { name } = PLANS[decorOf(save.shop)];
+  const look = confirm(`現在每個場景都有自己的布局了！要看看家具照「${name}」擺好的樣子嗎？\n（喜歡就按「完成」，按「取消」會維持原本的擺法）`);
+  leaveNewPlan();
+  if (!look) return;
+  startArrange();
+  autoPlace();
+}
+
+function leaveNewPlan(): void {
+  if (!save.newPlan || COOP === 'guest') return;
+  const { newPlan: _, ...rest } = save;
+  save = rest;
+  writeSave(save);
 }
 
 function endArrange(keep: boolean): void {
@@ -2349,7 +2380,7 @@ function endArrange(keep: boolean): void {
 function dragStart(event: PointerEvent): void {
   if (drag) return;
   selected = view.itemAt(draft, event.clientX, event.clientY);
-  if (selected === null) return showArrange('按住家具拖曳；紅色的地方是走道，要留空');
+  if (selected === null) return showArrange('按住家具拖曳，會對齊格子；紅色是走道，要留空');
   const at = view.floorAt(event.clientX, event.clientY);
   const from = draft[selected]!;
   drag = { pointer: event.pointerId, dx: from.x - at.x, dy: from.y - at.y, from };
@@ -2360,11 +2391,12 @@ function dragStart(event: PointerEvent): void {
 function dragMove(event: PointerEvent): void {
   if (drag?.pointer !== event.pointerId || selected === null) return;
   const at = view.floorAt(event.clientX, event.clientY);
-  const { width, depth } = ROOMS[save.shop.level]!;
+  const { width, depth } = baseOf(save.shop);
   const snap = (value: number, max: number) => Math.round(Math.max(0, Math.min(max, value)) * 10) / 10;
   const mount = KINDS[drag.from.kind].mount;
-  // 牆面裝飾只能沿著左牆移動，吧台小物只能沿著吧台移動。
-  draft[selected] = { ...drag.from, x: mount === 'wall' ? 0 : snap(at.x + drag.dx, width), y: mount === 'counter' ? COUNTER_BACK : snap(at.y + drag.dy, depth) };
+  // 牆面裝飾只能沿著左牆移動，吧台小物只能沿著吧台移動；其他的對齊地板的格子。
+  const moved = { ...drag.from, x: mount === 'wall' ? 0 : snap(at.x + drag.dx, width), y: mount === 'counter' ? COUNTER_BACK : snap(at.y + drag.dy, depth) };
+  draft[selected] = mount ? moved : snapped({ width, depth }, moved);
   showArrange();
 }
 
@@ -2372,7 +2404,7 @@ function dragEnd(event: PointerEvent): void {
   if (drag?.pointer !== event.pointerId || selected === null) return;
   const { from } = drag;
   // 系統中斷觸控（例如來電）就當作沒拖。
-  const trouble = event.type === 'pointercancel' ? '已取消這次移動' : problem(ROOMS[save.shop.level]!, draft);
+  const trouble = event.type === 'pointercancel' ? '已取消這次移動' : problem(baseOf(save.shop), draft);
   if (trouble) draft[selected] = from;
   drag = null;
   showArrange(trouble ? `${trouble}，已放回原位` : placedText('擺好了；可以翻轉，或繼續搬別的'));
@@ -2689,9 +2721,10 @@ $('arrange-store').addEventListener('click', () => {
 });
 $('arrange-reset').addEventListener('click', () => {
   selected = null;
-  draft = resetItems(ROOMS[save.shop.level]!, draft);
+  draft = resetItems(baseOf(save.shop), draft);
   showArrange('已改回預設擺法，買來的家具先收進倉庫；按「完成」才會存');
 });
+$('arrange-auto').addEventListener('click', autoPlace);
 $('open-manage').addEventListener('click', showManage);
 $('open-store').addEventListener('click', () => {
   bought = null;

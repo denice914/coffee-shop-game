@@ -1,7 +1,7 @@
 // 2D 資訊層：訂單泡泡、耐心條、待辦順序、金額。畫在 3D 畫面上面，文字永遠清楚。
 import { KINDS } from '../furniture.ts';
 import { GOODS } from '../goods.ts';
-import { COUNTER_Y, MACHINE_DEPTH, boxOf, type Layout, type Point } from '../layout.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, MACHINE_DEPTH, boxOf, chair, type Layout, type Point } from '../layout.ts';
 import { MACHINE_HEIGHT, MACHINE_SCALE } from './machines.ts';
 import { MACHINES, MACHINE_IDS, have, machineAt, machinesOn, recipeOf, recipesOn, stuffInfo, type MachineId } from '../kitchen.ts';
 import { MENU, type StationId } from '../menu.ts';
@@ -175,12 +175,12 @@ export class Overlay {
       for (const id of Object.keys(layout.stations) as StationId[]) this.station(state, id, layout);
       state.dirty.forEach((dirty, seat) => {
         if (!dirty) return;
-        const p = this.project(layout.tables[seat]!, 1.2 + Math.sin(this.time * 4) * 0.05);
+        const p = this.project(layout.tables[seat]!, (isLow(layout, seat) ? 0.85 : 1.2) + Math.sin(this.time * 4) * 0.05);
         this.bubble(p, 34, '#4fb6ff');
         this.text('🧹', p.x, p.y - 20, 19);
       });
       const queue = state.customers.filter((c) => c.state === 'queue');
-      state.customers.forEach((c) => this.customer(c, c === queue[0], queue.length));
+      state.customers.forEach((c) => this.customer(c, layout, c === queue[0], queue.length));
       const { order, party } = state;
       if (order) {
         const done = order.done >= order.count;
@@ -212,7 +212,7 @@ export class Overlay {
   /** 快等不下去的客人：畫面四周泛紅；拖到畫面外的，在邊緣畫箭頭指過去 */
   private warn(state: GameState): void {
     const urgent = state.customers.filter((c) => (c.state === 'ready' || c.state === 'waiting') && c.patience < URGENT);
-    const points = urgent.map((c) => bubblePoint(this.project, c));
+    const points = urgent.map((c) => bubblePoint(this.project, layoutOf(state.shop), c));
     if (needsFix(state)) points.push(incidentPoint(this.project, state));
     for (const p of points) this.offscreen(p);
     if (!urgent.some((c) => c.patience < URGENT * 0.8)) return;
@@ -260,7 +260,8 @@ export class Overlay {
   private station(state: GameState, id: StationId, layout: Layout): void {
     state.stations[id].forEach((slot, i) => {
       if (!slot) return;
-      const p = this.project({ x: layout.stations[id].slots[i]!, y: COUNTER_Y + 0.5 }, 0.62);
+      // 貼在餐點上方；吧台正面留給後排客人的泡泡
+      const p = this.project({ x: layout.stations[id].slots[i]!, y: COUNTER_Y + 0.1 }, COUNTER_HEIGHT + 0.62);
       if (slot.left > 0) this.bar(p.x - 22, p.y - 4, 44, 1 - slot.left / cookSeconds(state.shop, slot.item), '#ffd23f');
       else this.tag('完成', p, '#ff4d6d');
     });
@@ -306,7 +307,7 @@ export class Overlay {
     this.text('👇', p.x, y, 24);
   }
 
-  private customer(c: Customer, first: boolean, queued: number): void {
+  private customer(c: Customer, layout: Layout, first: boolean, queued: number): void {
     const urgent = c.patience < URGENT;
     const color = c.patience > 0.5 ? '#35c25c' : !urgent ? '#ffab1f' : '#ff3b4e';
     // 熟客和特別客人：走路時頭上有名牌；坐下冒泡泡後，改成泡泡左上角的小圓徽章，才不會蓋到別的東西。
@@ -324,7 +325,7 @@ export class Overlay {
       return;
     }
     if (c.state === 'shopping' && c.looking && c.path.length === 0) {
-      const p = bubblePoint(this.project, c);
+      const p = bubblePoint(this.project, layout, c);
       this.bubble(p, 34, '#35c9b5');
       this.text(GOODS[c.looking.id].icon, p.x, p.y - 20, 19);
       if (who) this.badge(who.icon, { x: p.x - 19, y: p.y - 36 }, fill);
@@ -332,7 +333,7 @@ export class Overlay {
     }
     if (c.state !== 'ready' && c.state !== 'waiting') return;
     // 快等不下去：泡泡左右晃、框一閃一閃
-    const at = bubblePoint(this.project, c);
+    const at = bubblePoint(this.project, layout, c);
     const p = urgent ? { x: at.x + Math.sin(this.time * 38) * 2.2, y: at.y } : at;
     const icons = c.state === 'ready' ? ['🙋'] : c.order.filter((line) => !line.served).map((line) => MENU[line.item].icon);
     const width = bubbleWidth(icons.length);
@@ -606,15 +607,32 @@ const URGENT = 0.25;
 
 const bubbleWidth = (icons: number) => icons * 25 + 13;
 
-function bubblePoint(project: Project, c: Customer): Point {
-  return project(c, 1.72);
+/** 這麼靠近吧台的座位，頭上的泡泡會蓋到吧台的餐點 */
+const NEAR_COUNTER = COUNTER_Y + 4.1;
+const lowSeats = new WeakMap<Layout, boolean[]>();
+
+/** 每一組座位的泡泡要不要改放在桌子上方：靠近吧台的，和沙發背對背、泡泡會疊在一起的 */
+function isLow(layout: Layout, seat: number): boolean {
+  let low = lowSeats.get(layout);
+  if (!low) {
+    const chairs = layout.tables.map(chair);
+    low = chairs.map((a, i) => a.y < NEAR_COUNTER || chairs.some((b, j) => i !== j && Math.abs(a.x - b.x) < 1.5 && Math.abs(a.y - b.y) < 1.2));
+    lowSeats.set(layout, low);
+  }
+  return low[seat] ?? false;
+}
+
+/** 泡泡尖端的位置：平常在客人頭上，不夠空的座位放在桌子上方 */
+function bubblePoint(project: Project, layout: Layout, c: Customer): Point {
+  const table = c.seat === null || c.state === 'shopping' ? undefined : layout.tables[c.seat];
+  return table && isLow(layout, c.seat!) ? project(table, 0.82) : project(c, 1.72);
 }
 
 /** 點到哪位客人頭上的泡泡；泡泡大小是螢幕像素，所以在這裡判定。 */
 export function bubbleAt(project: Project, state: GameState, at: Point): { seat: number; center: Point } | null {
   for (const c of state.customers) {
     if (c.seat === null || (c.state !== 'ready' && c.state !== 'waiting')) continue;
-    const p = bubblePoint(project, c);
+    const p = bubblePoint(project, layoutOf(state.shop), c);
     const icons = c.state === 'ready' ? 1 : c.order.filter((line) => !line.served).length;
     if (Math.abs(at.x - p.x) <= bubbleWidth(icons) / 2 + 4 && at.y >= p.y - 42 && at.y <= p.y + 4) {
       return { seat: c.seat, center: { x: p.x, y: p.y - 22 } };

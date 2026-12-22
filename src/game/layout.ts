@@ -1,6 +1,8 @@
 // 店內座標，單位約等於公尺；x 往右、y 往鏡頭方向。畫面和規則共用。
-// 房間大小和吧台看擴建等級（ROOMS），家具看玩家的擺法（Item[]）。
+// 房間大小看擴建等級，吧台和預設擺法看場景（roomOf），家具看玩家的擺法（Item[]）。
 import { COUNTER_TOP, KINDS, SHOP_SCALE, comfortOf, isBase, type ItemKind } from './furniture.ts';
+import type { DecorId } from './decors.ts';
+import { PLANS, type SeatSpot, type Spot } from './floorplans.ts';
 import type { StationId } from './menu.ts';
 import { buildNav, isReachable, findPath, nearestReachable, type Box, type Nav } from './nav.ts';
 
@@ -29,8 +31,13 @@ export interface Item extends Point {
 
 /** 擴建等級決定的部分，玩家不能搬 */
 export interface Room {
+  /** 哪個場景的布局、第幾級 */
+  style: DecorId;
+  level: number;
   width: number;
   depth: number;
+  /** 兩座吧台中間的 x */
+  axis: number;
   stations: Record<StationId, Station>;
   trash: Point;
   /** 外送箱，在垃圾桶右邊：離排隊的客人和點單泡泡遠一點，比較好點 */
@@ -52,6 +59,8 @@ export interface Shelf {
 export interface Layout extends Room {
   /** 目前擺出來的桌子；順序就是座位編號 */
   tables: Item[];
+  /** 客人先坐哪一桌：離門口近的排前面 */
+  seating: number[];
   /** 擺出來的家具加起來的舒適度 */
   comfort: number;
   nav: Nav;
@@ -80,46 +89,80 @@ export const START: Point = { x: 7, y: COUNTER_AISLE_Y };
 
 // ---------- 各等級的房間和預設擺法 ----------
 
-const FIRST_ROW = KITCHEN + 5;
-const SECOND_ROW = KITCHEN + 9.1;
+/** 依擴建等級排列：開店的小店，加上三次擴建。深度包含後面的廚房；slots 是每座吧台的取餐位。 */
+const SIZES = [
+  { width: 15, depth: KITCHEN + 7.9, slots: 2, planters: 2, plants: 2 },
+  { width: 18.8, depth: KITCHEN + 7.9, slots: 3, planters: 3, plants: 2 },
+  { width: 18.8, depth: KITCHEN + 11, slots: 3, planters: 3, plants: 3 },
+  { width: 20.6, depth: KITCHEN + 11, slots: 4, planters: 3, plants: 3 },
+];
+
+/** 布置時地板上的格子多大；拖家具時對齊半格 */
+export const GRID = 0.5;
+const cm = (v: number) => Math.round(v * 100) / 100;
+
+/** 讓家具的左邊和後面對齊格線，超出店面的推回來。格線從左牆和店面前緣開始算 */
+export function snapped({ width, depth }: Pick<Room, 'width' | 'depth'>, item: Item): Item {
+  const step = GRID / 2;
+  const [x0, y0, x1, y1] = boxOf(item);
+  const x = Math.min(Math.max(0, Math.round(x0 / step) * step), width - (x1 - x0));
+  const y = Math.min(depth - Math.round((depth - y0) / step) * step, depth - (y1 - y0));
+  return { ...item, x: cm(item.x + x - x0), y: cm(item.y + y - y0) };
+}
 
 function station(left: number, count: number): Station {
   return { left, right: left + 2.3 + count, center: left + 1.1, slots: Array.from({ length: count }, (_, i) => left + 2.7 + i) };
 }
 
-function room(width: number, depth: number, rows: number[][], slots: number): Room {
-  const drink = station(2.4, slots);
-  const dessert = station(drink.right + 0.6, slots);
-  const item = (kind: ItemKind, x: number, y: number): Item => ({ kind, x, y: Math.round(y * 100) / 100, flip: false });
-  const front = depth - 0.3;
+/** 一個場景在某個擴建等級的房間：大小看等級，吧台和座位怎麼排看場景（floorplans.ts） */
+function room(level: number, style: DecorId): Room {
+  const { width, depth, slots, planters, plants } = SIZES[level]!;
+  const plan = PLANS[style];
+  const long = 2.3 + slots;
+  // 兩座吧台、垃圾桶和外送箱排完以後，多出來的寬度
+  const spare = width - 0.45 - (2.4 + long * 2 + 0.6 + 1.75);
+  const first = station(cm(2.4 + spare * plan.left), slots);
+  const second = station(cm(first.right + 0.6 + spare * plan.middle), slots);
+  const axis = cm((first.right + second.left) / 2);
+  // 離吧台遠一點，客人的泡泡才不會蓋到吧台上的餐點
+  const back = KITCHEN + 2.65 + 1.25;
+  const front = depth - 0.9;
+  const spots = plan.spots({ width, depth, level, axis, back, front, middle: (back + front) / 2 });
+  const item = (kind: ItemKind, [x, y, flip = false]: Spot): Item => ({ kind, x: cm(x), y: cm(y), flip });
+  /** 座位寫的是整組的中心，換成桌子的位置 */
+  const seat = ([x, y, flip = false]: SeatSpot): Item => {
+    const [x0, , x1] = boxOf({ kind: 'table', x: 0, y: 0, flip });
+    return snapped({ width, depth }, item('table', [x - (x0 + x1) / 2, y, flip]));
+  };
   return {
+    style,
+    level,
     width,
     depth,
-    stations: { drink, dessert },
-    trash: { x: dessert.right + 0.9, y: COUNTER_Y },
-    ship: { x: Math.min(dessert.right + 1.75, width - 0.45), y: COUNTER_Y },
+    axis,
+    stations: plan.swap ? { drink: second, dessert: first } : { drink: first, dessert: second },
+    trash: { x: second.right + 0.9, y: COUNTER_Y },
+    ship: { x: Math.min(second.right + 1.75, width - 0.45), y: COUNTER_Y },
     items: [
-      ...rows.flatMap((xs, row) => xs.map((x) => item('table', x, row === 0 ? FIRST_ROW : SECOND_ROW))),
-      item('planter', 5.1, front),
-      item('planter', 9.2, front),
-      ...(width > 15 ? [item('planter', 13.4, front)] : []),
-      item('plant', 0.4, KITCHEN + 2.95),
-      item('plant', 0.4, KITCHEN + 5.4),
-      ...(rows.length > 1 ? [item('plant', 0.5, KITCHEN + 9)] : []),
-      item('piano', width - 0.5, KITCHEN + 3.5),
-      item('easel', rows.length > 1 ? 1.65 : 2, front - 0.02),
-      item('mascot', width - 0.7, KITCHEN + 5.2),
+      ...spots.seats.map(seat),
+      ...spots.planters.slice(0, planters).map((s) => item('planter', s)),
+      ...spots.plants.slice(0, plants).map((s) => item('plant', s)),
+      item('piano', spots.piano),
+      item('easel', spots.easel),
+      item('mascot', spots.mascot),
     ],
   };
 }
 
-/** 依擴建等級排列：開店的小店，加上三次擴建。深度包含後面的廚房。 */
-export const ROOMS: Room[] = [
-  room(15, KITCHEN + 7.9, [[3.7, 6.6, 9.5, 12.4]], 2),
-  room(18.8, KITCHEN + 7.9, [[3.7, 6.6, 9.5, 12.4, 15.3]], 3),
-  room(18.8, KITCHEN + 11, [[3.7, 6.6, 10.3, 13.2], [3.7, 6.6, 10.3, 13.2]], 3),
-  room(20.6, KITCHEN + 11, [[3.7, 6.6, 9.5, 13.2, 16.1], [3.7, 6.6, 9.5, 13.2, 16.1]], 4),
-];
+const rooms = new Map<string, Room>();
+
+/** 這個等級、這個場景的房間 */
+export function roomOf(level: number, style: DecorId): Room {
+  const key = `${level}|${style}`;
+  let base = rooms.get(key);
+  if (!base) rooms.set(key, (base = room(level, style)));
+  return base;
+}
 
 /** 店面加大以前各等級的大小；舊存檔的擺法要從這裡換算 */
 const SMALLER: Pick<Room, 'width' | 'depth'>[] = [
@@ -154,7 +197,10 @@ export function buildLayout(base: Room, items: Item[] = base.items): Layout {
   const nav = navFor(base, items);
   const all = shelvesOf(items, nav);
   const shelves = all.filter((s) => s.spots.length > 0);
-  return { ...base, items, tables: seatsOf(items), comfort: comfortOf(items), nav, shelves, blockedShelves: all.length - shelves.length };
+  const tables = seatsOf(items);
+  const far = tables.map((t) => Math.hypot(t.x - DOOR.x, t.y - DOOR.y));
+  const seating = tables.map((_, seat) => seat).sort((a, b) => far[a]! - far[b]!);
+  return { ...base, items, tables, seating, comfort: comfortOf(items), nav, shelves, blockedShelves: all.length - shelves.length };
 }
 
 /** 逛貨架時離貨架多遠 */
@@ -271,6 +317,18 @@ function mountSpot(base: Room, items: Item[], item: Item): Item | null {
   return null;
 }
 
+/** 每個場景的吧台位置不同：牆上和吧台上的小物放不住的，沿著線換個位置，真的沒位置才收起來 */
+export function remount(base: Room, items: Item[]): Item[] {
+  if (mountProblem(base, items) === null) return items;
+  const kept: Item[] = [];
+  return items.map((item) => {
+    if (item.away || !KINDS[item.kind].mount) return item;
+    const spot = mountSpot(base, kept, item);
+    if (spot) kept.push(spot);
+    return spot ?? { ...item, away: true };
+  });
+}
+
 /** 這樣擺有什麼問題；沒問題回傳 null。 */
 export function problem(base: Room, items: Item[]): string | null {
   const mount = mountProblem(base, items);
@@ -298,6 +356,9 @@ export function problem(base: Room, items: Item[]): string | null {
 export function isShelfBlocked(base: Room, items: Item[], index: number): boolean {
   return shelvesOf(items, navFor(base, items)).some((s) => s.index === index && s.spots.length === 0);
 }
+
+/** 擺出來的貨架有沒有哪一座客人走不到 */
+export const anyShelfBlocked = (base: Room, items: Item[]): boolean => shelvesOf(items, navFor(base, items)).some((s) => s.spots.length === 0);
 
 /** 找貨架的位置時，最多略過幾個客人走不到的空位 */
 const SHELF_TRIES = 40;
@@ -336,21 +397,28 @@ function settle(base: Room, items: Item[]): Item[] {
   return result;
 }
 
-/** 擴建時保留玩家的擺法：靠右牆和前緣的東西跟著外移，再補上新增的座位和擺飾。擺不下的先收進倉庫。 */
+/** 擴建時保留玩家的擺法：靠右牆和前緣的東西跟著外移，再補上新增的座位和擺飾。擺不下的先收進倉庫。
+ *  還照著場景布局擺的東西，換到大一級的布局位置。 */
 export function growItems(from: Room, to: Room, items: Item[]): Item[] {
-  const moved = items.map((i) => ({
+  const at = (i: Item) => from.items.filter((d) => KINDS[d.kind].seat === KINDS[i.kind].seat && (KINDS[d.kind].seat || d.kind === i.kind)).findIndex((d) => d.x === i.x && d.y === i.y && d.flip === i.flip);
+  const byPlan = seatsOf(items).every((i) => at(i) >= 0);
+  const planned = (i: Item): Item | null => {
+    const { seat } = KINDS[i.kind];
+    if (i.away || (seat ? !byPlan : !isBase(i.kind)) || at(i) < 0) return null;
+    const { x, y, flip } = to.items.filter((d) => (seat ? KINDS[d.kind].seat : d.kind === i.kind))[at(i)]!;
+    return { ...i, x, y, flip };
+  };
+  const moved = items.map((i) => planned(i) ?? ({
     ...i,
     x: i.x > from.width - 1.7 && !KINDS[i.kind].seat ? i.x + to.width - from.width : i.x,
     y: i.y > from.depth - 0.9 && !KINDS[i.kind].seat ? i.y + to.depth - from.depth : i.y,
   }));
-  return settle(to, [...moved, ...missingBase(to, items)]);
+  return settle(to, remount(to, [...moved, ...missingBase(to, items)]));
 }
 
 /** 店面加大以前的擺法：照比例拉開，相對位置不變。拉開後會卡到走道或別的家具時，那一件就少移一點 */
-export function spreadItems(level: number, items: Item[]): Item[] {
+export function spreadItems(level: number, to: Room, items: Item[]): Item[] {
   const from = SMALLER[level]!;
-  const to = ROOMS[level]!;
-  const cm = (v: number) => Math.round(v * 100) / 100;
   const result = [...items];
   const placed: Item[] = [];
   const order = items.map((_, i) => i).sort((a, b) => Number(KINDS[items[b]!.kind].seat ?? 0) - Number(KINDS[items[a]!.kind].seat ?? 0));
@@ -395,7 +463,7 @@ export function repairItems(base: Room, items: Item[]): Item[] {
     if (at >= 0) spare.splice(at, 1);
     return at >= 0;
   });
-  const all = [...kept, ...missingBase(base, kept).map((i) => ({ ...i }))];
+  const all = remount(base, [...kept, ...missingBase(base, kept).map((i) => ({ ...i }))]);
   return problem(base, all) === null ? all : resetItems(base, all);
 }
 

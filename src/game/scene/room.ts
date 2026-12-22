@@ -1,6 +1,6 @@
 // 店面場景：把裝潢、吧台上的設備和家具組成一間店。店外的景色在各個地點的檔案（例如 city.ts），裝潢在 decor-*.ts。
 import * as THREE from 'three';
-import { COUNTER_HEIGHT, COUNTER_Y, KITCHEN, type Item, type Layout, type Station } from '../layout.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, GRID, KITCHEN, type Item, type Layout, type Station } from '../layout.ts';
 import type { DecorId } from '../decors.ts';
 import { KINDS, isBase, type SaleKind } from '../furniture.ts';
 import { CITY_DECOR } from './decor-city.ts';
@@ -67,6 +67,7 @@ import { ART_MODELS } from './art.ts';
 import { BAKERY_MODELS } from './bakery.ts';
 import { ROBOT_MODELS } from './robot.ts';
 import { WEST_MODELS } from './west.ts';
+import { floorMarks } from './floor-marks.ts';
 import { HAND, Shape, paint, picture, type Draw, type Vec } from './shape.ts';
 
 const WOOD = '#a65a2e';
@@ -75,10 +76,16 @@ const GOLD = '#ffc53d';
 
 const DECORS: Record<DecorId, Decor> = { city: CITY_DECOR, seaside: SEASIDE_DECOR, sweets: SWEETS_DECOR, stars: STARS_DECOR, forest: FOREST_DECOR, tea: TEA_DECOR, sky: SKY_DECOR , garden: GARDEN_DECOR , winter: WINTER_DECOR , magic: MAGIC_DECOR };
 
+/** 飲料吧台排在最左邊時的左緣 */
+const BAR_LEFT = 2.4;
+
 const lampsOf = ({ stations: { drink, dessert } }: Layout) => [drink.left - 0.45, drink.right + 0.4, dessert.right + 0.8];
 /** 窗戶開在甜點吧台後面，吧台越長窗戶越多。 */
 const windowsOf = ({ stations: { dessert } }: Layout) =>
   Array.from({ length: Math.floor((dessert.right - dessert.left) / 2) }, (_, i) => dessert.left + 1.45 + i * 2.2);
+
+/** 後牆右邊空著的那一段從哪裡開始：窗戶和飲料吧台的造型牆都到這裡為止 */
+export const wallEnd = (layout: Layout): number => Math.max(...windowsOf(layout).map((x) => x + 0.95), layout.stations.drink.right + 0.1);
 
 export interface Room {
   root: THREE.Group;
@@ -100,7 +107,12 @@ export function buildRoom(layout: Layout, decorId: DecorId, view: (night: boolea
   const [fixed, bulbs, fire] = [new Shape(), new Shape(), new Shape()];
   decor.walls(fixed, bulbs, layout);
   for (const x of windowsOf(layout)) decor.frame(fixed, bulbs, x);
-  decor.backdrop(fixed, bulbs, drink);
+  // 飲料吧台後面的造型牆、黑板和杯架是照最左邊的位置做的，整組跟著吧台移動
+  const shift = drink.left - BAR_LEFT;
+  const [wall, wallBulbs] = [new Shape(), new Shape()];
+  decor.backdrop(wall, wallBulbs, { ...drink, left: BAR_LEFT, right: drink.right - shift });
+  fixed.put(wall, { at: [shift, 0, 0] });
+  if (!wallBulbs.empty) bulbs.put(wallBulbs, { at: [shift, 0, 0] });
   decor.drinkBar(fixed, bulbs, drink);
   decor.dessertBar(fixed, bulbs, dessert);
   drinkTools(fixed, drink);
@@ -121,7 +133,7 @@ export function buildRoom(layout: Layout, decorId: DecorId, view: (night: boolea
     views.night,
     floor(layout, decor),
     fixed.mesh(),
-    picture(2.1, 1.05, [3.75, 1.28, 0.22], 420, 210, chalkboard),
+    picture(2.1, 1.05, [3.75 + shift, 1.28, 0.22], 420, 210, chalkboard),
     glassCase(dessert.center),
     new THREE.Mesh(bulbs.geometry(), glow),
   );
@@ -190,13 +202,15 @@ function kitchenFloor(ctx: CanvasRenderingContext2D, width: number): void {
   ctx.fillRect(0, depth - 0.05, width, 0.1);
 }
 
-function floor({ width, depth, stations }: Layout, decor: Decor): THREE.Mesh {
+function floor(layout: Layout, decor: Decor): THREE.Mesh {
+  const { width, depth, stations } = layout;
   // 大店面用稍低的解析度，貼圖才不會超過手機的上限。
   const px = width > 16 ? 104 : 128;
   const texture = paint(width * px, Math.round(depth * px), (ctx) => {
     ctx.save();
     ctx.scale(px, px);
     decor.floor(ctx, width, depth);
+    floorMarks(ctx, layout);
     kitchenFloor(ctx, width);
     ctx.restore();
     // 吧台底下和牆邊的柔和陰影，先畫在地板上，比即時計算省很多。
@@ -223,9 +237,36 @@ function floor({ width, depth, stations }: Layout, decor: Decor): THREE.Mesh {
   return mesh;
 }
 
+/** 布置時地上的格子：一格半公尺，每兩格一條粗線；從左牆和店面前緣開始算，和家具對齊的位置一樣 */
+export function floorGrid({ width, depth }: Pick<Layout, 'width' | 'depth'>): THREE.Mesh {
+  const px = 64;
+  const top = KITCHEN + 1.85;
+  const texture = paint(Math.round(width * px), Math.round((depth - top) * px), (ctx) => {
+    ctx.scale(px, px);
+    const lines = (color: string, thin: number, thick: number) => {
+      ctx.fillStyle = color;
+      for (let i = 0; i * GRID <= width; i++) {
+        const w = i % 2 ? thin : thick;
+        ctx.fillRect(i * GRID - w / 2, 0, w, depth);
+      }
+      for (let i = 0; depth - i * GRID >= top; i++) {
+        const w = i % 2 ? thin : thick;
+        ctx.fillRect(0, depth - top - i * GRID - w / 2, width, w);
+      }
+    };
+    // 深色襯底，淺色地板上也看得清楚
+    lines('rgba(50, 30, 60, .38)', 0.06, 0.085);
+    lines('rgba(255, 255, 255, .92)', 0.024, 0.048);
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth - top), new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(width / 2, 0.03, (top + depth) / 2);
+  return mesh;
+}
+
 // ---------- 吧台上的設備 ----------
 
-function drinkTools(s: Shape, { slots }: Station): void {
+function drinkTools(s: Shape, { slots, left }: Station): void {
   const y = COUNTER_HEIGHT;
   const machine = new Shape()
     .box(0.95, 0.12, 0.6, '#394056', {}, 0.04)
@@ -250,9 +291,9 @@ function drinkTools(s: Shape, { slots }: Station): void {
     .tube(0.025, 0.04, 0.2, '#ffffff', { at: [0.13, 0.14, 0], rot: [0, 0, -0.9] }, 10)
     .ring(0.1, 0.02, GOLD, { at: [-0.17, 0.16, 0] })
     .ball(0.04, 0.04, 0.04, GOLD, { at: [0, 0.31, 0] }, 10);
-  s.put(machine, { at: [3.15, y, COUNTER_Y - 0.08] });
-  s.put(grinder, { at: [3.95, y, COUNTER_Y - 0.15] });
-  s.put(teapot, { at: [4.42, y, COUNTER_Y + 0.1] });
+  s.put(machine, { at: [left + 0.75, y, COUNTER_Y - 0.08] });
+  s.put(grinder, { at: [left + 1.55, y, COUNTER_Y - 0.15] });
+  s.put(teapot, { at: [left + 2.02, y, COUNTER_Y + 0.1] });
   for (const x of slots) slotTray(s, x, '#ffd23f');
 }
 

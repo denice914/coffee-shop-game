@@ -1129,7 +1129,8 @@ function leave(state: GameState, customer: Customer): void {
 function seatQueue(state: GameState): void {
   const layout = layoutOf(state.shop);
   const queue = state.customers.filter((c) => c.state === 'queue');
-  for (let seat = 0; seat < layout.tables.length && queue.length > 0; seat++) {
+  for (const seat of layout.seating) {
+    if (queue.length === 0) break;
     if (state.dirty[seat] || customerAt(state, seat)) continue;
     const customer = queue.shift()!;
     nextStage(customer, 'entering');

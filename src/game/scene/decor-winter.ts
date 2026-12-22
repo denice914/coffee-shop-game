@@ -29,20 +29,21 @@ export const WINTER_DECOR: Decor = {
   window: 'diamond',
 
   floor(ctx, width, depth) {
-    // 寬木地板上鋪滿紅綠格子的地毯
-    ctx.fillStyle = '#8a5a34';
-    ctx.fillRect(0, 0, width, depth);
-    ctx.fillStyle = '#b5242f';
-    ctx.fillRect(0.3, 0.3, width - 0.6, depth - 0.6);
-    ctx.fillStyle = 'rgba(30, 70, 40, .55)';
-    for (let x = 0.3; x < width - 0.3; x += 0.9) ctx.fillRect(x, 0.3, 0.36, depth - 0.6);
-    for (let y = 0.3; y < depth - 0.3; y += 0.9) ctx.fillRect(0.3, y, width - 0.6, 0.36);
-    ctx.fillStyle = 'rgba(255, 220, 120, .7)';
-    for (let x = 0.75; x < width - 0.3; x += 0.9) ctx.fillRect(x, 0.3, 0.04, depth - 0.6);
-    for (let y = 0.75; y < depth - 0.3; y += 0.9) ctx.fillRect(0.3, y, width - 0.6, 0.04);
-    ctx.strokeStyle = '#f3e2c0';
-    ctx.lineWidth = 0.06;
-    ctx.strokeRect(0.36, 0.36, width - 0.72, depth - 0.72);
+    // 寬寬的暖色木地板，釘子和木紋都看得到
+    const w = 0.52;
+    for (let row = 0; row * w < depth; row++) {
+      const shift = noise(row + 4) * 3;
+      for (let x = -shift, i = 0; x < width; x += 3, i++) {
+        ctx.fillStyle = ['#c98f56', '#bd8149', '#d49d64', '#b87a43'][Math.floor(noise(row * 9 + i * 5) * 4)]!;
+        ctx.fillRect(x, row * w, 3, w);
+        ctx.fillStyle = 'rgba(110, 62, 28, .3)';
+        for (const k of [0.16, 0.33]) ctx.fillRect(x + 0.2 + noise(row + i + k) * 0.8, row * w + k, 1.4, 0.014);
+        ctx.fillStyle = 'rgba(80, 42, 18, .5)';
+        ctx.fillRect(x, row * w, 0.025, w);
+        ctx.fillRect(x, (row + 1) * w - 0.025, 3, 0.025);
+        for (const dx of [0.1, 2.86]) for (const dy of [0.12, 0.36]) ctx.fillRect(x + dx, row * w + dy, 0.035, 0.035);
+      }
+    }
   },
 
   walls(s, _glow, layout) {

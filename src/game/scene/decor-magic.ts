@@ -34,7 +34,7 @@ export const MAGIC_DECOR: Decor = {
   window: 'gothic',
 
   floor(ctx, width, depth) {
-    // 大小不一的石板，中間一條紅色的長地毯
+    // 大小不一的石板
     ctx.fillStyle = '#6e6882';
     ctx.fillRect(0, 0, width, depth);
     const size = 0.6;
@@ -44,21 +44,6 @@ export const MAGIC_DECOR: Decor = {
         ctx.fillStyle = ['#a9a4b8', '#9a95ab', '#b4afc2', '#8f8aa2'][Math.floor(noise(row * 17 + col * 5) * 4)]!;
         ctx.fillRect(x + 0.02, row * size + 0.02, size - 0.04, size - 0.04);
       }
-    }
-    const [from, to] = [DOOR.y - 0.6, DOOR.y + 0.6];
-    ctx.fillStyle = '#8a1e3a';
-    ctx.fillRect(0, from, width, to - from);
-    ctx.fillStyle = VELVET;
-    ctx.fillRect(0, from + 0.08, width, to - from - 0.16);
-    ctx.fillStyle = GOLD;
-    for (const y of [from + 0.12, to - 0.16]) ctx.fillRect(0, y, width, 0.04);
-    for (let x = 0.5; x < width; x += 1.2) {
-      ctx.beginPath();
-      ctx.moveTo(x, DOOR.y - 0.2);
-      ctx.lineTo(x + 0.2, DOOR.y);
-      ctx.lineTo(x, DOOR.y + 0.2);
-      ctx.lineTo(x - 0.2, DOOR.y);
-      ctx.fill();
     }
   },
 

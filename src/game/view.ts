@@ -21,7 +21,7 @@ import { DressingRoom } from './scene/dressing.ts';
 import { passerby, stylesOf, type Style } from './passersby.ts';
 import { Person, isLoaded, prepareOutfit, type Act, type Mood, type Pose } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
-import { buildRoom, caseSpots, itemObject, type ItemObject, type Room } from './scene/room.ts';
+import { buildRoom, caseSpots, floorGrid, itemObject, wallEnd, type ItemObject, type Room } from './scene/room.ts';
 import { HAND, Shape, picture, solid } from './scene/shape.ts';
 import { SIGN_SIZE, SIGN_TURN, brandSign } from './scene/brand.ts';
 import { BRAND_COLORS, DEFAULT_BRAND } from './brand.ts';
@@ -38,7 +38,7 @@ import { SCENE_PITCH, Theatre, blocks } from './scene/theatre.ts';
 import { EMOTES, REPLY_RANGE, pickReply, type EmoteId } from './emotes.ts';
 
 const DUSK = new THREE.Color('#ffb07a');
-import { awardShelf, breakerBox, puddle } from './scene/awards.ts';
+import { awardShelf, breakerBox, puddle, shelfWidth } from './scene/awards.ts';
 import type { Place as AwardPlace } from './contest.ts';
 import { GRADES, gradeColor, gradeShader, savedGrade } from './grades.ts';
 
@@ -131,6 +131,8 @@ interface Stage {
   goods: ShelfGoods[];
   /** 布置時才顯示：不能放東西的區域 */
   zones: THREE.Group;
+  /** 布置時地板上的格子 */
+  grid?: THREE.Mesh;
   /** 廚房的機器；跟著菜單出現 */
   machines: Record<MachineId, THREE.Group>;
   /** 烤箱裡的火光，烤東西時才亮 */
@@ -432,7 +434,7 @@ export class View {
       return group;
     });
     const zones = new THREE.Group();
-    const red = new THREE.MeshBasicMaterial({ color: '#ff3b4e', transparent: true, opacity: 0.2, depthWrite: false });
+    const red = new THREE.MeshBasicMaterial({ color: '#ff3b4e', transparent: true, opacity: 0.32, depthWrite: false });
     for (const [x0, y0, x1, y1] of keepClear(layout)) {
       const zone = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), red);
       zone.rotation.x = -Math.PI / 2;
@@ -999,6 +1001,8 @@ export class View {
     this.shows = [];
     this.crew.reset(this.stage.layout, shop.pets ?? []);
     this.crew.show(!on);
+    // 地上的格子等到要布置才畫
+    if (on && !this.stage.grid) this.stage.zones.add((this.stage.grid = floorGrid(this.stage.layout)));
     this.stage.zones.visible = on;
     this.outline.visible = false;
     this.frameRoom();
@@ -1067,8 +1071,10 @@ export class View {
     this.scene.remove(this.awards);
     this.awards.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     this.awards = awardShelf(this.awardPlaces);
-    this.awards.position.set(layout.width - 2.3, 1.95, 0.22);
-    this.awards.scale.setScalar(2.1);
+    // 掛在右邊空著的牆上，空間小就縮小一點
+    const room = layout.width - 0.1 - wallEnd(layout);
+    this.awards.position.set(layout.width - Math.min(2.3, 0.1 + room / 2), 1.95, 0.22);
+    this.awards.scale.setScalar(Math.min(2.1, room / shelfWidth(this.awardPlaces.length)));
     this.scene.add(this.awards);
   }
 

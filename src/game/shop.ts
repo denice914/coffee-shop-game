@@ -2,7 +2,7 @@
 import { SET_SPENDING, STAR_PATIENCE, STAR_SPENDING, completeSets, starsOf } from './furniture.ts';
 import type { DecorId } from './decors.ts';
 import type { Brand } from './brand.ts';
-import { ROOMS, buildLayout, growItems, type Item, type Layout } from './layout.ts';
+import { buildLayout, growItems, roomOf, type Item, type Layout, type Room } from './layout.ts';
 import type { StationId } from './menu.ts';
 import { PET_COMFORT, type PetId } from './pets.ts';
 
@@ -69,6 +69,9 @@ export const PLACES: Record<PlaceId, PlaceInfo> = {
 /** 現在的裝潢 */
 export const decorOf = ({ decor, place }: Shop): DecorId => decor ?? place;
 
+/** 現在的房間：大小看擴建等級，布局看裝潢 */
+export const baseOf = (shop: Shop): Room => roomOf(shop.level, decorOf(shop));
+
 export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
 
 /** 同一個 shop 物件只算一次。shop 不直接修改，要改就換一個新的物件。 */
@@ -77,7 +80,7 @@ const layouts = new WeakMap<Shop, Layout>();
 export function layoutOf(shop: Shop): Layout {
   let layout = layouts.get(shop);
   if (!layout) {
-    layout = buildLayout(ROOMS[shop.level]!, shop.items);
+    layout = buildLayout(baseOf(shop), shop.items);
     layout.comfort += petComfort(shop);
     layouts.set(shop, layout);
   }
@@ -87,8 +90,9 @@ export function layoutOf(shop: Shop): Layout {
 export const petComfort = ({ pets }: Shop): number => (pets?.length ?? 0) * PET_COMFORT;
 
 /** 擴建一級；玩家自己擺過的話盡量保留。 */
-export function expanded({ items, level, ...rest }: Shop): Shop {
-  const grown = items && growItems(ROOMS[level]!, ROOMS[level + 1]!, items);
+export function expanded(shop: Shop): Shop {
+  const { items, level, ...rest } = shop;
+  const grown = items && growItems(baseOf(shop), roomOf(level + 1, decorOf(shop)), items);
   return { ...rest, level: level + 1, ...(grown && { items: grown }) };
 }
 
