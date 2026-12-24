@@ -34,7 +34,7 @@ import { isSweet } from './contest.ts';
 import { TIER_PRICE, type Tiers } from './tiers.ts';
 import { cakePay, cakeThanks, type Cake, type CakeOrder } from './cakes.ts';
 
-export const DAY_SECONDS = 180;
+export const DAY_SECONDS = 240;
 /** 打烊前這段時間不再有新客人 */
 export const LAST_ENTRY_SECONDS = 15;
 export const LOOKS = 9;
@@ -416,7 +416,7 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
 function planIncident(state: GameState): Incident | null {
   if (state.day < INCIDENT_FROM || random(state) >= INCIDENT_CHANCE) return null;
   const id = pick(state, ['blackout', 'spill', 'stray', 'crowd'] as IncidentId[]);
-  return { id, at: DAY_SECONDS - 30 - random(state) * 100, started: false, left: INCIDENT_SECONDS[id], x: 0, y: 0, goal: null, solved: false, over: false, reward: 0 };
+  return { id, at: DAY_SECONDS - 30 - random(state) * (DAY_SECONDS - 80), started: false, left: INCIDENT_SECONDS[id], x: 0, y: 0, goal: null, solved: false, over: false, reward: 0 };
 }
 
 /** 停電中：機器和吧台都停下來 */

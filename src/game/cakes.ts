@@ -104,9 +104,9 @@ const EVENTS: { icon: string; event: string; topper: TopperId; hosts: string[] }
 export const CAKE_FROM = 4;
 export const CAKE_REST = 2;
 /** 每做到一個願望、三個都做到，多給多少；每多疊一層的材料費 */
-const WISH_PAY = 110;
-const ALL_PAY = 150;
-const TIER_PAY = 70;
+const WISH_PAY = 130;
+const ALL_PAY = 180;
+const TIER_PAY = 85;
 
 /** 同一個數字永遠得到同樣的亂數 */
 function hash(n: number): number {
@@ -123,7 +123,7 @@ export function cakeOrderOn(day: number): CakeOrder {
   const { icon, event, topper, hosts } = pick(EVENTS, 1);
   // 插牌一定跟場合有關；水果幾乎都有要求；第三個是幾層、蛋糕體或奶油
   const extra: CakeWish = r(4) < 0.4 ? { kind: 'tiers', count: r(5) < 0.55 ? 2 : 3 } : r(4) < 0.7 ? { kind: 'base', id: pick(CAKE_BASE_IDS, 6) } : { kind: 'cream', id: pick(CREAM_IDS, 7) };
-  return { day, host: pick(hosts, 2), icon, event, wishes: [{ kind: 'topping', id: pick(TOPPING_IDS, 3) }, extra, { kind: 'topper', id: topper }], reward: 220 + Math.min(30, day) * 10 };
+  return { day, host: pick(hosts, 2), icon, event, wishes: [{ kind: 'topping', id: pick(TOPPING_IDS, 3) }, extra, { kind: 'topper', id: topper }], reward: 260 + Math.min(30, day) * 12 };
 }
 
 export const cakeTitle = ({ host, event }: CakeOrder): string => `${host}的${event}`;

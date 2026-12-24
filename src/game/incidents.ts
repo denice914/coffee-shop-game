@@ -35,7 +35,7 @@ export const INCIDENT_SECONDS: Record<IncidentId, number> = { blackout: 25, spil
 export const FIX_SECONDS: Record<IncidentId, number> = { blackout: 1.2, spill: 1.4, stray: 1.2, crowd: 0 };
 /** 修電箱很快（幾秒內）多給、擦地的謝禮、摸野貓的好運 */
 export const QUICK_FIX = 8;
-export const REWARDS: Record<IncidentId, number> = { blackout: 60, spill: 40, stray: 80, crowd: 0 };
+export const REWARDS: Record<IncidentId, number> = { blackout: 70, spill: 50, stray: 95, crowd: 0 };
 /** 地板濕的時候等餐的客人比較沒耐心；野貓在的時候比較有耐心 */
 export const SPILL_PATIENCE = 0.8;
 export const STRAY_PATIENCE = 1.25;

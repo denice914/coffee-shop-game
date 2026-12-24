@@ -51,5 +51,5 @@ export const effectOf = (track: TrackId | null): MusicEffect => ({ ...PLAIN, ...
 
 /** 有點唱機時，客人吃東西時點歌的機會，和點一首給多少 */
 export const REQUEST_CHANCE = 0.22;
-export const REQUEST_TIP = 12;
+export const REQUEST_TIP = 15;
 export const REQUEST_SONGS = ['小星星', '歡樂頌', '卡農', '給愛麗絲', '搖籃曲', '生日快樂'];

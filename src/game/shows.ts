@@ -75,7 +75,7 @@ export const SHOW_EVERY = 4;
 /** 有演奏的那天，客人耐心多一點 */
 export const SHOW_PATIENCE = 1.1;
 /** 又來表演：打賞箱分一半給店裡 */
-export const SHOW_THANKS = 60;
+export const SHOW_THANKS = 70;
 
 export const isShowDay = (day: number): boolean => day >= SHOW_FROM && (day - SHOW_FROM) % SHOW_EVERY === 0;
 /** 這一天誰來：還沒來過的先來，都來過就照順序輪流 */

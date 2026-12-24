@@ -349,7 +349,7 @@ function showTitle(): void {
   const started = save.day > 1;
   $('title-info').textContent = started
     ? `單人的店｜${PLACES[save.shop.place].name} ${LEVELS[save.shop.level]!.name}｜第 ${save.day} 天｜🪙 ${save.coins}`
-    : '單人模式：接單、製作、送餐、收桌，開店一天 3 分鐘';
+    : '單人模式：接單、製作、送餐、收桌，開店一天 4 分鐘';
   $('play').textContent = started ? '繼續經營' : '開店';
   $('reset').hidden = !started;
   $('title-wardrobe').hidden = !ready;

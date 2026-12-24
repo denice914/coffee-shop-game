@@ -232,14 +232,14 @@ export function canSupply(pantry: Pantry, owed: ItemId[], item: ItemId): boolean
 
 /** 開店第一天送的原料和備料 */
 export const STARTER: Pantry = {
-  ground: 6, blackTea: 4, cookies: 4, puddings: 4, sponge: 4,
-  beans: 3, milk: 12, matcha: 4, tea: 2, fruit: 6, cream: 5, berry: 6, flour: 3, egg: 6, butter: 3, sugar: 4,
+  ground: 8, blackTea: 6, cookies: 6, puddings: 6, sponge: 6,
+  beans: 4, milk: 16, matcha: 6, tea: 3, fruit: 8, cream: 7, berry: 8, flour: 4, egg: 8, butter: 4, sugar: 6,
 };
 
 /** 進貨畫面建議補到幾份 */
 export const WANT: Record<RawId, number> = {
-  beans: 4, milk: 16, tea: 3, matcha: 6, fruit: 6, lemon: 6, tapioca: 3, berry: 8, choco: 5, caramel: 5,
-  flour: 5, egg: 8, butter: 5, sugar: 6, cream: 6, apple: 3, iceCream: 5,
+  beans: 6, milk: 22, tea: 4, matcha: 8, fruit: 8, lemon: 8, tapioca: 4, berry: 11, choco: 7, caramel: 7,
+  flour: 7, egg: 11, butter: 7, sugar: 8, cream: 8, apple: 4, iceCream: 7,
 };
 
 /** 一次進幾份 */

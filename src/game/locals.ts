@@ -51,7 +51,7 @@ export const LOCAL_CHANCE = 0.09;
 /** 比較有耐心、小費多兩成，開心離開時再留一點謝禮 */
 export const LOCAL_PATIENCE = 1.2;
 export const LOCAL_TIP = 1.2;
-export const LOCAL_GIFT = 50;
+export const LOCAL_GIFT = 60;
 /** 第一次開心離開的見面禮 */
 export const LOCAL_FIRST = 200;
 

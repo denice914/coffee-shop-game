@@ -68,6 +68,7 @@ import { ART_MODELS } from './art.ts';
 import { BAKERY_MODELS } from './bakery.ts';
 import { ROBOT_MODELS } from './robot.ts';
 import { WEST_MODELS } from './west.ts';
+import { MENU } from '../menu.ts';
 import { floorMarks } from './floor-marks.ts';
 import { TERRACES } from './terrace.ts';
 import { HAND, Shape, paint, picture, type Draw, type Vec } from './shape.ts';
@@ -413,7 +414,7 @@ const chalkboard: Draw = (ctx, w, h) => {
     ctx.fillText(icon, 90 + i * 120, 135);
     ctx.fillStyle = ['#ffd23f', '#ff9ebb', '#8ff0c0'][i]!;
     ctx.font = `bold 28px ${HAND}`;
-    ctx.fillText(['30', '50', '45'][i]!, 90 + i * 120, 180);
+    ctx.fillText(String(MENU[(['americano', 'cake', 'matcha'] as const)[i]!].price), 90 + i * 120, 180);
   });
 };
 

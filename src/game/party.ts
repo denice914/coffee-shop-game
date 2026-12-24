@@ -71,7 +71,7 @@ export function partyOn(day: number, ownedStyles: StyleId[]): PartyOffer | null 
     { item: desserts[Math.floor(r(6) * desserts.length)]!, count: 2 + Math.floor(r(7) * 2) + Math.floor(day / 20) },
   ];
   const food = lines.reduce((sum, l) => sum + MENU[l.item].price * l.count, 0);
-  return { day, host, icon, event, style, need, lines, reward: Math.round((food * 1.6 + 150) / 10) * 10 };
+  return { day, host, icon, event, style, need, lines, reward: Math.round((food * 1.6 + 180) / 10) * 10 };
 }
 
 export const partyName = (offer: PartyOffer): string => `${offer.icon} ${offer.host}的${offer.event}`;
