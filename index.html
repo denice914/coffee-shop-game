@@ -24,6 +24,7 @@
       <p id="hint" hidden></p>
       <span id="coins" class="pill"></span>
       <button id="contest-pill" class="pill" hidden>🏅 比賽</button>
+      <button id="cake-pill" class="pill" hidden></button>
       <!-- 右上角的按鈕收成一顆，按了才往下展開 -->
       <div id="menu">
         <button id="menu-pill" class="pill" aria-label="更多按鈕" aria-expanded="false">☰</button>
@@ -211,6 +212,22 @@
       </div>
     </div>
 
+    <div id="cake" hidden>
+      <button id="cake-random" class="big second">🎲 隨便配</button>
+      <div class="panel">
+        <header>
+          <b id="cake-title"></b>
+          <span id="cake-pay" class="pill"></span>
+          <button id="leave-cake" class="big second">晚點再做</button>
+          <button id="close-cake" class="big">做好了</button>
+        </header>
+        <div id="cake-wishes"></div>
+        <div id="cake-tabs" class="chips"></div>
+        <div id="cake-layers" class="chips"></div>
+        <div id="cake-cards"></div>
+      </div>
+    </div>
+
     <div id="manage" hidden>
       <header>
         <div id="manage-tabs" class="chips"></div>
@@ -223,6 +240,7 @@
     <div id="store" class="market" hidden>
       <div class="top">
         <select id="store-style" aria-label="家具風格"></select>
+        <select id="store-pet" aria-label="幫哪隻寵物換裝" hidden></select>
         <span id="store-info" class="pill"></span>
         <button id="store-place" class="big second" hidden>去擺放</button>
       </div>

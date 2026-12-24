@@ -5,7 +5,7 @@
 import type { Box } from './nav.ts';
 
 /** 店裡原本就有的家具，件數看擴建等級 */
-export type BaseKind = 'table' | 'planter' | 'plant' | 'piano' | 'easel' | 'mascot';
+export type BaseKind = 'table' | 'planter' | 'plant' | 'piano' | 'easel' | 'mascot' | 'patio';
 
 export type Category = 'seat' | 'dining' | 'rug' | 'plant' | 'lamp' | 'shelf' | 'toy' | 'wall' | 'counter' | 'petcare' | 'big';
 
@@ -88,6 +88,8 @@ const BASE: Record<BaseKind, Furniture> = {
   piano: { name: '鋼琴', icon: '🎹', box: [-1, -0.8, 0.45, 0.8], solids: [[-1, -0.25, -0.5, 0.25], [-0.5, -0.8, 0.45, 0.8]], height: 1.3, comfort: 1, play: 'piano' },
   easel: { name: '立牌', icon: '🪧', box: [-0.4, -0.6, 0.4, 0.2], solids: [[-0.4, -0.5, 0.4, 0.15]], height: 1.3, comfort: 1 },
   mascot: { name: '大擺飾', icon: '🧸', box: [-0.65, -0.75, 0.65, 0.95], solids: [[-0.5, -0.6, 0.5, 0.8]], height: 1.4, comfort: 1 },
+  // 蓋了露台才有的戶外座位，外形跟著場景（scene/terrace.ts）
+  patio: { name: '露台座位', icon: '⛱️', ...TABLE, comfort: 1 },
 };
 
 const seat = (name: string, icon: string, price: number, comfort: number, goal?: Goal): Furniture => ({

@@ -2,6 +2,7 @@
 // 只看第幾天和當天發生的事，不用玩家動手；照片另外存（見 save.ts），只有重要的日子才有。
 import { FESTIVALS, dayInfo, dayOfSeason, dayRandom, type FestivalId, type Season, type Weather } from './calendar.ts';
 import { REGULARS, type GuestId, type SpecialId } from './guests.ts';
+import { LOCALS, type LocalId } from './locals.ts';
 import type { IncidentId } from './incidents.ts';
 
 export interface DiaryPage {
@@ -37,8 +38,10 @@ export interface DayFacts {
   /** 明天有大日子 */
   tomorrow: string | null;
   party: { name: string; ok: boolean } | null;
+  /** 今天交出去的訂製蛋糕：名稱、願望是不是全做到 */
+  cake: { name: string; perfect: boolean } | null;
   /** 今天第一次見到的客人 */
-  newcomers: (GuestId | SpecialId)[];
+  newcomers: (GuestId | SpecialId | LocalId)[];
   /** 今天變熟的熟客 */
   closer: { name: string; hearts: number }[];
   incident: { id: IncidentId; solved: boolean } | null;
@@ -99,7 +102,8 @@ const SPECIAL_LINES: Record<SpecialId, string> = {
 };
 
 /** 第一次見面怎麼寫；同一天見到第二位就寫短一點 */
-function meetLine(id: GuestId | SpecialId, first: boolean): string {
+function meetLine(id: GuestId | SpecialId | LocalId, first: boolean): string {
+  if (Object.hasOwn(LOCALS, id)) return `今天來了一位很特別的客人，是${LOCALS[id as LocalId].name}：${LOCALS[id as LocalId].about}。`;
   if (!Object.hasOwn(REGULARS, id)) return SPECIAL_LINES[id as SpecialId];
   const { name, about } = REGULARS[id as GuestId];
   return first ? `今天第一次見到${name}：${about}。` : `${name}也是第一次來，希望還會再見面。`;
@@ -153,6 +157,8 @@ export function writePage(f: DayFacts, shop: DiaryPage['shop'], before: readonly
   const mark = milestoneOf(f.day, f.total - f.served, f.total);
   add(mark, 96, mark?.icon ?? '', [mark?.icon === '🎂' ? `今天是開店第 ${f.day} 天。回頭看看，走了好遠，也才剛開始。` : `今天迎來了${mark?.title ?? ''}。謝謝每一個推開這扇門的人。`], mark?.title);
   add(f.party?.ok, 88, '🎉', [`${f.party?.name}辦得好熱鬧，每個人走的時候都在笑。`, `${f.party?.name}圓滿結束！收拾到一半，還找到一頂忘記帶走的派對帽。`], '包場派對');
+  add(f.cake?.perfect, 86, '🎂', [`${f.cake?.name}交出去了，對方捧著蛋糕，笑得好開心。`, `昨晚疊的${f.cake?.name}，跟對方想的一模一樣。`], '訂製蛋糕');
+  add(f.cake && !f.cake.perfect, 70, '🎂', [`${f.cake?.name}被捧走了，希望切蛋糕的時候大家都開心。`], '訂製蛋糕');
   add(f.party && !f.party.ok, 64, '🥺', [`${f.party?.name}的餐點沒來得及湊齊，心裡有點過意不去。`]);
   const [first, second] = f.newcomers;
   if (first) add(true, 82, '🙋', [meetLine(first, true)]);

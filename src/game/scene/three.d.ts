@@ -38,6 +38,7 @@ declare module 'three' {
     applyMatrix4(m: Matrix4): this;
     dispose(): void;
     translate(x: number, y: number, z: number): this;
+    rotateZ(a: number): this;
     boundingSphere: Sphere | null;
     computeBoundingSphere(): void;
   }
@@ -50,6 +51,7 @@ declare module 'three' {
   }
   export class CylinderGeometry extends BufferGeometry { constructor(top: number, bottom: number, h: number, seg?: number, heightSeg?: number, open?: boolean, thetaStart?: number, thetaLength?: number) }
   export class CapsuleGeometry extends BufferGeometry { constructor(r: number, length: number, capSeg?: number, seg?: number) }
+  export class ConeGeometry extends BufferGeometry { constructor(r: number, h: number, seg?: number, hSeg?: number, open?: boolean) }
   export class TorusGeometry extends BufferGeometry { constructor(r: number, tube: number, a?: number, b?: number, arc?: number) }
 
   export class LatheGeometry extends BufferGeometry { constructor(points: Vector2[], seg?: number, phiStart?: number, phiLength?: number) }
@@ -81,6 +83,9 @@ declare module 'three' {
   export class LineBasicMaterial extends Material { constructor(p?: Params) }
 
   export class Object3D {
+    parent: Object3D | null;
+    removeFromParent(): this;
+    clear(): this;
     position: Vector3; rotation: Euler; scale: Vector3; visible: boolean; children: Object3D[];
     castShadow: boolean; receiveShadow: boolean; frustumCulled: boolean; renderOrder: number;
     add(...o: Object3D[]): this;

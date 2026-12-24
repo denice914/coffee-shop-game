@@ -21,7 +21,7 @@ const THEME: Theme = {
 
 /** 街景照最小的店（14 × 7.5）設計，店變大時右邊和前面的街區整塊往外移。 */
 export function buildCity(layout: Layout): Place {
-  const dx = layout.width - 14;
+  const dx = layout.outer - 14;
   const dz = layout.depth - 7.5;
   const buildings = BUILDINGS.filter((b) => !b.from || dx >= b.from).map((b) => (b.x > 20 ? { ...b, x: b.x + dx } : b));
   const root = new THREE.Group();
@@ -32,8 +32,12 @@ export function buildCity(layout: Layout): Place {
 
   streets(s, layout, dx, dz);
   for (const b of buildings) building(s, glass, b);
-  street(s, lamps, dx, dz);
-  // 咖啡店的地基
+  street(s, lamps, dx, dz, layout.terrace !== null);
+  // 咖啡店和露台的地基
+  if (layout.terrace) {
+    const [x0, z0, x1, z1] = layout.terrace;
+    s.box(x1 - x0 + 0.3, 0.33, z1 - z0 + 0.35, '#c98a6a', { at: [(x0 + x1) / 2 + 0.1, GROUND, (z0 + z1) / 2 + 0.03] }, 0.05);
+  }
   s.box(layout.width + 0.5, 0.34, layout.depth + 0.4, '#d98a5b', { at: [layout.width / 2, GROUND, layout.depth / 2] }, 0.05);
 
   const ground = s.mesh();
@@ -118,7 +122,7 @@ function block(s: Shape, x0: number, x1: number, z0: number, z1: number, shop?: 
   const tile = 0.8;
   for (let a = Math.max(x0, -10) + 0.3; a < Math.min(x1, 33) - 0.3; a += tile) {
     for (let b = Math.max(z0, -8.2) + 0.3; b < Math.min(z1, 14) - 0.3; b += tile) {
-      if (shop && a > 0 && a < shop.width - tile && b > 0 && b < shop.depth - tile) continue;
+      if (shop && a > 0 && b > (a > shop.width ? shop.terrace?.[1] ?? 99 : 0) && a < shop.outer - tile && b < shop.depth - tile) continue;
       const pick = Math.abs(Math.round(a / tile) * 3 + Math.round(b / tile) * 5) % 4;
       s.box(tile - 0.06, 0.012, tile - 0.06, ['#f4dcc4', '#ecd0b6', '#f7e4cf', '#eac7b2'][pick]!, { at: [a + tile / 2, GROUND + 0.005, b + tile / 2] }, 0);
     }
@@ -234,7 +238,7 @@ function building(s: Shape, glass: Shape, b: Building): void {
 
 // ---------- 街上的東西 ----------
 
-function street(s: Shape, lamps: Shape, dx: number, dz: number): void {
+function street(s: Shape, lamps: Shape, dx: number, dz: number, terrace: boolean): void {
   const tree = (x: number, z: number, k = 1) => {
     s.box(0.95, 0.06, 0.95, '#8a5a3b', { at: [x, GROUND, z] }, 0.02);
     s.tube(0.09, 0.13, 1.5 * k, '#8a4b2a', { at: [x, GROUND, z] }, 10);
@@ -251,7 +255,8 @@ function street(s: Shape, lamps: Shape, dx: number, dz: number): void {
     }
   };
   tree(15.6 + dx, 1.4);
-  tree(15.7 + dx, 6.2, 0.95);
+  // 露台旁邊要插陽傘，樹就不種了
+  if (!terrace) tree(15.7 + dx, 6.2, 0.95);
   for (const x of [1.4, 5.6, 9.6, 13.4, 17.4]) if (x < 15 + dx) tree(x, -6.75, 0.8);
   tree(-1.8, 1.5, 0.95);
   tree(3.6, 9.0 + dz, 0.6);
@@ -280,7 +285,7 @@ function street(s: Shape, lamps: Shape, dx: number, dz: number): void {
   bike.box(0.6, 0.04, 0.04, '#ff5c74', { at: [0.02, 0.48, 0], rot: [0, 0, 0.1] }, 0.01).box(0.04, 0.42, 0.04, '#ff5c74', { at: [-0.16, 0.28, 0], rot: [0, 0, 0.2] }, 0.01);
   bike.box(0.04, 0.5, 0.04, '#ff5c74', { at: [0.42, 0.29, 0], rot: [0, 0, 0.2] }, 0.01).box(0.2, 0.06, 0.12, '#5b3322', { at: [-0.25, 0.7, 0] }, 0.02);
   bike.box(0.05, 0.04, 0.4, '#34405e', { at: [0.32, 0.78, 0] }, 0.01).box(0.24, 0.18, 0.28, '#e0984f', { at: [0.5, 0.58, 0] }, 0.02);
-  s.put(bike, { at: [15.1 + dx, GROUND, 7.6], rot: [0, 1.2, 0] });
+  s.put(bike, { at: terrace ? [12.6 + dx, GROUND, 1.9] : [15.1 + dx, GROUND, 7.6], rot: [0, terrace ? 0.25 : 1.2, 0] });
 }
 
 const CARS = [

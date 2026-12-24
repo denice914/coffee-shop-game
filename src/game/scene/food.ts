@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { CupId } from '../brand.ts';
 import type { ItemId } from '../menu.ts';
+import type { Tier, Tiers } from '../tiers.ts';
 import { cupBadge } from './brand.ts';
+import { FANCY, type Badge } from './food-fancy.ts';
 import { Shape } from './shape.ts';
 
 const plate = () => new Shape().tube(0.19, 0.12, 0.03, '#ffffff').tube(0.15, 0.15, 0.032, '#ffd9e2');
@@ -181,7 +183,7 @@ const MODELS: Record<ItemId, () => Shape> = {
 };
 
 /** 杯子上貼圖案的位置：離地多高、那裡的杯身半徑、圖案大小 */
-const BADGES: Partial<Record<ItemId, { y: number; r: number; size: number }>> = {
+const BADGES: Partial<Record<ItemId, Badge>> = {
   americano: { y: 0.11, r: 0.108, size: 0.048 },
   matcha: { y: 0.11, r: 0.108, size: 0.048 },
   fruitTea: { y: 0.19, r: 0.123, size: 0.045 },
@@ -205,38 +207,47 @@ export function setCupStyle(cup: CupId, color: string): void {
   cache.clear();
 }
 
-/** 餐點模型；飲品加上杯子的圖案 */
-function modelOf(item: ItemId): Shape {
-  const s = MODELS[item]();
-  const at = BADGES[item];
+/** 每道餐點現在是第幾級；每一格畫面開始前設定 */
+let tiers: Tiers = {};
+export function setFoodTiers(next: Tiers): void {
+  tiers = next;
+}
+
+/** 餐點模型；飲品加上杯子的圖案。升級過的換成更豪華的那一款 */
+function modelOf(item: ItemId, tier: Tier = 1): Shape {
+  const fancy = tier > 1 ? FANCY[item][tier - 2]! : null;
+  const s = fancy ? fancy.make() : MODELS[item]();
+  const at = fancy ? fancy.badge : BADGES[item];
   const badge = at && cupBadge(cupStyle.cup, cupStyle.color, at.size);
   if (at && badge) s.put(badge, { at: [Math.sin(BADGE_TURN) * at.r, at.y, Math.cos(BADGE_TURN) * at.r], rot: [0, BADGE_TURN, 0] });
   return s;
 }
 
-const cache = new Map<ItemId, THREE.BufferGeometry>();
+const cache = new Map<string, THREE.BufferGeometry>();
 
 /** 一個可以放餐點的位置；內容改變時只換網格。 */
 export class FoodSpot extends THREE.Group {
-  private item: ItemId | null = null;
+  private shown = '';
   private mesh: THREE.Mesh | null = null;
 
   show(item: ItemId | null): void {
-    if (item === this.item) return;
-    this.item = item;
+    const tier = (item && tiers[item]) || 1;
+    const key = item ? `${item}-${tier}` : '';
+    if (key === this.shown) return;
+    this.shown = key;
     if (this.mesh) this.remove(this.mesh);
     this.mesh = null;
     if (!item) return;
-    let geometry = cache.get(item);
-    if (!geometry) cache.set(item, (geometry = modelOf(item).geometry()));
+    let geometry = cache.get(key);
+    if (!geometry) cache.set(key, (geometry = modelOf(item, tier).geometry()));
     this.mesh = new Shape().ball(0.01, 0.01, 0.01, '#fff').mesh();
     this.mesh.geometry = geometry;
     this.add(this.mesh);
   }
 }
 
-export function foodShape(item: ItemId): Shape {
-  return modelOf(item);
+export function foodShape(item: ItemId, tier: Tier = 1): Shape {
+  return modelOf(item, tier);
 }
 
 export function dirtyDishes(): Shape {

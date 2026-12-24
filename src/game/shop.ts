@@ -5,6 +5,7 @@ import type { Brand } from './brand.ts';
 import { buildLayout, growItems, roomOf, type Item, type Layout, type Room } from './layout.ts';
 import type { StationId } from './menu.ts';
 import { PET_COMFORT, type PetId } from './pets.ts';
+import { WEAR_COMFORT, wearCount, type PetOutfits } from './petwear.ts';
 
 export type PlaceId = 'city' | 'seaside';
 
@@ -14,9 +15,13 @@ export interface Shop {
   decor?: DecorId;
   /** 已經擴建幾次，0 到 3 */
   level: number;
+  /** 蓋了店外露台 */
+  terrace?: true;
   /** 玩家自己的擺法；沒有就用這個等級的預設擺法 */
   items?: Item[];
   pets?: PetId[];
+  /** 每隻寵物身上的衣服（在家休息的也記著） */
+  petWear?: PetOutfits;
   /** 店名、招牌、杯子圖案；沒有就是預設 */
   brand?: Brand;
 }
@@ -70,7 +75,7 @@ export const PLACES: Record<PlaceId, PlaceInfo> = {
 export const decorOf = ({ decor, place }: Shop): DecorId => decor ?? place;
 
 /** 現在的房間：大小看擴建等級，布局看裝潢 */
-export const baseOf = (shop: Shop): Room => roomOf(shop.level, decorOf(shop));
+export const baseOf = (shop: Shop): Room => roomOf(shop.level, decorOf(shop), shop.terrace === true);
 
 export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
 
@@ -87,13 +92,23 @@ export function layoutOf(shop: Shop): Layout {
   return layout;
 }
 
-export const petComfort = ({ pets }: Shop): number => (pets?.length ?? 0) * PET_COMFORT;
+/** 店裡的寵物加的舒適度；穿得漂亮再多一點 */
+export const petComfort = ({ pets = [], petWear }: Shop): number => pets.reduce((sum, id) => sum + PET_COMFORT + wearCount(petWear?.[id]) * WEAR_COMFORT, 0);
 
 /** 擴建一級；玩家自己擺過的話盡量保留。 */
 export function expanded(shop: Shop): Shop {
   const { items, level, ...rest } = shop;
-  const grown = items && growItems(baseOf(shop), roomOf(level + 1, decorOf(shop)), items);
+  const grown = items && growItems(baseOf(shop), roomOf(level + 1, decorOf(shop), shop.terrace === true), items);
   return { ...rest, level: level + 1, ...(grown && { items: grown }) };
+}
+
+/** 蓋露台的價錢 */
+export const TERRACE_PRICE = 3500;
+
+/** 蓋好露台：店裡的東西不動，多幾張露台的座位 */
+export function withTerrace(shop: Shop): Shop {
+  const next: Shop = { ...shop, terrace: true };
+  return shop.items ? { ...next, items: growItems(baseOf(shop), baseOf(next), shop.items) } : next;
 }
 
 /** 舒適度幾顆星，以及客人的耐心和消費要乘上多少 */

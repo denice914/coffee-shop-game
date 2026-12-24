@@ -19,6 +19,7 @@ const FLEECE = '#fff3e0';
 export const MORE_PETS: Record<Extract<PetId, 'sphynx' | 'bernard' | 'capybara' | 'duck' | 'redpanda' | 'hedgehog'>, Model> = {
   // 無毛貓：皺皺的皮膚、超大的耳朵、細尾巴，穿著高領條紋毛衣
   sphynx: {
+    fit: { top: { y: 0.16, z: 0, size: 0.72 }, neck: { y: 0.4, z: 0.23, r: 0.115, tilt: 0.45, size: 0.85 }, back: { y: 0.325, z: -0.03, w: 0.148, h: 0.155, len: 0.22 } },
     body(s) {
       s.ball(0.12, 0.125, 0.24, BARE, { at: [0, 0.32, -0.04] }, 16);
       for (const z of [-0.2, -0.235]) s.ball(0.095, 0.1, 0.012, WRINKLE, { at: [0, 0.325, z] }, 12);
@@ -50,9 +51,12 @@ export const MORE_PETS: Record<Extract<PetId, 'sphynx' | 'bernard' | 'capybara' 
 
   // 聖伯納：最大隻，垂垂的耳朵和臉頰，脖子掛著小木桶
   bernard: {
+    fit: { top: { y: 0.25, z: 0, size: 1.1 }, neck: { y: 0.5, z: 0.37, r: 0.21, tilt: 0.5, size: 1.15 }, back: { y: 0.44, z: -0.08, w: 0.25, h: 0.235, len: 0.32 } },
     body(s) {
       s.ball(0.25, 0.225, 0.36, CREAM, { at: [0, 0.42, -0.06] }, 18).ball(0.24, 0.15, 0.27, RUST, { at: [0, 0.52, -0.1] }, 16).ball(0.2, 0.2, 0.16, WHITE, { at: [0, 0.42, 0.2] }, 14);
       for (const [x, y] of [[-0.1, 0.36], [0.1, 0.36], [0, 0.31]] as const) s.ball(0.075, 0.1, 0.06, WHITE, { at: [x, y, 0.29] }, 10);
+    },
+    collar(s) {
       s.ring(0.16, 0.024, '#c0392b', { at: [0, 0.56, 0.2], rot: [1.1, 0, 0] });
       // 小木桶
       s.tube(0.062, 0.062, 0.17, '#a0662f', { at: [-0.085, 0.43, 0.36], rot: [0, 0, -Math.PI / 2] }, 14);
@@ -84,6 +88,7 @@ export const MORE_PETS: Record<Extract<PetId, 'sphynx' | 'bernard' | 'capybara' 
 
   // 水豚：圓桶身體、方方的大鼻子、小小的耳朵，頭上頂著一顆橘子，沒有尾巴
   capybara: {
+    fit: { top: { y: 0.165, z: -0.01, size: 0.85 }, neck: { y: 0.35, z: 0.33, r: 0.19, tilt: 0.6, size: 0.95 }, back: { y: 0.345, z: -0.07, w: 0.215, h: 0.2, len: 0.29 } },
     body(s) {
       s.ball(0.215, 0.2, 0.33, HAY, { at: [0, 0.34, -0.05] }, 18).ball(0.17, 0.12, 0.27, '#cb9a6c', { at: [0, 0.25, -0.03] }, 14);
       s.ball(0.2, 0.19, 0.16, HAY, { at: [0, 0.35, -0.24] }, 14);
@@ -100,7 +105,9 @@ export const MORE_PETS: Record<Extract<PetId, 'sphynx' | 'bernard' | 'capybara' 
       }
       s.box(0.05, 0.01, 0.01, HAY_DARK, { at: [0, -0.06, 0.24] }, 0.003);
       blush(s, 0.125, -0.02, 0.13);
-      // 橘子和一片葉子
+    },
+    // 橘子和一片葉子
+    hat(s) {
       s.ball(0.075, 0.066, 0.075, '#ff9a24', { at: [0, 0.22, 0.01] }, 14).tube(0.008, 0.01, 0.025, '#6a8f3c', { at: [0, 0.28, 0.01] }, 6).ball(0.04, 0.008, 0.02, '#5fbf5c', { at: [0.035, 0.296, 0.01], rot: [0, 0, 0.3] }, 8);
     },
     eyes: { x: 0.12, y: 0.07, z: 0.115, size: 0.7 },
@@ -113,12 +120,15 @@ export const MORE_PETS: Record<Extract<PetId, 'sphynx' | 'bernard' | 'capybara' 
 
   // 柯爾鴨：圓滾滾、扁嘴、翹屁股、兩隻橘色腳，圍著小圍兜
   duck: {
+    fit: { top: { y: 0.17, z: 0, size: 0.74 }, neck: { y: 0.375, z: 0.225, r: 0.115, tilt: 0.25, size: 0.75 }, back: { y: 0.26, z: -0.03, w: 0.18, h: 0.16, len: 0.19 } },
     body(s) {
       s.ball(0.17, 0.155, 0.23, WHITE, { at: [0, 0.255, -0.02] }, 18).ball(0.135, 0.14, 0.12, WHITE, { at: [0, 0.28, 0.12] }, 14);
       for (const side of SIDES) {
         s.ball(0.035, 0.1, 0.165, '#f1f5ff', { at: [side * 0.158, 0.275, -0.05], rot: [0.25, 0, side * 0.12] }, 12);
         s.ball(0.022, 0.05, 0.1, '#dfe8fb', { at: [side * 0.17, 0.26, -0.13], rot: [0.35, 0, side * 0.12] }, 9);
       }
+    },
+    collar(s) {
       s.ring(0.088, 0.018, '#ff7f9c', { at: [0, 0.4, 0.115], rot: [1.3, 0, 0] }).ball(0.075, 0.075, 0.02, '#ff7f9c', { at: [0, 0.33, 0.222], rot: [-0.35, 0, 0] }, 10).ball(0.02, 0.02, 0.012, WHITE, { at: [0, 0.33, 0.243] }, 7);
     },
     headAt: [0, 0.51, 0.12],
@@ -140,6 +150,7 @@ export const MORE_PETS: Record<Extract<PetId, 'sphynx' | 'bernard' | 'capybara' 
 
   // 小熊貓：黑色的腳和肚子、臉上白色花紋、一圈一圈的大尾巴
   redpanda: {
+    fit: { top: { y: 0.215, z: 0, size: 0.95 }, neck: { y: 0.345, z: 0.28, r: 0.16, tilt: 0.5, size: 0.95 }, back: { y: 0.31, z: -0.04, w: 0.17, h: 0.168, len: 0.23 } },
     body(s) {
       s.ball(0.17, 0.165, 0.26, PANDA, { at: [0, 0.31, -0.03] }, 18).ball(0.14, 0.11, 0.22, PANDA_DARK, { at: [0, 0.225, 0] }, 14).ball(0.13, 0.12, 0.09, PANDA_DARK, { at: [0, 0.27, 0.19] }, 12);
     },
@@ -169,6 +180,7 @@ export const MORE_PETS: Record<Extract<PetId, 'sphynx' | 'bernard' | 'capybara' 
 
   // 刺蝟：一整顆刺球，前面露出尖尖的小臉
   hedgehog: {
+    fit: { top: { y: 0.15, z: -0.005, size: 0.62 }, neck: { y: 0.14, z: 0.215, r: 0.14, tilt: 0.8, size: 0.6 }, back: { y: 0.21, z: -0.06, w: 0.19, h: 0.2, len: 0.17 } },
     body(s) {
       s.ball(0.17, 0.15, 0.2, QUILL, { at: [0, 0.21, -0.05] }, 14).ball(0.14, 0.09, 0.17, CREAM, { at: [0, 0.13, 0] }, 12);
       // 往後倒的刺

@@ -68,6 +68,7 @@ import { BAKERY_MODELS } from './bakery.ts';
 import { ROBOT_MODELS } from './robot.ts';
 import { WEST_MODELS } from './west.ts';
 import { floorMarks } from './floor-marks.ts';
+import { TERRACES } from './terrace.ts';
 import { HAND, Shape, paint, picture, type Draw, type Vec } from './shape.ts';
 
 const WOOD = '#a65a2e';
@@ -238,7 +239,7 @@ function floor(layout: Layout, decor: Decor): THREE.Mesh {
 }
 
 /** 布置時地上的格子：一格半公尺，每兩格一條粗線；從左牆和店面前緣開始算，和家具對齊的位置一樣 */
-export function floorGrid({ width, depth }: Pick<Layout, 'width' | 'depth'>): THREE.Mesh {
+export function floorGrid({ outer: width, depth }: Pick<Layout, 'outer' | 'depth'>): THREE.Mesh {
   const px = 64;
   const top = KITCHEN + 1.85;
   const texture = paint(Math.round(width * px), Math.round((depth - top) * px), (ctx) => {
@@ -339,7 +340,7 @@ export interface ItemObject {
 }
 
 /** 一件家具的模型，中心在原點；index 是同類裡的第幾件，用來換款式；glow 是晚上會亮的材質。 */
-export function itemObject({ kind }: Pick<Item, 'kind'>, index: number, theme: Theme, glow: THREE.Material): ItemObject {
+export function itemObject({ kind }: Pick<Item, 'kind'>, index: number, theme: Theme, glow: THREE.Material, decor: DecorId = 'city'): ItemObject {
   const s = new Shape();
   const group = new THREE.Group();
   if (!isBase(kind)) {
@@ -359,6 +360,7 @@ export function itemObject({ kind }: Pick<Item, 'kind'>, index: number, theme: T
     return { root: group, deco, moving };
   }
   if (kind === 'table') baseSeat(s, theme.sofas[index % theme.sofas.length]!, theme.rugs[index % 2]!);
+  else if (kind === 'patio') TERRACES[decor].seat(s);
   else if (kind === 'planter') basePlanter(s, index);
   else if (kind === 'plant') s.put(basePlant(index));
   else if (kind === 'piano') pianoShape(s);

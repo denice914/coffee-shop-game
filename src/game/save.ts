@@ -8,7 +8,9 @@ import { MOST_PANTRY, PREP_IDS, RAW_IDS, STARTER, type Pantry } from './kitchen.
 import { DEFAULT_LOOKS, checkLook, checkLooks, checkOwned, GIFTS, type Look, type Looks, type OwnedId } from './outfits.ts';
 import { RECORD_KEYS, TROPHY_IDS, newTally, type Tally, type TrophyId } from './trophies.ts';
 import { PET_IDS, petLimit, type PetCare, type PetId } from './pets.ts';
+import { PET_WEAR_IDS, checkOutfits, type PetWearId } from './petwear.ts';
 import { GUEST_IDS, SPECIAL_IDS, type GuestId, type SpecialId } from './guests.ts';
+import { LOCAL_IDS, type LocalId } from './locals.ts';
 import { ITEM_IDS, type ItemId } from './menu.ts';
 import { TASK_IDS, WEEK_KEYS, newWeekTally, type TaskId, type WeekTally } from './orders.ts';
 import { CREW_ROLES, STAFF_IDS, STARTERS, type CrewRole, type StaffId } from './staff.ts';
@@ -19,6 +21,7 @@ import { FREE_TRACKS, TRACK_IDS, type TrackId } from './tracks.ts';
 import { SHOWCASE_SLOTS } from './showcase.ts';
 import { STYLE_IDS } from './furniture.ts';
 import type { PartyOffer } from './party.ts';
+import { checkCakeJob, checkCakePages, type CakeJob, type CakePage } from './cakes.ts';
 import { BEAN_IDS, FIRST_BEAN, type BeanId } from './beans.ts';
 import { CHAPTERS, STORY_IDS, type StoryId } from './stories.ts';
 import { CUP_IDS, FREE_CUPS, FREE_SIGNS, SIGN_IDS, checkBrand, type CupId, type SignId } from './brand.ts';
@@ -99,7 +102,7 @@ export interface Save {
   /** 每位熟客的好感點數 */
   friends: Partial<Record<GuestId, number>>;
   /** 見過的熟客和特別客人 */
-  met: (GuestId | SpecialId)[];
+  met: (GuestId | SpecialId | LocalId)[];
   /** 每道餐點累計賣出幾份（圖鑑） */
   dishes: Partial<Record<ItemId, number>>;
   /** 這一週的任務進度 */
@@ -110,6 +113,8 @@ export interface Save {
   petHome: PetId[];
   /** 每隻寵物的心情和親密度 */
   petCare: Partial<Record<PetId, PetCare>>;
+  /** 買過的寵物服裝（誰穿著什麼在 shop.petWear） */
+  petClothes: PetWearId[];
   /** 菜園：每一格種了什麼（null 是空地） */
   garden: (Plot | null)[];
   /** 最近的客人評論，最新的在前面 */
@@ -121,6 +126,9 @@ export interface Save {
   showcase: (ItemId | null)[];
   /** 這一天的包場預約：有沒有人想包場、接了沒 */
   party: PartySave | null;
+  /** 訂製蛋糕的訂單（做好的蛋糕也在裡面），和做過的蛋糕，最新的在前面 */
+  cake: CakeJob | null;
+  cakePages: CakePage[];
   /** 每天全部評論的星數加總（口碑用），最新的在前面 */
   ratings: Rating[];
   /** 買過的咖啡豆、今天用哪一款、每款煮過幾杯 */
@@ -172,19 +180,19 @@ export interface StaffSave {
 export const newWeek = (index: number): WeekSave => ({ index, tally: newWeekTally(), claimed: [], bonus: false });
 export const newStaff = (): StaffSave => ({ hired: Object.values(STARTERS), roles: { ...STARTERS }, looks: {}, xp: {}, lesson: {} });
 
-export const newSave = (): Save => ({ version: 4, day: 1, coins: 0, served: 0, shop: newShop(), plans: {}, places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petHome: [], petCare: {}, garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], followers: 0, posts: [], awards: [], contest: 0, diary: [] });
+export const newSave = (): Save => ({ version: 4, day: 1, coins: 0, served: 0, shop: newShop(), plans: {}, places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petHome: [], petCare: {}, petClothes: [], garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, cake: null, cakePages: [], ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], followers: 0, posts: [], awards: [], contest: 0, diary: [] });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
 /** 看不懂的項目略過，其他的補齊、檢查後再用。沒有自己的擺法就回傳 undefined。 */
-function checkItems(level: number, style: DecorId, items: unknown, version: number): Item[] | undefined {
+function checkItems(level: number, style: DecorId, items: unknown, version: number, terrace: boolean): Item[] | undefined {
   if (!Array.isArray(items)) return undefined;
   const clean: Item[] = [];
   for (const i of items as (Partial<Item> | null)[]) {
     if (!i || typeof i.kind !== 'string' || !Object.hasOwn(KINDS, i.kind) || !Number.isFinite(i.x) || !Number.isFinite(i.y)) continue;
     clean.push({ kind: i.kind, x: i.x!, y: Math.round((i.y! + (version === 1 ? KITCHEN : 0)) * 100) / 100, flip: i.flip === true, ...(i.away === true && { away: true }) });
   }
-  const base = roomOf(level, style);
+  const base = roomOf(level, style, terrace);
   return repairItems(base, version < 3 ? spreadItems(level, base, clean) : clean);
 }
 
@@ -194,8 +202,9 @@ function checkPlans(plans: unknown): Plans {
   for (const id of DECOR_IDS) {
     const plan = (plans as Plans)[id];
     if (!plan || !Number.isInteger(plan.level) || !LEVELS[plan.level]) continue;
-    const items = checkItems(plan.level, id, plan.items, 3);
-    if (items) clean[id] = { level: plan.level, items };
+    const terrace = plan.terrace === true;
+    const items = checkItems(plan.level, id, plan.items, 3, terrace);
+    if (items) clean[id] = { level: plan.level, ...(terrace && { terrace }), items };
   }
   return clean;
 }
@@ -366,11 +375,14 @@ export function parseSave(text: string): Save | null {
     const bought: unknown = data.decors;
     const decors = STYLE_DECOR_IDS.filter((id) => Array.isArray(bought) && bought.includes(id));
     const decor: DecorId | undefined = saved.decor && ownsDecor({ places, decors }, saved.decor) ? saved.decor : undefined;
-    const items = checkItems(level, decorOf({ place: places.includes(saved.place) ? saved.place : 'city', level, ...(decor && { decor }) }), saved.items, data.version!);
+    const terrace = saved.terrace === true;
+    const items = checkItems(level, decorOf({ place: places.includes(saved.place) ? saved.place : 'city', level, ...(decor && { decor }) }), saved.items, data.version!, terrace);
     const signs = [...new Set<SignId>([...FREE_SIGNS, ...SIGN_IDS.filter((id) => Array.isArray(data.signs) && data.signs.includes(id))])];
     const cups = [...new Set<CupId>([...FREE_CUPS, ...CUP_IDS.filter((id) => Array.isArray(data.cups) && data.cups.includes(id))])];
+    const petClothes = PET_WEAR_IDS.filter((id) => Array.isArray(data.petClothes) && data.petClothes.includes(id));
+    const petWear = checkOutfits(saved.petWear, petClothes);
     const brand = saved.brand ? checkBrand(saved.brand, signs, cups) : undefined;
-    const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(decor && { decor }), ...(items && { items }), ...(pets.length > 0 && { pets }), ...(brand && { brand }) };
+    const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(decor && { decor }), ...(terrace && { terrace }), ...(items && { items }), ...(pets.length > 0 && { pets }), ...(petWear && { petWear }), ...(brand && { brand }) };
     const beans = [...new Set<BeanId>([FIRST_BEAN, ...BEAN_IDS.filter((id) => Array.isArray(data.beans) && data.beans.includes(id))])];
     const stories = checkStories(data.stories);
     const reviews = checkReviews(data.reviews);
@@ -379,12 +391,13 @@ export function parseSave(text: string): Save | null {
     const pantry = old ? { ...STARTER } : checkPantry(data.pantry);
     return { version: 4, day: data.day!, coins: data.coins!, served: data.served!, shop, plans: checkPlans(data.plans), ...(((data.version! < 4 && items) || data.newPlan === true) && { newPlan: true as const }), places, decors, goods: checkGoods(data.goods), sold, owned: wardrobe, looks: checkLooks(data.looks, wardrobe), pantry, record: checkRecord(data.record), trophies: TROPHY_IDS.filter((id) => Array.isArray(data.trophies) && data.trophies.includes(id)),
       friends: checkCounts(GUEST_IDS, data.friends),
-      met: [...GUEST_IDS, ...SPECIAL_IDS].filter((id) => Array.isArray(data.met) && data.met.includes(id)),
+      met: [...GUEST_IDS, ...SPECIAL_IDS, ...LOCAL_IDS].filter((id) => Array.isArray(data.met) && data.met.includes(id)),
       dishes: checkCounts(ITEM_IDS, data.dishes),
       week: checkWeek(data.week, data.day!),
       staff: checkStaff(data.staff, wardrobe),
       petHome,
       petCare: checkCare(data.petCare),
+      petClothes,
       garden: checkGarden(data.garden),
       reviews,
       tracks: [...new Set<TrackId>([...FREE_TRACKS, ...TRACK_IDS.filter((id) => Array.isArray(data.tracks) && data.tracks.includes(id))])],
@@ -394,6 +407,8 @@ export function parseSave(text: string): Save | null {
         return id && ITEM_IDS.includes(id) ? id : null;
       }),
       party: checkParty(data.party),
+      cake: checkCakeJob(data.cake),
+      cakePages: checkCakePages(data.cakePages),
       ratings: checkRatings(data.ratings, reviews),
       beans,
       bean: data.bean && beans.includes(data.bean) ? data.bean : FIRST_BEAN,

@@ -2,9 +2,9 @@
 import type { DecorId } from './decors.ts';
 import { DECOR_IDS } from './decors.ts';
 import { COMFORT_REPEAT, KINDS, isBase, placedKinds, styleOf, type ItemKind, type StyleId } from './furniture.ts';
-import { GRID, anyShelfBlocked, boxOf, findSpot, growItems, keepClear, problem, repairItems, resetItems, roomOf, seatLimit, wallRuns, counterRuns, COUNTER_BACK, type Item, type Room } from './layout.ts';
+import { GRID, TERRACE_LANE, anyShelfBlocked, boxOf, findSpot, growItems, keepClear, problem, repairItems, resetItems, roomOf, seatLimit, wallRuns, counterRuns, COUNTER_BACK, type Item, type Room } from './layout.ts';
 import type { Box } from './nav.ts';
-import { decorOf, type Shop } from './shop.ts';
+import { baseOf, decorOf, type Shop } from './shop.ts';
 
 /** 和場景最搭的家具風格，會優先擺出來 */
 const MATCHING: Record<DecorId, StyleId[]> = {
@@ -66,13 +66,15 @@ const accessOf = (seat: Item): Box[] => [[seat.x - 0.62, seat.y - 1.4, seat.x + 
 
 /** 一件落地擺飾放哪裡最好；placed 是已經擺好的。找不到就回傳 null。 */
 function looseSpot(base: Room, placed: Item[], item: Item): Item | null {
-  const { width, depth } = base;
+  const { outer: width, depth, terrace } = base;
   const { height, racks, rest, motion } = KINDS[item.kind];
   const solid = placed.filter((i) => !i.away && !KINDS[i.kind].mount && !KINDS[i.kind].flat);
   const seats = solid.filter((i) => KINDS[i.kind].seat);
   const own = styleOf(item.kind);
-  const blocked = [
+  const blocked: Box[] = [
     ...keepClear(base),
+    // 露台後面不能放，左邊那條走道也要留空
+    ...(terrace ? ([[terrace[0], 0, terrace[2], terrace[1]], [terrace[0] - 0.35, 0, terrace[0] + TERRACE_LANE, depth]] as Box[]) : []),
     ...seats.flatMap((s) => [grown(boxOf(s), SEAT_GAP), ...accessOf(s)]),
     ...solid.filter((i) => !KINDS[i.kind].seat).map((i) => grown(boxOf(i), ITEM_GAP)),
     ...solid.filter((i) => KINDS[i.kind].racks).map((i): Box => [boxOf(i)[0], boxOf(i)[3], boxOf(i)[2], boxOf(i)[3] + BROWSING]),
@@ -133,7 +135,7 @@ function rugSpot(base: Room, placed: Item[], item: Item): Item | null {
     const spot = centered(item, x, y);
     // 太大的往裡面推一點，才不會超出店面
     const [x0, y0, x1, y1] = boxOf(spot);
-    spot.x = cm(spot.x + Math.max(0, -x0) - Math.max(0, x1 - base.width));
+    spot.x = cm(spot.x + Math.max(0, -x0) - Math.max(0, x1 - base.outer));
     spot.y = cm(spot.y + Math.max(0, 5.1 - y0) - Math.max(0, y1 - base.depth));
     if (problem(base, [...placed, spot]) === null) return spot;
   }
@@ -176,7 +178,7 @@ function mountAll(base: Room, placed: Item[], items: Item[]): Item[] {
  * onlyOut：倉庫裡的不動，只重排現在擺出來的。順序不變，畫面才對得上。
  */
 export function autoArrange(base: Room, items: Item[], plan: DecorId = base.style, onlyOut = false): Item[] {
-  const model = roomOf(base.level, plan);
+  const model = roomOf(base.level, plan, base.terrace !== null);
   const result: Item[] = items.map((i) => ({ ...i, away: true }));
   const usable = items.map((_, i) => i).filter((i) => !onlyOut || !items[i]!.away);
   const placed = () => result.filter((i) => !i.away);
@@ -188,10 +190,15 @@ export function autoArrange(base: Room, items: Item[], plan: DecorId = base.styl
   // 座位：挑最舒適的，同一套的坐在一起
   const slots = model.items.filter((i) => KINDS[i.kind].seat);
   const seats = usable.filter((i) => KINDS[items[i]!.kind].seat);
-  const chosen = ranked(seats, items, base.style).slice(0, seatLimit(base));
-  chosen.sort((a, b) => (styleOf(items[a]!.kind) ?? '~').localeCompare(styleOf(items[b]!.kind) ?? '~') || a - b);
-  chosen.forEach((index, n) => {
-    const { x, y, flip } = slots[n]!;
+  // 露台座位留在露台上，其他的先坐滿店裡
+  const outside = seats.filter((i) => items[i]!.kind === 'patio');
+  const inside = ranked(seats.filter((i) => !outside.includes(i)), items, base.style).slice(0, seatLimit(base) - outside.length);
+  inside.sort((a, b) => (styleOf(items[a]!.kind) ?? '~').localeCompare(styleOf(items[b]!.kind) ?? '~') || a - b);
+  const patios = slots.filter((s) => s.kind === 'patio');
+  const free = [...slots.filter((s) => s.kind !== 'patio'), ...patios.slice(outside.length)];
+  const chosen: [number, Item][] = [...outside.map((index, n): [number, Item] => [index, patios[n]!]), ...inside.map((index, n): [number, Item] => [index, free[n]!])];
+  chosen.forEach(([index, slot]) => {
+    const { x, y, flip } = slot;
     const spot = { ...out(items[index]!), x, y, flip };
     put(index, problem(base, [...placed(), spot]) === null ? spot : findSpot(base, placed(), spot));
   });
@@ -210,7 +217,7 @@ export function autoArrange(base: Room, items: Item[], plan: DecorId = base.styl
 
   // 買來的落地擺飾：先決定要擺哪些，再從大件開始找位置
   const loose = usable.filter((i) => !isBase(items[i]!.kind) && isLoose(items[i]!.kind));
-  let room = (base.width * (base.depth - 5.85)) * FULLEST - placed().filter((i) => !KINDS[i.kind].flat).reduce((sum, i) => sum + areaOf(i.kind), 0);
+  let room = (base.outer * (base.depth - 5.85)) * FULLEST - placed().filter((i) => !KINDS[i.kind].flat).reduce((sum, i) => sum + areaOf(i.kind), 0);
   const picked: number[] = [];
   for (const index of [...ranked(loose, items, base.style), ...rest]) {
     const area = areaOf(items[index]!.kind);
@@ -242,7 +249,7 @@ export function bestSpot(base: Room, items: Item[], index: number): Item | null 
   if (!seat) return looseSpot(base, others, item) ?? findSpot(base, others, items[index]!);
   // 座位：先坐進這個場景的空位，再看其他布局的位置
   for (const plan of [base.style, ...DECOR_IDS]) {
-    for (const { kind, x, y, flip } of roomOf(base.level, plan).items) {
+    for (const { kind, x, y, flip } of roomOf(base.level, plan, base.terrace !== null).items) {
       if (!KINDS[kind].seat) continue;
       const spot = { ...item, x, y, flip };
       if (problem(base, [...others, spot]) === null) return spot;
@@ -252,7 +259,7 @@ export function bestSpot(base: Room, items: Item[], index: number): Item | null 
 }
 
 /** 別的場景的擺法：離開時記住，回來時還原 */
-export type Plans = Partial<Record<DecorId, { level: number; items: Item[] }>>;
+export type Plans = Partial<Record<DecorId, { level: number; terrace?: true; items: Item[] }>>;
 
 /** 換裝潢或搬家：每個場景各有自己的擺法。第一次去的場景，把現在擺出來的家具照那裡的布局擺好。 */
 export function movedTo(shop: Shop, plans: Plans, next: Pick<Shop, 'place' | 'decor'>): { shop: Shop; plans: Plans } {
@@ -260,18 +267,20 @@ export function movedTo(shop: Shop, plans: Plans, next: Pick<Shop, 'place' | 'de
   const target: Shop = { ...rest, place: next.place, ...(next.decor && { decor: next.decor }) };
   const [from, to] = [decorOf(shop), decorOf(target)];
   if (from === to) return { shop: { ...target, ...(items && { items }) }, plans };
-  const base = roomOf(shop.level, to);
-  const owned = items ?? roomOf(shop.level, from).items;
+  const base = baseOf(target);
+  const owned = items ?? baseOf(shop).items;
   const { [to]: kept, ...others } = plans;
-  const saved: Plans = { ...others, ...(items && { [from]: { level: shop.level, items } }) };
+  const saved: Plans = { ...others, ...(items && { [from]: { level: shop.level, ...(shop.terrace && { terrace: true }), items } }) };
   if (kept) return { shop: { ...target, items: restore(base, kept, owned) }, plans: saved };
   return { shop: { ...target, ...(items && { items: autoArrange(base, items, to, true) }) }, plans: saved };
 }
 
 /** 把記住的擺法拿回來：中間擴建過就跟著長大，後來買的補進去，已經不在的拿掉 */
-function restore(base: Room, kept: { level: number; items: Item[] }, owned: Item[]): Item[] {
+function restore(base: Room, kept: { level: number; terrace?: true; items: Item[] }, owned: Item[]): Item[] {
   let list = kept.items;
-  for (let level = kept.level; level < base.level; level++) list = growItems(roomOf(level, base.style), roomOf(level + 1, base.style), list);
+  const open = kept.terrace === true;
+  for (let level = kept.level; level < base.level; level++) list = growItems(roomOf(level, base.style, open), roomOf(level + 1, base.style, open), list);
+  if (base.terrace && !open) list = growItems(roomOf(base.level, base.style), base, list);
   const spare = owned.filter((i) => !isBase(i.kind));
   list = list.filter((i) => {
     if (isBase(i.kind)) return true;

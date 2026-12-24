@@ -6,6 +6,7 @@ import { KINDS } from '../furniture.ts';
 import { COUNTER_Y, boxOf, type Item, type Layout, type Point } from '../layout.ts';
 import type { Look } from '../outfits.ts';
 import type { PetId } from '../pets.ts';
+import type { PetOutfits } from '../petwear.ts';
 import type { Beat, Cue, PropId, Scene, Spot } from '../scenes.ts';
 import { Burst, Starfield } from './fx.ts';
 import { Person } from './people.ts';
@@ -34,6 +35,7 @@ export interface Cast {
   crowd: Look[];
   /** 大合照坐在前排的寵物 */
   pets: PetId[];
+  petWear?: PetOutfits | undefined;
 }
 
 interface Player {
@@ -117,7 +119,7 @@ export class Theatre {
       });
     }
     this.pets = cast.pets.slice(0, 7).map((id, i, all) => {
-      const pet = new Pet(id);
+      const pet = new Pet(id, cast.petWear?.[id]);
       pet.position.set((i - (all.length - 1) / 2) * 0.8, 0.02, 0.72);
       pet.scale.setScalar(0.92);
       this.root.add(pet);

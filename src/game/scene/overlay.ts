@@ -7,6 +7,7 @@ import { MACHINES, MACHINE_IDS, have, machineAt, machinesOn, recipeOf, recipesOn
 import { MENU, type StationId } from '../menu.ts';
 import { layoutOf } from '../shop.ts';
 import { REGULARS, SPECIALS } from '../guests.ts';
+import { LOCALS } from '../locals.ts';
 import { HELPER, cookSeconds, isBurnt, isSmoking, needsFix, type Action, type Customer, type GameEvent, type GameState, type Player } from '../sim.ts';
 import { WISHES } from '../wishes.ts';
 import { INCIDENTS } from '../incidents.ts';
@@ -113,6 +114,7 @@ export class Overlay {
       else if (e.kind === 'flair') add(e, `${e.perfect ? '完美！✨' : '不錯 👍'} +${e.amount}`, e.perfect ? '#d6336c' : '#e0620d');
       else if (e.kind === 'guest') add(e, e.text, '#b0306a');
       else if (e.kind === 'shipped') add(e, `🛵 外送完成 +${e.amount}`, '#1d8f5a');
+      else if (e.kind === 'cake') add(e, `🎂 訂製蛋糕 +${e.amount}`, '#d6336c');
       else if (e.kind === 'party') add(e, `🎉 派對餐點湊齊 +${e.amount}`, '#d6336c');
       else if (e.kind === 'review' && !events.some((p) => p.kind === 'paid' && p.x === e.x && p.y === e.y)) add(e, '⭐'.repeat(e.stars), '#c98a00');
       else if (e.kind === 'request') add(e, `🎵 點歌〈${e.song}〉+${e.amount}`, '#6a3ab0');
@@ -311,8 +313,8 @@ export class Overlay {
     const urgent = c.patience < URGENT;
     const color = c.patience > 0.5 ? '#35c25c' : !urgent ? '#ffab1f' : '#ff3b4e';
     // 熟客和特別客人：走路時頭上有名牌；坐下冒泡泡後，改成泡泡左上角的小圓徽章，才不會蓋到別的東西。
-    const who = c.guest ? REGULARS[c.guest] : c.special ? SPECIALS[c.special] : null;
-    const fill = c.guest ? 'rgba(214, 51, 108, .9)' : 'rgba(90, 60, 160, .9)';
+    const who = c.guest ? REGULARS[c.guest] : c.special ? SPECIALS[c.special] : c.local ? LOCALS[c.local] : null;
+    const fill = c.guest ? 'rgba(214, 51, 108, .9)' : c.local ? 'rgba(20, 128, 116, .92)' : 'rgba(90, 60, 160, .9)';
     const bubbled = (c.state === 'ready' || c.state === 'waiting' || (c.state === 'shopping' && c.looking !== null)) && c.path.length === 0;
     if (who && !bubbled && c.state !== 'leaving' && c.state !== 'queue') this.tag(`${who.icon} ${who.name}`, this.project(c, 1.88), fill, 11);
     if (c.state === 'queue') {

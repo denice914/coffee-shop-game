@@ -166,7 +166,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .market { position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); }
 .market .top { display: flex; align-items: center; gap: 10px; min-height: 34px; margin-bottom: 5px; }
 .market .pill { font-size: 14px; }
-#store-style { font: inherit; font-size: 14px; font-weight: 700; color: #8c2346; background: #fffaf3; border: 2px solid #ffc2d3; border-radius: 10px; min-height: 34px; padding: 2px 6px; }
+#store-style, #store-pet { font: inherit; font-size: 14px; font-weight: 700; color: #8c2346; background: #fffaf3; border: 2px solid #ffc2d3; border-radius: 10px; min-height: 34px; padding: 2px 6px; }
 .market .panel { background: rgba(255, 250, 243, .96); border-radius: 20px; padding: 8px 12px 10px; box-shadow: 0 4px 18px rgba(60, 30, 40, .4); }
 .market header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 #store-tabs, #book-tabs, #garden-tabs { display: flex; gap: 4px; margin-right: auto; overflow-x: auto; }
@@ -216,31 +216,31 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @media (max-width: 760px) { #store-tabs { gap: 0; scrollbar-width: none; } #store-tabs button { font-size: 13px; padding: 4px 6px; } }
 
 /* 人物造型 */
-#wardrobe .panel {
+:is(#wardrobe, #cake) .panel {
   position: absolute; top: max(8px, env(safe-area-inset-top)); bottom: max(8px, env(safe-area-inset-bottom)); right: max(12px, env(safe-area-inset-right)); left: 37%;
   display: flex; flex-direction: column; gap: 5px; background: rgba(255, 250, 243, .97); border-radius: 20px; padding: 8px 10px; box-shadow: 0 4px 18px rgba(60, 30, 40, .35);
 }
-#wardrobe header { display: flex; align-items: center; gap: 8px; }
-#wardrobe header .big { font-size: 15px; padding: 6px 16px; white-space: nowrap; }
-#wardrobe .pill { font-size: 14px; white-space: nowrap; }
+:is(#wardrobe, #cake) header { display: flex; align-items: center; gap: 8px; }
+:is(#wardrobe, #cake) header .big { font-size: 15px; padding: 6px 16px; white-space: nowrap; }
+:is(#wardrobe, #cake) .pill { font-size: 14px; white-space: nowrap; }
 #wardrobe-roles { margin-right: auto; }
 .chips { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .chips button { flex: none; white-space: nowrap; font-size: 14px; font-weight: 700; min-height: 34px; padding: 3px 10px; border-radius: 99px; }
 #wardrobe-roles button.on { background: #e07a5f; color: #fff; }
-#wardrobe-tabs button.on { background: #ffc2d3; color: #8c2346; }
+:is(#wardrobe-tabs, #cake-tabs, #cake-layers) button.on { background: #ffc2d3; color: #8c2346; }
 #wardrobe-colors { display: flex; align-items: center; gap: 5px; overflow-x: auto; scrollbar-width: none; flex: none; }
 #wardrobe-colors[hidden] { display: none; }
 #wardrobe-colors span { font-size: 12px; font-weight: 700; white-space: nowrap; }
 #wardrobe-colors button { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px #d9c3ae; }
 #wardrobe-colors button:first-of-type { width: auto; border-radius: 99px; padding: 0 9px; font-size: 12px; font-weight: 700; background: #f3e4d2; }
 #wardrobe-colors button.on { box-shadow: 0 0 0 3px #e07a5f; }
-#wardrobe-cards { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; align-content: start; padding: 3px; }
-#wardrobe-cards button { display: flex; flex-direction: column; align-items: center; background: #ffeef2; border-radius: 12px; padding: 3px 2px 5px; line-height: 1.25; }
-#wardrobe-cards button.on { background: #ffd3df; box-shadow: 0 0 0 2.5px #e07a5f; }
-#wardrobe-cards img { width: 80px; height: 80px; }
-#wardrobe-cards b { font-size: 13px; }
-#wardrobe-cards small { font-size: 11px; color: #8a5a3b; }
-#wardrobe-buy { position: absolute; bottom: max(10px, env(safe-area-inset-bottom)); left: 18%; transform: translateX(-50%); font-size: 15px; padding: 8px 14px; white-space: nowrap; }
+:is(#wardrobe-cards, #cake-cards) { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; align-content: start; padding: 3px; }
+:is(#wardrobe-cards, #cake-cards) button { display: flex; flex-direction: column; align-items: center; background: #ffeef2; border-radius: 12px; padding: 3px 2px 5px; line-height: 1.25; }
+:is(#wardrobe-cards, #cake-cards) button.on { background: #ffd3df; box-shadow: 0 0 0 2.5px #e07a5f; }
+:is(#wardrobe-cards, #cake-cards) img { width: 80px; height: 80px; }
+:is(#wardrobe-cards, #cake-cards) b { font-size: 13px; }
+:is(#wardrobe-cards, #cake-cards) small { font-size: 11px; color: #8a5a3b; }
+:is(#wardrobe-buy, #cake-random) { position: absolute; bottom: max(10px, env(safe-area-inset-bottom)); left: 18%; transform: translateX(-50%); font-size: 15px; padding: 8px 14px; white-space: nowrap; }
 #wardrobe-buy[hidden] { display: none; }
 #wardrobe-buy:disabled { background: #b39c8a; box-shadow: none; }
 #title-wardrobe { margin-left: 8px; }
@@ -314,7 +314,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #book section.bad { background: #fde6e6; }
 
 /* 每週比賽 */
-#contest-pill { pointer-events: auto; min-height: 36px; background: #ffd23f; color: #6b3a00; font-weight: 700; animation: bob 1.2s ease-in-out infinite; }
+:is(#contest-pill, #cake-pill) { pointer-events: auto; min-height: 36px; background: #ffd23f; color: #6b3a00; font-weight: 700; animation: bob 1.2s ease-in-out infinite; }
+#cake-pill.done { background: #ffe3ec; animation: none; }
 @keyframes bob { 50% { transform: translateY(-3px); } }
 #contest .card { max-width: 94vw; padding: 12px 18px; }
 #contest-info { font-size: 14px; }
@@ -381,6 +382,15 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 body.guest :is(#photo-pill, #contest-pill, #pause) { display: none !important; }
 #hud .tag-coop { background: #ff86ab; }
 
+/* 訂製蛋糕 */
+#cake-title { margin-right: auto; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#cake-wishes { display: flex; align-items: center; gap: 5px; overflow-x: auto; scrollbar-width: none; flex: none; font-size: 13px; }
+#cake-wishes span { flex: none; background: #f3e4d2; border-radius: 99px; padding: 2px 9px; font-weight: 700; }
+#cake-wishes span.on { background: #c9efd6; color: #1f7a4d; }
+#cake-layers { flex: none; min-height: 34px; align-items: center; }
+#cake-layers button { background: #fff1dc; }
+#cake-layers span { font-size: 13px; color: #8a5a3b; padding-left: 4px; }
+
 /* 遊戲教學 */
 #help .card { max-width: min(560px, 94vw); padding: 10px 24px 6px; }
 #help-icon { font-size: 46px; line-height: 1.1; }
@@ -441,3 +451,6 @@ body.guest :is(#photo-pill, #contest-pill, #pause) { display: none !important; }
 #book section.page img.shot { aspect-ratio: 3 / 2; }
 #book section.page p { text-align: left; }
 #book-coins { white-space: nowrap; flex: none; }
+
+/* 圖鑑的餐點照片 */
+#book section img.dish { width: 92px; height: 78px; object-fit: cover; margin: -4px auto -2px; }

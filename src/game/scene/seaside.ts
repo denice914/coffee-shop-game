@@ -75,7 +75,7 @@ export function buildSeaside(layout: Layout): Place {
 
 // ---------- 沙灘、海和木棧板 ----------
 
-function ground(s: Shape, { width, depth }: Layout): void {
+function ground(s: Shape, { width: shop, outer: width, depth, terrace }: Layout): void {
   s.box(110, 0.1, 60, '#f7dfa6', { at: [10, GROUND - 0.16, SHORE + 30] }, 0);
   // 海分三層，越遠越深
   s.box(110, 0.06, 2.2, '#8eeae0', { at: [10, GROUND - 0.15, SHORE - 0.9] }, 0);
@@ -97,11 +97,13 @@ function ground(s: Shape, { width, depth }: Layout): void {
   const [x0, x1, z0, z1] = [-2, width + 1.8, -1.2, depth + 2];
   s.box(x1 - x0, 0.1, z1 - z0, '#b98552', { at: [(x0 + x1) / 2, GROUND - 0.1, (z0 + z1) / 2] }, 0);
   for (let i = 0, z = z0 + 0.22; z < z1; z += 0.44, i++) {
-    for (const [a, b] of z > 0 && z < depth ? [[x0, 0], [width, x1]] : [[x0, x1]]) {
+    const right = terrace && z > terrace[1] ? width : shop;
+    for (const [a, b] of z > 0 && z < depth ? [[x0, 0], [right, x1]] : [[x0, x1]]) {
       s.box(b! - a!, 0.05, 0.39, PLANK[i % 3]!, { at: [(a! + b!) / 2, GROUND - 0.02, z] }, 0);
     }
   }
-  s.box(width + 0.5, 0.34, depth + 0.4, '#f4f9fb', { at: [width / 2, GROUND, depth / 2] }, 0.05);
+  s.box(shop + 0.5, 0.34, depth + 0.4, '#f4f9fb', { at: [shop / 2, GROUND, depth / 2] }, 0.05);
+  if (terrace) s.box(width - shop + 0.3, 0.33, depth - terrace[1] + 0.35, '#e6d3b0', { at: [(shop + width) / 2 + 0.1, GROUND, (terrace[1] + depth) / 2 + 0.03] }, 0.05);
 }
 
 function foamLine(): Shape {
@@ -114,7 +116,7 @@ function foamLine(): Shape {
 
 // ---------- 沙灘上的東西 ----------
 
-function beach(s: Shape, lamps: Shape, { width, depth }: Layout): void {
+function beach(s: Shape, lamps: Shape, { outer: width, depth }: Layout): void {
   const palms = [
     [-3.4, 0.6, 1], [-4.6, 5.4, 0.9], [width + 3, 0.2, 1], [width + 3.6, 6, 0.95], [1.2, -3.6, 1],
     [12.6, -4, 1.05], [width + 7, -3, 1.1], [-8, -2.5, 1.1], [3.2, depth + 2.6, 0.5],

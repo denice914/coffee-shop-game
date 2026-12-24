@@ -4,18 +4,25 @@ import { KINDS, SHOP_SCALE, type ItemKind } from '../furniture.ts';
 import type { GoodsId } from '../goods.ts';
 import { goodsShape } from './goods.ts';
 import type { PetId } from '../pets.ts';
+import type { PetOutfit } from '../petwear.ts';
+import { LOCAL_IDS, LONG_HAIR, type LocalId } from '../locals.ts';
 import { Pet } from './pets.ts';
-import type { AccessoryId, Look } from '../outfits.ts';
+import type { AccessoryId, AvatarName, Look } from '../outfits.ts';
 import { accessoryShape } from './accessories.ts';
 import { Person } from './people.ts';
 import type { Theme } from './place.ts';
 import type { DecorId } from '../decors.ts';
 import { layoutOf, newShop } from '../shop.ts';
 import { buildRoom, itemObject } from './room.ts';
-import { solid, type Vec } from './shape.ts';
+import { TERRACES, buildTerrace } from './terrace.ts';
+import type { Cake, CakeBase, CreamId, TopperId, ToppingId } from '../cakes.ts';
+import { baseSample, cakeShape, creamSample, topperShape, toppingShape } from './cake.ts';
+import { Shape, solid, type Vec } from './shape.ts';
 import { BRAND_COLORS, type Brand, type CupId } from '../brand.ts';
 import { brandSign } from './brand.ts';
-import { cupPreview } from './food.ts';
+import { cupPreview, foodShape } from './food.ts';
+import type { ItemId } from '../menu.ts';
+import type { Tier } from '../tiers.ts';
 import type { GuestPetId } from '../pets.ts';
 
 const SIZE = 220;
@@ -79,9 +86,16 @@ export function photoOfDecor(id: DecorId): string {
   return photo;
 }
 
-export function photoOfPet(id: PetId | GuestPetId): string {
-  let photo = photos.get(id);
-  if (!photo) photos.set(id, (photo = shoot(new Pet(id), [0, 0.45, 0], 0.55, 0.25)));
+/** behind：從斜後方拍，看得到背上的東西 */
+export function photoOfPet(id: PetId | GuestPetId, outfit: PetOutfit = {}, behind = false): string {
+  const key = [id, outfit.hat, outfit.neck, outfit.back, behind].join();
+  let photo = photos.get(key);
+  if (!photo) {
+    const pet = new Pet(id, outfit);
+    if (behind) pet.rotation.y = 2.35;
+    photo = shoot(pet, [0, outfit.hat ? 0.49 : 0.45, 0], outfit.hat ? 0.61 : 0.55, behind ? 0.42 : 0.25);
+    photos.set(key, photo);
+  }
   return photo;
 }
 
@@ -94,6 +108,14 @@ export function photoOfSign(brand: Brand): string {
     group.rotation.y = 0.45;
     photos.set(key, (photo = shoot(group, [0, 0.55, 0], 1.1, 0.12, [360, 220])));
   }
+  return photo;
+}
+
+/** 餐點某一級的樣子 */
+export function photoOfFood(item: ItemId, tier: Tier): string {
+  const key = `food-${item}-${tier}`;
+  let photo = photos.get(key);
+  if (!photo) photos.set(key, (photo = shoot(foodShape(item, tier).mesh(), [0, 0.18, 0], 0.26, 0.32)));
   return photo;
 }
 
@@ -113,6 +135,81 @@ export async function photoOfLook(look: Look, part: 'face' | 'hair' | 'body'): P
   await person.ready;
   person.animate(0.5, { mood: 'smile', act: part === 'body' ? 'wave' : undefined });
   photo = part === 'body' ? shoot(person, [0, look.hat ? 0.93 : 0.82, 0], look.hat ? 1.1 : 0.98, 0.12) : shoot(person, [0, 1.24, 0], part === 'face' ? 0.4 : 0.56, 0.08);
+  photos.set(key, photo);
+  return photo;
+}
+
+const photoHair = (id: LocalId): AvatarName => {
+  const long = LONG_HAIR.includes(id);
+  const list = LOCAL_IDS.filter((other) => LONG_HAIR.includes(other) === long);
+  const hairs: AvatarName[] = long ? ['fumiriya', 'boy', 'victoria', 'shino', 'neko', 'vita'] : ['shibu', 'darkness'];
+  return hairs[list.indexOf(id) % hairs.length]!;
+};
+
+/** 訂製蛋糕：整個蛋糕，或是選單裡的一種蛋糕體、奶油、水果、插牌 */
+export type CakePart = { kind: 'base'; id: CakeBase } | { kind: 'cream'; id: CreamId } | { kind: 'topping'; id: ToppingId } | { kind: 'topper'; id: TopperId };
+
+function shootShape(key: string, s: Shape, glow: Shape | null, center: Vec, radius: number, angle: number): string {
+  let photo = photos.get(key);
+  if (photo) return photo;
+  studio ??= openStudio();
+  const group = new THREE.Group().add(s.mesh());
+  if (glow && !glow.empty) group.add(new THREE.Mesh(glow.geometry(), studio.glow));
+  // 很小的東西先放大再拍，不然會被鏡頭切掉
+  const k = 0.5 / radius;
+  group.scale.setScalar(k);
+  photo = shoot(group, [center[0] * k, center[1] * k, center[2] * k], 0.5, angle);
+  photos.set(key, photo);
+  return photo;
+}
+
+export function photoOfCake(cake: Cake): string {
+  const key = `cake-${JSON.stringify(cake)}`;
+  const { s, glow, height } = cakeShape(cake);
+  return photos.get(key) ?? shootShape(key, s, glow, [0, height / 2, 0], Math.max(0.56, height * 0.56), 0.36);
+}
+
+const TALL: TopperId[] = ['hearts', 'balloons'];
+export function photoOfCakePart(part: CakePart): string {
+  const key = `cake-${part.kind}-${part.id}`;
+  const old = photos.get(key);
+  if (old) return old;
+  if (part.kind === 'base') return shootShape(key, baseSample(part.id), null, [0, 0.1, 0], 0.46, 0.75);
+  if (part.kind === 'cream') return shootShape(key, creamSample(part.id), null, [0, 0.1, 0], 0.36, 0.4);
+  if (part.kind === 'topping') return shootShape(key, toppingShape(part.id), null, [0, part.id === 'cherry' ? 0.07 : 0.052, 0], part.id === 'cherry' || part.id === 'grape' ? 0.1 : 0.084, 0.4);
+  const { s, glow } = topperShape(part.id);
+  return shootShape(key, s, glow, [0, TALL.includes(part.id) ? 0.18 : 0.12, 0], TALL.includes(part.id) ? 0.24 : 0.19, 0.25);
+}
+
+/** 露台的一角：地板、圍欄、大門、一組座位和陽傘 */
+export function photoOfTerrace(decor: DecorId): string {
+  const key = `terrace-${decor}`;
+  let photo = photos.get(key);
+  if (photo) return photo;
+  studio ??= openStudio();
+  const root = buildTerrace({ terrace: [0, 0, 3.5, 3.6] }, decor, studio.glow);
+  const seat = new Shape();
+  TERRACES[decor].seat(seat);
+  const set = seat.mesh();
+  set.position.set(1.95, 0, 1.9);
+  set.scale.setScalar(SHOP_SCALE);
+  root.add(set);
+  photo = shoot(root, [2.15, 0.5, 1.7], 2.6, 0.62);
+  photos.set(key, photo);
+  return photo;
+}
+
+/** 場景專屬客人的全身照 */
+export async function photoOfLocal(id: LocalId): Promise<string> {
+  const key = `local-${id}`;
+  let photo = photos.get(key);
+  if (photo) return photo;
+  const person = new Person({ face: 'vivi', hair: photoHair(id), body: 'vivi', costume: id });
+  await person.ready;
+  person.rotation.y = 0.2;
+  person.animate(0.5, { mood: 'smile' });
+  const tall = id === 'balloonist';
+  photo = shoot(person, [0, tall ? 1.24 : 1.02, 0], tall ? 1.36 : 1.16, 0.12);
   photos.set(key, photo);
   return photo;
 }

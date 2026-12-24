@@ -2,6 +2,7 @@
 // 每天挑幾套衣服當「今天街上流行的」，客人從裡面穿，衣服模型才能先做好、開店時不會卡。
 // 熟客和特別客人有自己固定的造型（guests.ts），這裡不用他們的招牌服裝，才不會認錯。
 import { dayInfo, dayRandom, type Season } from './calendar.ts';
+import type { PairId } from './pairs.ts';
 import { COLOR_IDS, OUTFITS, type AccessoryId, type AvatarName, type ColorId, type Look, type OutfitId } from './outfits.ts';
 
 /** 一天準備幾套；越多越花時間和記憶體 */
@@ -87,4 +88,37 @@ export function passerby(day: number, id: number, face: AvatarName, models: read
   if (roll(8) < (weather === 'hot' ? 0.4 : 0.22)) look.glasses = weather === 'hot' && roll(9) < 0.7 ? 'sunglasses' : pick(GLASSES, 10);
   if (roll(11) < 0.16) look.back = pick(BACKS, 12);
   return look;
+}
+
+// ---------- 結伴來的 ----------
+
+/** 同學都穿同一款制服，每天一個顏色 */
+export const schoolStyle = (day: number): Style => ({ body: 'sailor', color: COLOR_IDS[Math.floor(dayRandom(day, 480) * COLOR_IDS.length)]! });
+/** 情侶戴一樣的帽子；小孩戴可愛動物帽；雙胞胎綁一樣的蝴蝶結 */
+const COUPLE_HATS: AccessoryId[] = ['catEars', 'bunnyEars', 'topHat', 'cloudHat', 'antlers', 'flowers'];
+const KID_HATS: AccessoryId[] = ['duckHat', 'beeHat', 'dinoHat', 'sprout', 'pumpkinHat', 'penguinHat', 'partyHat'];
+const KID_SIZE = 0.7;
+
+/** 兩個人的打扮：first 是本來那位的樣子，face 是同伴的臉 */
+export function pairLooks(kind: PairId, day: number, id: number, first: Look, face: AvatarName, models: readonly AvatarName[]): { lead: Look; mate: Look; size: number } {
+  const roll = (salt: number) => dayRandom(day * 1000 + id, 860 + salt);
+  const pick = <T>(list: readonly T[], salt: number): T => list[Math.floor(roll(salt) * list.length)]!;
+  const other = passerby(day, id + 7000, face, models);
+  switch (kind) {
+    case 'couple': {
+      const hat = pick(COUPLE_HATS, 1);
+      return { lead: { ...first, hat }, mate: { ...other, hat }, size: 1 };
+    }
+    case 'family':
+      return { lead: first, mate: { ...other, hat: pick(KID_HATS, 2), glasses: undefined, back: undefined }, size: KID_SIZE };
+    case 'school': {
+      const { body, color } = schoolStyle(day);
+      const uniform = { body, bodyColor: color, hat: undefined, back: 'backpack' } as const;
+      return { lead: { ...first, ...uniform }, mate: { ...other, ...uniform, glasses: roll(3) < 0.5 ? 'roundGlasses' : undefined }, size: 0.94 };
+    }
+    case 'twins': {
+      const same: Look = { ...first, hat: first.hat ?? 'ribbon' };
+      return { lead: same, mate: same, size: 1 };
+    }
+  }
 }

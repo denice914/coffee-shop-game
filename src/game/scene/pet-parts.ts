@@ -5,7 +5,21 @@ export const INK = '#2b1c22';
 export const PINK = '#ff9db5';
 export const WHITE = '#ffffff';
 
+/** 穿衣服要量的尺寸：y、z 是位置，r、w、h、len 是粗細和長度 */
+export interface Fit {
+  /** 頭頂（從頭的原點算）；size 是頭有多寬，0.2 的半寬是 1 */
+  top: { y: number; z: number; size: number };
+  /** 下巴下面、胸口最前面的一點（從身體算）；r 是脖子多粗，tilt 是項圈前低後高多少，size 是配件多大 */
+  neck: { y: number; z: number; r: number; tilt: number; size: number };
+  /** 身體中心軸的高度、前後中間、半寬、半高、半長 */
+  back: { y: number; z: number; w: number; h: number; len: number };
+}
+
 export interface Model {
+  fit?: Fit;
+  /** 原本就戴著的帽子和項圈：換上別的就先收起來 */
+  hat?(s: Shape): void;
+  collar?(s: Shape): void;
   body(s: Shape): void;
   /** 頭的原點在 headAt */
   head(s: Shape): void;

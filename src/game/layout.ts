@@ -36,6 +36,10 @@ export interface Room {
   level: number;
   width: number;
   depth: number;
+  /** 加上露台以後的寬度；沒有露台就和 width 一樣 */
+  outer: number;
+  /** 右邊的露天區 */
+  terrace: Box | null;
   /** 兩座吧台中間的 x */
   axis: number;
   stations: Record<StationId, Station>;
@@ -97,12 +101,17 @@ const SIZES = [
   { width: 20.6, depth: KITCHEN + 11, slots: 4, planters: 3, plants: 3 },
 ];
 
+/** 露台多寬、從哪裡開始（後面留給外送箱），以及左邊留給人走的寬度 */
+export const TERRACE_WIDTH = 3.5;
+export const TERRACE_FROM = KITCHEN + 2;
+export const TERRACE_LANE = 0.8;
+
 /** 布置時地板上的格子多大；拖家具時對齊半格 */
 export const GRID = 0.5;
 const cm = (v: number) => Math.round(v * 100) / 100;
 
 /** 讓家具的左邊和後面對齊格線，超出店面的推回來。格線從左牆和店面前緣開始算 */
-export function snapped({ width, depth }: Pick<Room, 'width' | 'depth'>, item: Item): Item {
+export function snapped({ outer: width, depth }: Pick<Room, 'outer' | 'depth'>, item: Item): Item {
   const step = GRID / 2;
   const [x0, y0, x1, y1] = boxOf(item);
   const x = Math.min(Math.max(0, Math.round(x0 / step) * step), width - (x1 - x0));
@@ -115,7 +124,7 @@ function station(left: number, count: number): Station {
 }
 
 /** 一個場景在某個擴建等級的房間：大小看等級，吧台和座位怎麼排看場景（floorplans.ts） */
-function room(level: number, style: DecorId): Room {
+function room(level: number, style: DecorId, open: boolean): Room {
   const { width, depth, slots, planters, plants } = SIZES[level]!;
   const plan = PLANS[style];
   const long = 2.3 + slots;
@@ -130,21 +139,29 @@ function room(level: number, style: DecorId): Room {
   const spots = plan.spots({ width, depth, level, axis, back, front, middle: (back + front) / 2 });
   const item = (kind: ItemKind, [x, y, flip = false]: Spot): Item => ({ kind, x: cm(x), y: cm(y), flip });
   /** 座位寫的是整組的中心，換成桌子的位置 */
-  const seat = ([x, y, flip = false]: SeatSpot): Item => {
-    const [x0, , x1] = boxOf({ kind: 'table', x: 0, y: 0, flip });
-    return snapped({ width, depth }, item('table', [x - (x0 + x1) / 2, y, flip]));
+  const outer = open ? cm(width + TERRACE_WIDTH) : width;
+  const seat = ([x, y, flip = false]: SeatSpot, kind: 'table' | 'patio' = 'table'): Item => {
+    const [x0, , x1] = boxOf({ kind, x: 0, y: 0, flip });
+    return snapped({ outer, depth }, item(kind, [x - (x0 + x1) / 2, y, flip]));
   };
+  // 露台的座位靠右邊排成一直排，左邊留走道
+  const [patioFrom, patioTo] = [KITCHEN + 2.75, depth - 0.25];
+  const patios = open ? (level < 2 ? 2 : 3) : 0;
+  const outside = Array.from({ length: patios }, (_, i): SeatSpot => [width + (TERRACE_LANE + TERRACE_WIDTH) / 2, patioFrom + ((i + 0.5) * (patioTo - patioFrom)) / patios, i % 2 === 1]);
   return {
     style,
     level,
     width,
     depth,
+    outer,
+    terrace: open ? [width, TERRACE_FROM, outer, depth] : null,
     axis,
     stations: plan.swap ? { drink: second, dessert: first } : { drink: first, dessert: second },
     trash: { x: second.right + 0.9, y: COUNTER_Y },
     ship: { x: Math.min(second.right + 1.75, width - 0.45), y: COUNTER_Y },
     items: [
-      ...spots.seats.map(seat),
+      ...spots.seats.map((s) => seat(s)),
+      ...outside.map((s) => seat(s, 'patio')),
       ...spots.planters.slice(0, planters).map((s) => item('planter', s)),
       ...spots.plants.slice(0, plants).map((s) => item('plant', s)),
       item('piano', spots.piano),
@@ -156,11 +173,11 @@ function room(level: number, style: DecorId): Room {
 
 const rooms = new Map<string, Room>();
 
-/** 這個等級、這個場景的房間 */
-export function roomOf(level: number, style: DecorId): Room {
-  const key = `${level}|${style}`;
+/** 這個等級、這個場景的房間；terrace 是有沒有蓋露台 */
+export function roomOf(level: number, style: DecorId, terrace = false): Room {
+  const key = `${level}|${style}|${terrace}`;
   let base = rooms.get(key);
-  if (!base) rooms.set(key, (base = room(level, style)));
+  if (!base) rooms.set(key, (base = room(level, style, terrace)));
   return base;
 }
 
@@ -221,8 +238,13 @@ function shelvesOf(items: Item[], nav: Nav): Shelf[] {
   });
 }
 
-function navFor({ width, depth, stations, trash, ship }: Room, items: Item[]): Nav {
-  return buildNav(width, depth, [
+/** 這張桌子在不在露台上 */
+export const isOutside = (base: Room, table: Item): boolean => base.terrace !== null && table.x > base.width;
+
+function navFor({ width, depth, outer, terrace, stations, trash, ship }: Room, items: Item[]): Nav {
+  return buildNav(outer, depth, [
+    // 露台後面是人行道，不能走
+    ...(terrace ? [[width, -9, outer + 9, terrace[1]] as Box] : []),
     [0, 0, 1.7, 2],
     [KITCHEN_FROM, 0, width - KITCHEN_RIGHT, MACHINE_DEPTH],
     ...Object.values(stations).map(({ left, right }): Box => [left, COUNTER_Y - 0.5, right, COUNTER_Y + 0.5]),
@@ -249,9 +271,10 @@ export function flipped(item: Item): Item {
 // ---------- 擺放檢查 ----------
 
 /** 一定要留空的地方：吧台前的走道、門口和排隊區。 */
-export function keepClear({ width }: Room): Box[] {
+export function keepClear({ width, outer, terrace }: Room): Box[] {
   return [
     [0, 0, width, KITCHEN + 2.65],
+    ...(terrace ? [[width, terrace[1], outer, KITCHEN + 2.65] as Box] : []),
     [0, KITCHEN + 5.75, 1.55, KITCHEN + 7.45],
     [0.75, KITCHEN + 2.65, 1.55, KITCHEN + 5.75],
   ];
@@ -337,7 +360,8 @@ export function problem(base: Room, items: Item[]): string | null {
   const boxes = out.map(boxOf);
   const clear = keepClear(base);
   for (const [i, box] of boxes.entries()) {
-    if (box[0] < -0.01 || box[1] < -0.01 || box[2] > base.width + 0.01 || box[3] > base.depth + 0.01) return '超出店面了';
+    if (box[0] < -0.01 || box[1] < -0.01 || box[2] > base.outer + 0.01 || box[3] > base.depth + 0.01) return '超出店面了';
+    if (base.terrace && box[2] > base.width + 0.01 && box[1] < base.terrace[1] - 0.01) return '超出露台了';
     const flat = KINDS[out[i]!.kind].flat;
     // 地毯只要不壓到別的地毯和吧台就好，走道上、家具底下都可以鋪。
     if (flat ? box[1] < RUG_FROM : clear.some((c) => overlaps(box, c))) return flat ? '地毯不能鋪到吧台底下' : '這裡是走道或門口，要留空';
@@ -377,7 +401,7 @@ export function findSpot(base: Room, items: Item[], item: Item): Item | null {
   }
   let tries = 0;
   for (let y = base.depth - 0.2; y > KITCHEN + 2.6; y -= 0.3) {
-    for (let x = 0.3; x < base.width; x += 0.3) {
+    for (let x = 0.3; x < base.outer; x += 0.3) {
       const spot = { ...start, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
       if (!fits(spot)) continue;
       if (!blocked(spot)) return spot;
@@ -400,18 +424,28 @@ function settle(base: Room, items: Item[]): Item[] {
 /** 擴建時保留玩家的擺法：靠右牆和前緣的東西跟著外移，再補上新增的座位和擺飾。擺不下的先收進倉庫。
  *  還照著場景布局擺的東西，換到大一級的布局位置。 */
 export function growItems(from: Room, to: Room, items: Item[]): Item[] {
-  const at = (i: Item) => from.items.filter((d) => KINDS[d.kind].seat === KINDS[i.kind].seat && (KINDS[d.kind].seat || d.kind === i.kind)).findIndex((d) => d.x === i.x && d.y === i.y && d.flip === i.flip);
-  const byPlan = seatsOf(items).every((i) => at(i) >= 0);
-  const planned = (i: Item): Item | null => {
+  const seated = seatsOf(items);
+  /** i 擺在 from 布局裡的哪個位置，就給 to 布局裡同一個位置；露台上的還是在露台 */
+  const slotOf = (i: Item): Item | undefined => {
     const { seat } = KINDS[i.kind];
-    if (i.away || (seat ? !byPlan : !isBase(i.kind)) || at(i) < 0) return null;
-    const { x, y, flip } = to.items.filter((d) => (seat ? KINDS[d.kind].seat : d.kind === i.kind))[at(i)]!;
-    return { ...i, x, y, flip };
+    for (const patio of seat ? [false, true] : [false]) {
+      const like = (d: Item) => (seat ? KINDS[d.kind].seat && (d.kind === 'patio') === patio : d.kind === i.kind);
+      const at = from.items.filter(like).findIndex((d) => d.x === i.x && d.y === i.y && d.flip === i.flip);
+      if (at >= 0) return to.items.filter(like)[at];
+    }
+    return undefined;
   };
+  const byPlan = seated.every((i) => slotOf(i));
+  const planned = (i: Item): Item | null => {
+    const slot = i.away || (KINDS[i.kind].seat ? !byPlan : !isBase(i.kind)) ? undefined : slotOf(i);
+    return slot ? { ...i, x: slot.x, y: slot.y, flip: slot.flip } : null;
+  };
+  /** 露台上的跟著店面往右移；店裡靠右牆的也是 */
+  const shift = (i: Item) => (KINDS[i.kind].mount ? false : i.x > from.width || (i.x > from.width - 1.7 && !KINDS[i.kind].seat));
   const moved = items.map((i) => planned(i) ?? ({
     ...i,
-    x: i.x > from.width - 1.7 && !KINDS[i.kind].seat ? i.x + to.width - from.width : i.x,
-    y: i.y > from.depth - 0.9 && !KINDS[i.kind].seat ? i.y + to.depth - from.depth : i.y,
+    x: shift(i) ? cm(i.x + to.width - from.width) : i.x,
+    y: i.y > from.depth - 0.9 && !KINDS[i.kind].seat ? cm(i.y + to.depth - from.depth) : i.y,
   }));
   return settle(to, remount(to, [...moved, ...missingBase(to, items)]));
 }
@@ -506,6 +540,11 @@ export const pathToShelf = ({ nav }: Layout, table: Item, spot: Point): Point[] 
   ...[spot, ...findPath(nav, spot, seatEntries(table))].reverse(),
 ];
 
+/** 從門口走到吧台前 */
+export function pathToCounter({ nav }: Layout, from: Point, x: number): Point[] {
+  const inside = enter(from);
+  return [...inside, ...findPath(nav, inside[0] ?? from, [atCounter(x)])];
+}
 export function pathOut({ nav }: Layout, from: Point, table: Item | null): Point[] {
   if (!table) return from.x < 0 ? [DOOR] : [...findPath(nav, from, [INSIDE]), DOOR];
   // 從門口往座位找路再倒過來走，就會選離門口近的那一側。

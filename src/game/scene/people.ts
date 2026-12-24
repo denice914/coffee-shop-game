@@ -1,10 +1,13 @@
 // Q 版人物。模型來自 VRoid 的 CC0 範例，用 tools/avatars 轉成 public/avatars 裡的精簡格式。
 import * as THREE from 'three';
-import { AVATARS, COLORS, OUTFITS, isOutfit, plainLook, type AvatarName, type ColorId, type Look } from '../outfits.ts';
+import { AVATARS, COLORS, OUTFITS, isOutfit, plainLook, type AccessoryId, type AvatarName, type ColorId, type Look, type OutfitId } from '../outfits.ts';
 import { accessoryShape } from './accessories.ts';
 import CELLS from './avatar-cells.json';
 import { outfitParts } from './clothes.ts';
-import type { BoneName } from './tailor.ts';
+import type { LocalId } from '../locals.ts';
+import { LOCALS_A } from './locals-a.ts';
+import { LOCALS_B } from './locals-b.ts';
+import { Clothes, type BoneName, type Parts } from './tailor.ts';
 import { FoodSpot } from './food.ts';
 import { Shape, paint, solid } from './shape.ts';
 
@@ -441,7 +444,7 @@ class Shared {
   }
 }
 
-const outfits = new Shared(10);
+const outfits = new Shared(12);
 const trinkets = new Shared(24);
 const outfitKey = (body: string, color: ColorId | undefined) => `${body}-${color ?? ''}`;
 
@@ -449,13 +452,35 @@ const outfitKey = (body: string, color: ColorId | undefined) => `${body}-${color
 export async function prepareOutfit(body: keyof typeof OUTFITS, color?: ColorId): Promise<void> {
   const { bones } = await loadAvatar(MODEL);
   const key = outfitKey(body, color);
-  outfits.take(key, () => outfitGeometry(body, color, bones));
+  outfits.take(key, () => outfitGeometry(outfitParts(body, color ? COLORS[color] : OUTFITS[body].color), bones));
   outfits.drop(key);
 }
 
+const COSTUMES = { ...LOCALS_A, ...LOCALS_B };
+const costumeKey = (id: LocalId) => `local-${id}`;
+function costumeParts(id: LocalId): Parts {
+  const clothes = new Clothes();
+  COSTUMES[id].body(clothes);
+  return clothes.parts;
+}
+const costumeHead = (id: LocalId): Shape => {
+  const s = new Shape();
+  COSTUMES[id].head(s);
+  return s;
+};
+
+/** 場景專屬客人的造型也先做好 */
+export async function prepareCostume(id: LocalId): Promise<void> {
+  const { bones } = await loadAvatar(MODEL);
+  const key = costumeKey(id);
+  outfits.take(key, () => outfitGeometry(costumeParts(id), bones));
+  outfits.drop(key);
+  trinkets.take(key, () => costumeHead(id).geometry());
+  trinkets.drop(key);
+}
+
 /** 把每根骨頭上的零件合成一個會跟著骨架動的模型。 */
-function outfitGeometry(body: keyof typeof OUTFITS, color: ColorId | undefined, bones: Header['bones']): THREE.BufferGeometry {
-  const parts = outfitParts(body, color ? COLORS[color] : OUTFITS[body].color);
+function outfitGeometry(parts: Parts, bones: Header['bones']): THREE.BufferGeometry {
   const list = Object.entries(parts).map(([bone, shape]) => ({ bone: bones.findIndex((b) => b.name === (bone as BoneName)), g: shape.geometry() }));
   const total = list.reduce((sum, { g }) => sum + g.attributes.position!.count, 0);
   const merged = new THREE.BufferGeometry();
@@ -556,7 +581,7 @@ export class Person extends THREE.Group {
     this.body.add(shadow, ...this.hands, this.lap);
     this.add(this.body);
     const wear = typeof look === 'string' ? plainLook(look) : look;
-    this.ready = Promise.all([wear.face, wear.hair, isOutfit(wear.body) ? MODEL : wear.body].map(loadAvatar)).then(
+    this.ready = Promise.all([wear.face, wear.hair, wear.costume || isOutfit(wear.body) ? MODEL : wear.body].map(loadAvatar)).then(
       ([face, hair, body]) => this.build(wear, face!, hair!, body!),
       () => {}, // 開店前的 loadAvatars 會顯示錯誤
     );
@@ -605,31 +630,35 @@ export class Person extends THREE.Group {
     };
     this.body.add(list[0]!);
     const fit = face.skull / hair.skull;
-    const whole = face === hair && hair === body && !isOutfit(look.body) && !look.eyeColor && !look.hairColor && !look.bodyColor;
+    const whole = face === hair && hair === body && !look.costume && !isOutfit(look.body) && !look.eyeColor && !look.hairColor && !look.bodyColor;
     const shape = (avatar: Avatar) => (this.detail === 'shop' && avatar.lod) || avatar;
     if (whole) this.mesh = bind(shape(body).geometry, body.material, body);
     else {
       this.mesh = bind(shape(face).parts.face, paintOf(face, 'eyes', look.eyeColor), face);
       bind(shape(hair).parts.hair, paintOf(hair, 'hair', look.hairColor), hair, fit);
-      if (isOutfit(look.body)) {
-        const { body: outfit, bodyColor } = look;
-        const key = outfitKey(outfit, bodyColor);
-        const geometry = outfits.take(key, () => outfitGeometry(outfit, bodyColor, bones));
+      const { body: outfit, bodyColor, costume } = look;
+      if (costume || isOutfit(outfit)) {
+        const key = costume ? costumeKey(costume) : outfitKey(outfit, bodyColor);
+        const geometry = outfits.take(key, () => outfitGeometry(costume ? costumeParts(costume) : outfitParts(outfit as OutfitId, bodyColor ? COLORS[bodyColor] : OUTFITS[outfit as OutfitId].color), bones));
         this.borrowed.push(() => outfits.drop(key));
         bind(geometry, clothMaterial, body);
         bind(shape(body).parts.hands, body.plain, body);
       } else bind(shape(body).parts.body, paintOf(body, 'cloth', look.bodyColor), body);
     }
 
-    const attach = (id: Look['hat'], bone: BoneName, at: [number, number, number]) => {
+    const attach = (id: string | undefined, bone: BoneName, at: [number, number, number], shape = () => accessoryShape(id as AccessoryId), size = 1) => {
       if (!id) return;
-      const mesh = new THREE.Mesh(trinkets.take(id, () => accessoryShape(id).geometry()), solid);
+      const mesh = new THREE.Mesh(trinkets.take(id, () => shape().geometry()), solid);
       mesh.castShadow = mesh.receiveShadow = true;
       this.borrowed.push(() => trinkets.drop(id));
       mesh.position.set(...at);
+      mesh.scale.setScalar(size);
       this.bones[bone]!.add(mesh);
     };
-    attach(look.hat, 'head', [0, hair.headTop * fit, 0]);
+    const { costume: whoIs } = look;
+    // 專屬客人的頭套對著臉做，跟髮型多高沒關係
+    if (whoIs) attach(costumeKey(whoIs), 'head', [0, EYES - face.bones[HEAD]!.at[1] + 0.4 * (face.skull / 0.244), 0], () => costumeHead(whoIs), face.skull / 0.244);
+    else attach(look.hat, 'head', [0, hair.headTop * fit, 0]);
     attach(look.glasses, 'head', [0, EYES - face.bones[HEAD]!.at[1], face.faceFront]);
     attach(look.back, 'spine', [0, 0.15, -0.13]);
 

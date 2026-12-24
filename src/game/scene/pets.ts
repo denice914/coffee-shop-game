@@ -2,7 +2,9 @@
 // 頭、身體、四隻腳、尾巴分開，才能走路、坐下、睡覺。正面朝 +z。
 import * as THREE from 'three';
 import { kindOf, type AnyPetId, type GuestPetId, type PetId } from '../pets.ts';
+import type { PetOutfit } from '../petwear.ts';
 import { INK, PINK, SIDES, WHITE, blush, earUp, whiskers, type Model } from './pet-parts.ts';
+import { backShape, hatShape, neckShape } from './pet-wear.ts';
 import { MORE_GUESTS, MORE_PETS } from './pets-more.ts';
 import { Shape, type Vec } from './shape.ts';
 
@@ -16,6 +18,7 @@ const MODELS: Record<PetId, Model> = {
   ...MORE_PETS,
   // 圓滾滾的胖貓：大肚子、短腿、小圓耳、粗尾巴
   orange: {
+    fit: { top: { y: 0.25, z: -0.01, size: 1.15 }, neck: { y: 0.315, z: 0.33, r: 0.2, tilt: 0.5, size: 1.05 }, back: { y: 0.3, z: -0.03, w: 0.25, h: 0.225, len: 0.25 } },
     body(s) {
       s.ball(0.25, 0.21, 0.28, ORANGE, { at: [0, 0.3, -0.01] }, 18).ball(0.19, 0.16, 0.14, CREAM, { at: [0, 0.25, 0.17] }, 14);
       for (const z of [-0.2, -0.08, 0.04]) s.ball(Math.sqrt(1 - (z / 0.3) ** 2) * 0.2, 0.08, 0.026, '#e27a1c', { at: [0, 0.445, z] }, 12);
@@ -41,9 +44,12 @@ const MODELS: Record<PetId, Model> = {
 
   // 高挑的紳士貓：長腿、長脖子、大尖耳、細長尾巴，戴小禮帽和領結
   tuxedo: {
+    fit: { top: { y: 0.205, z: 0, size: 0.9 }, neck: { y: 0.47, z: 0.27, r: 0.1, tilt: 0.35, size: 0.85 }, back: { y: 0.34, z: -0.05, w: 0.135, h: 0.135, len: 0.23 } },
     body(s) {
       s.ball(0.135, 0.135, 0.26, BLACK, { at: [0, 0.34, -0.02] }, 16).ball(0.095, 0.12, 0.075, WHITE, { at: [0, 0.35, 0.19] }, 12);
       s.tube(0.07, 0.095, 0.2, BLACK, { at: [0, 0.36, 0.16], rot: [0.3, 0, 0] }, 12).tube(0.04, 0.06, 0.15, WHITE, { at: [0, 0.36, 0.215], rot: [0.2, 0, 0] }, 10);
+    },
+    collar(s) {
       for (const side of SIDES) s.ball(0.06, 0.042, 0.03, '#ff3f5e', { at: [side * 0.055, 0.475, 0.29], rot: [0, 0, side * -0.3] }, 10);
       s.ball(0.022, 0.026, 0.028, '#ffd23f', { at: [0, 0.475, 0.305] }, 8);
     },
@@ -54,6 +60,8 @@ const MODELS: Record<PetId, Model> = {
       s.ball(0.02, 0.015, 0.018, PINK, { at: [0, -0.015, 0.205] }, 8);
       earUp(s, 0.13, 0.125, 0.072, 0.18, 0.25, BLACK);
       whiskers(s, 0.17, -0.045, 0.14);
+    },
+    hat(s) {
       const hat: Vec = [0, 0, -0.12];
       s.tube(0.1, 0.1, 0.014, '#1f1c29', { at: [0.02, 0.185, 0.01], rot: hat }, 16).tube(0.062, 0.058, 0.1, '#1f1c29', { at: [0.02, 0.19, 0.01], rot: hat }, 14).tube(0.063, 0.063, 0.025, '#ff3f5e', { at: [0.022, 0.198, 0.01], rot: hat }, 14);
     },
@@ -67,6 +75,7 @@ const MODELS: Record<PetId, Model> = {
 
   // 長毛貓：蓬鬆的圍脖、垂折的耳朵、羽毛一樣的大尾巴
   calico: {
+    fit: { top: { y: 0.225, z: 0, size: 1 }, neck: { y: 0.38, z: 0.285, r: 0.165, tilt: 0.5, size: 0.95 }, back: { y: 0.32, z: -0.05, w: 0.205, h: 0.185, len: 0.23 } },
     body(s) {
       s.ball(0.2, 0.175, 0.26, '#fffaf2', { at: [0, 0.31, -0.02] }, 16);
       for (const [x, y, z, r, c] of [[0.12, 0.37, -0.1, 0.13, '#f0923a'], [-0.11, 0.38, -0.02, 0.12, '#4b3a3c'], [0.02, 0.4, -0.2, 0.11, '#4b3a3c']] as const) s.ball(r, r * 0.85, r, c, { at: [x, y, z] }, 12);
@@ -102,8 +111,11 @@ const MODELS: Record<PetId, Model> = {
 
   // 柴犬：結實的小身體、白臉頰、豆豆眉，尾巴捲在背上，圍著三角巾
   shiba: {
+    fit: { top: { y: 0.235, z: 0, size: 1 }, neck: { y: 0.36, z: 0.285, r: 0.155, tilt: 0.5, size: 0.95 }, back: { y: 0.32, z: -0.03, w: 0.17, h: 0.168, len: 0.22 } },
     body(s) {
       s.ball(0.17, 0.165, 0.25, SHIBA, { at: [0, 0.32, -0.01] }, 16).ball(0.13, 0.13, 0.11, CREAM, { at: [0, 0.31, 0.17] }, 12);
+    },
+    collar(s) {
       s.ring(0.13, 0.026, '#2f9f8f', { at: [0, 0.425, 0.14], rot: [1.15, 0, 0] }).tube(0.11, 0.004, 0.15, '#2f9f8f', { at: [0, 0.25, 0.262], rot: [-0.12, 0, 0], scale: [1, 1, 0.16] }, 4);
     },
     headAt: [0, 0.52, 0.2],
@@ -128,6 +140,7 @@ const MODELS: Record<PetId, Model> = {
 
   // 比熊：看不到身體線條的棉花糖
   bichon: {
+    fit: { top: { y: 0.315, z: 0, size: 1.05 }, neck: { y: 0.36, z: 0.315, r: 0.2, tilt: 0.5, size: 1 }, back: { y: 0.3, z: -0.02, w: 0.24, h: 0.225, len: 0.23 } },
     body(s) {
       s.ball(0.21, 0.19, 0.25, WHITE, { at: [0, 0.29, 0] }, 14);
       for (let i = 0; i < 16; i++) s.ball(0.105, 0.105, 0.105, i % 2 ? WHITE : '#fdf3e8', { at: [Math.cos(i * 2.4) * 0.155, 0.3 + Math.sin(i * 2.4) * 0.12, -0.2 + i * 0.027] }, 8);
@@ -141,10 +154,12 @@ const MODELS: Record<PetId, Model> = {
       }
       for (const side of SIDES) {
         s.ball(0.07, 0.12, 0.07, '#fbeee0', { at: [side * 0.25, 0.03, 0] }, 10).ball(0.06, 0.05, 0.05, WHITE, { at: [side * 0.045, -0.03, 0.18] }, 10);
-        s.ball(0.05, 0.036, 0.026, '#6fa8ff', { at: [side * 0.045, 0.29, 0.08], rot: [0, 0, side * 0.3] }, 8);
       }
       s.ball(0.034, 0.026, 0.024, INK, { at: [0, 0.012, 0.225] }, 8);
       blush(s, 0.15, -0.005, 0.165);
+    },
+    hat(s) {
+      for (const side of SIDES) s.ball(0.05, 0.036, 0.026, '#6fa8ff', { at: [side * 0.045, 0.29, 0.08], rot: [0, 0, side * 0.3] }, 8);
     },
     eyes: { x: 0.08, y: 0.07, z: 0.185, size: 0.8 },
     leg: { x: 0.1, front: 0.13, back: -0.14, length: 0.12, r: 0.07, color: WHITE, paw: '#fdf3e8' },
@@ -156,10 +171,13 @@ const MODELS: Record<PetId, Model> = {
 
   // 哈士奇：大個子、長嘴、高聳的耳朵、厚胸毛、藍眼睛，掃把一樣的尾巴
   husky: {
+    fit: { top: { y: 0.23, z: 0, size: 1 }, neck: { y: 0.47, z: 0.34, r: 0.175, tilt: 0.5, size: 1 }, back: { y: 0.41, z: -0.07, w: 0.195, h: 0.19, len: 0.27 } },
     body(s) {
       s.ball(0.19, 0.185, 0.31, GRAY, { at: [0, 0.4, -0.04] }, 18).ball(0.165, 0.14, 0.28, WHITE, { at: [0, 0.34, -0.02] }, 14);
       s.ball(0.165, 0.18, 0.12, WHITE, { at: [0, 0.41, 0.2] }, 14).ball(0.17, 0.14, 0.14, GRAY, { at: [0, 0.5, 0.12] }, 12);
       for (const [x, y] of [[-0.09, 0.38], [0.09, 0.38], [0, 0.34], [-0.05, 0.45], [0.05, 0.45]] as const) s.ball(0.06, 0.085, 0.05, WHITE, { at: [x, y, 0.285], rot: [0.15, 0, x * 3] }, 10);
+    },
+    collar(s) {
       s.ring(0.145, 0.02, '#ff7a3d', { at: [0, 0.545, 0.2], rot: [1.1, 0, 0] }).ball(0.034, 0.034, 0.016, '#ffd23f', { at: [0, 0.475, 0.345] }, 10);
     },
     headAt: [0, 0.67, 0.25],
@@ -314,7 +332,7 @@ const GUEST_MODELS: Record<GuestPetId, Model> = {
   },
 };
 
-const modelOf = (id: AnyPetId): Model => (id in MODELS ? MODELS[id as PetId] : GUEST_MODELS[id as GuestPetId]);
+export const modelOf = (id: AnyPetId): Model => (id in MODELS ? MODELS[id as PetId] : GUEST_MODELS[id as GuestPetId]);
 
 export type PetMood = 'walk' | 'stand' | 'sit' | 'sleep' | 'happy';
 
@@ -330,7 +348,8 @@ export class Pet extends THREE.Group {
   private readonly tall: number;
   private readonly two: boolean;
 
-  constructor(id: AnyPetId) {
+  /** outfit：身上穿的寵物服裝；換衣服就重做一隻 */
+  constructor(id: AnyPetId, outfit: PetOutfit = {}) {
     super();
     const model = modelOf(id);
     this.cat = kindOf(id) !== 'dog';
@@ -340,6 +359,12 @@ export class Pet extends THREE.Group {
     model.body(body);
     model.head(head);
     model.tail(tail);
+    const { fit } = model;
+    if (outfit.hat && fit) head.put(hatShape(outfit.hat), { at: [0, fit.top.y, fit.top.z], scale: [fit.top.size, fit.top.size, fit.top.size] });
+    else model.hat?.(head);
+    if (outfit.neck && fit) body.put(neckShape(outfit.neck, fit.neck), { at: [0, fit.neck.y, fit.neck.z] });
+    else model.collar?.(body);
+    if (outfit.back && fit) body.put(backShape(outfit.back, fit.back), { at: [0, fit.back.y, fit.back.z] });
 
     const { x, y, z, size, color } = model.eyes;
     const eyes = new Shape();

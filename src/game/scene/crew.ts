@@ -7,6 +7,7 @@ import { machineAt, machinesOn, type MachineId } from '../kitchen.ts';
 import type { StationId } from '../menu.ts';
 import { findPath, reachableCells } from '../nav.ts';
 import { PETS, type GuestPetId, type PetId, type PetTreat } from '../pets.ts';
+import type { PetOutfits } from '../petwear.ts';
 import { LEVELS, layoutOf } from '../shop.ts';
 import type { GameState, Slot } from '../sim.ts';
 import { Person, type Act, type Mood } from './people.ts';
@@ -50,6 +51,8 @@ const TOOLS: Record<StationId, MachineId[]> = { drink: ['roaster', 'grinder', 'k
 interface PetBody extends Body {
   id: PetId;
   pet: Pet;
+  /** 身上穿的，換了就重做一隻 */
+  worn: string;
   mood: PetMood;
   /** 被叫過來撒嬌的剩餘秒數 */
   love: number;
@@ -148,7 +151,7 @@ export class Crew {
   }
 
   /** 店面或家具變了：吧台人員回崗位，寵物留在原地；原地被擋住就換個位置。 */
-  reset(layout: Layout, pets: readonly PetId[]): void {
+  reset(layout: Layout, pets: readonly PetId[], outfits: PetOutfits = {}): void {
     this.layout = layout;
     this.cells = reachableCells(layout.nav, START);
     const { drink, dessert } = layout.stations;
@@ -166,7 +169,18 @@ export class Crew {
     this.pets = pets.map((id) => {
       const old = this.pets.find((p) => p.id === id);
       const at = old ? this.nearest(old) : this.spot();
-      const body: PetBody = old ?? { id, pet: new Pet(id), x: 0, y: 0, path: [], wait: 1, angle: CAMERA_ANGLE, mood: 'stand', love: 0, icon: 0 };
+      const worn = JSON.stringify(outfits[id] ?? {});
+      if (old && old.worn !== worn) {
+        const { rotation } = old.pet;
+        this.scene.remove(old.pet);
+        old.pet.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+        old.pet = new Pet(id, outfits[id]);
+        old.pet.scale.setScalar(SHOP_SCALE);
+        old.pet.rotation.y = rotation.y;
+        old.worn = worn;
+        this.scene.add(old.pet);
+      }
+      const body: PetBody = old ?? { id, worn, pet: new Pet(id, outfits[id]), x: 0, y: 0, path: [], wait: 1, angle: CAMERA_ANGLE, mood: 'stand', love: 0, icon: 0 };
       if (!old) {
         body.pet.scale.setScalar(SHOP_SCALE);
         this.scene.add(body.pet);
