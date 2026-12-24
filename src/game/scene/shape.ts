@@ -104,6 +104,6 @@ export function paint(width: number, height: number, draw: (ctx: CanvasRendering
   draw(canvas.getContext('2d')!);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   return texture;
 }

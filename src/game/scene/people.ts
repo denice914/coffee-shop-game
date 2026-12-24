@@ -141,7 +141,7 @@ async function fetchAvatar(name: AvatarName): Promise<Avatar> {
   const buffer = await response.arrayBuffer();
   map.flipY = false;
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
+  map.anisotropy = 8;
 
   const headerLength = new Uint32Array(buffer, 0, 1)[0]!;
   const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, headerLength))) as Header;

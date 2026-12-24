@@ -9,6 +9,7 @@ import { layoutOf } from '../shop.ts';
 import { REGULARS, SPECIALS } from '../guests.ts';
 import { LOCALS } from '../locals.ts';
 import { HELPER, cookSeconds, isBurnt, isSmoking, needsFix, type Action, type Customer, type GameEvent, type GameState, type Player } from '../sim.ts';
+import { finest } from '../sharp.ts';
 import { WISHES } from '../wishes.ts';
 import { INCIDENTS } from '../incidents.ts';
 
@@ -90,7 +91,7 @@ export class Overlay {
   }
 
   resize(width: number, height: number): void {
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const ratio = finest();
     this.width = width;
     this.height = height;
     if (ratio !== this.ratio) this.sprites.clear();

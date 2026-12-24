@@ -56,6 +56,7 @@ import { EMOTES, REPLY_RANGE, pickReply, type EmoteId } from './emotes.ts';
 const DUSK = new THREE.Color('#ffb07a');
 import { awardShelf, breakerBox, puddle, shelfWidth } from './scene/awards.ts';
 import type { Place as AwardPlace } from './contest.ts';
+import { Sharpness, finest } from './sharp.ts';
 import { GRADES, gradeColor, gradeShader, savedGrade } from './grades.ts';
 
 export type Hit = { kind: 'menu'; station: StationId } | { kind: 'machine'; machine: MachineId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | { kind: 'sit'; seat: number } | Action;
@@ -122,11 +123,19 @@ const VIEW = { yaw: 0, pitch: 0.62 };
 /** 布置時斜著看，左牆的裝飾才看得到 */
 const ARRANGE_VIEW = { yaw: 0.42, pitch: 0.52 };
 const FOV = 24;
-/** 玩家可以縮小和放大到幾倍 */
 /** 坐下來看店：視野多大、眼睛多高、坐下要幾秒 */
 const SEAT_FOV = 58;
 const SEAT_EYE = 1.18;
 const SEAT_SECONDS = 1.1;
+/** 鎖住的視角：看著店裡的哪一點、離多遠 */
+export interface ViewSpot {
+  x: number;
+  y: number;
+  z: number;
+  distance: number;
+}
+
+/** 玩家可以縮小和放大到幾倍 */
 const ZOOM_MIN = 0.8;
 const ZOOM_MAX = 2.6;
 /** 坐下時面向桌子，身體略轉向鏡頭才看得到臉 */
@@ -272,8 +281,7 @@ export class View {
   private later: { at: number; run: () => void }[] = [];
   private width = 0;
   private height = 0;
-  private ratio = Math.min(window.devicePixelRatio || 1, 2);
-  private slow = 0;
+  private readonly sharp = new Sharpness(finest());
   private shadowTurn = false;
   private arranging = false;
   private readonly crew: Crew;
@@ -287,6 +295,8 @@ export class View {
   /** 玩家拖曳的距離（店內座標）和放大倍數 */
   private pan = { x: 0, z: 0 };
   private zoom = 1;
+  /** 鎖住的視角；擴建、換場景、按鈕換高度時畫面都不動 */
+  private fixed: ViewSpot | null = null;
   private readonly weather = new WeatherView();
   /** 突發事件的道具：打翻的水、後牆的電箱；牆上的獎盃架 */
   private readonly puddle = puddle();
@@ -856,7 +866,11 @@ export class View {
     if (this.stage.shop !== state.shop) this.setShop(state.shop);
     setFoodTiers(state.tiers);
     this.time += dt;
-    this.adapt(dt);
+    // 手機真的跑不動時，3D 才畫粗一點（文字和泡泡不受影響）
+    if (this.sharp.tick(dt)) {
+      this.renderer.setPixelRatio(this.sharp.ratio);
+      this.renderer.setSize(this.width, this.height, false);
+    }
     this.resize();
     if (this.isDressing || this.isBaking) {
       this.renderer.shadowMap.needsUpdate = true;
@@ -916,22 +930,12 @@ export class View {
     if ((w === this.width && h === this.height) || !w || !h) return;
     this.width = w;
     this.height = h;
-    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setPixelRatio(this.sharp.ratio);
     this.renderer.setSize(w, h, false);
     this.overlay.resize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.frameRoom();
-  }
-
-  /** 手機跑不動時，自動降低 3D 的解析度（文字和泡泡不受影響）。 */
-  private adapt(dt: number): void {
-    this.slow = dt > 1 / 34 && dt < 0.1 ? this.slow + dt : Math.max(0, this.slow - dt * 0.5);
-    if (this.slow < 2 || this.ratio <= 1) return;
-    this.slow = 0;
-    this.ratio = Math.max(1, this.ratio - 0.35);
-    this.renderer.setPixelRatio(this.ratio);
-    this.renderer.setSize(this.width, this.height, false);
   }
 
   /** 調整鏡頭距離和位置，讓能互動的東西都留在畫面內。 */
@@ -983,6 +987,7 @@ export class View {
     const away = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const { outer: width, depth } = this.stage.layout;
     const free = !this.arranging;
+    if (free && this.fixed) this.follow(this.fixed, away);
     // 中心不能拖出店外太遠
     this.pan.x = Math.max(-1 - this.baseTarget.x, Math.min(width + 1 - this.baseTarget.x, this.pan.x));
     this.pan.z = Math.max(-1 - this.baseTarget.z, Math.min(depth + 1 - this.baseTarget.z, this.pan.z));
@@ -995,9 +1000,37 @@ export class View {
     this.camera.updateMatrixWorld(true);
   }
 
+  /** 把拖曳距離和縮放換算成鎖住的那個視角 */
+  private follow({ x, y, z, distance }: ViewSpot, away: THREE.Vector3): void {
+    // 沿著視線移動中心，畫面不會變；高度就能和自動對好的中心一樣
+    const slide = (this.baseTarget.y - y) / away.y;
+    this.pan = { x: x + away.x * slide - this.baseTarget.x, z: z + away.z * slide - this.baseTarget.z };
+    this.zoom = this.baseDistance / Math.max(1, distance - slide);
+  }
+
+  get locked(): boolean {
+    return this.fixed !== null;
+  }
+
+  /** 鎖住現在的視角（或上次記下的），回傳要記住的位置 */
+  lock(spot?: ViewSpot): ViewSpot {
+    this.fixed = spot ?? {
+      x: this.baseTarget.x + this.pan.x,
+      y: this.baseTarget.y,
+      z: this.baseTarget.z + this.pan.z,
+      distance: this.baseDistance / this.zoom,
+    };
+    this.placeCamera();
+    return this.fixed;
+  }
+
+  unlock(): void {
+    this.fixed = null;
+  }
+
   /** 手指從 from 拖到 to：地板跟著手指走 */
   panBy(fromX: number, fromY: number, toX: number, toY: number): void {
-    if (this.arranging) return;
+    if (this.arranging || this.fixed) return;
     const a = this.floorAt(fromX, fromY);
     const b = this.floorAt(toX, toY);
     this.pan.x += a.x - b.x;
@@ -1007,7 +1040,7 @@ export class View {
 
   /** 以螢幕上的某一點為中心放大（factor 大於 1）或縮小 */
   zoomBy(factor: number, clientX: number, clientY: number): void {
-    if (this.arranging) return;
+    if (this.arranging || this.fixed) return;
     const a = this.floorAt(clientX, clientY);
     this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.zoom * factor));
     this.placeCamera();
@@ -1120,20 +1153,24 @@ export class View {
   clearOf(rect: DOMRect): void {
     const { tables, items } = this.stage.layout;
     const spots = [
-      ...tables.flatMap((t) => [-1, 0, 0.6].map((dx) => ({ x: t.x + (t.flip ? -dx : dx), y: t.y + 0.3 }))),
+      ...tables.flatMap((t) => [-1, 0, 0.6].map((dx) => ({ x: t.x + (t.flip ? -dx : dx), y: t.y + 0.5 }))),
       ...items.filter((i) => !i.away && KINDS[i.kind].play).map((i) => ({ x: i.x, y: i.y })),
     ];
     const free = () =>
       spots.every((spot) => {
-        const p = this.toScreen(spot, 0.6);
-        return p.x < rect.left - 10 || p.x > rect.right + 10 || p.y < rect.top - 10;
+        const p = this.toScreen(spot, 0.2);
+        return p.x < rect.left - 10 || p.x > rect.right + 10 || p.y < rect.top - 4;
       });
-    this.raise = 0;
+    // 用自動對好的畫面來量，量完再回到玩家拖曳、縮放或鎖住的視角
+    const { pan, zoom, fixed } = this;
+    Object.assign(this, { pan: { x: 0, z: 0 }, zoom: 1, fixed: null, raise: 0 });
     this.frameRoom();
     while (!free() && this.raise < 0.6) {
-      this.raise += 0.05;
+      this.raise += 0.03;
       this.frameRoom();
     }
+    Object.assign(this, { pan, zoom, fixed });
+    this.placeCamera();
   }
 
   /** 家具商店的商品圖 */

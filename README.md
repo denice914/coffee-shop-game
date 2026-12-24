@@ -85,6 +85,7 @@ npm run dev
 | `src/sound.ts` | 用程式合成的音樂和音效（公版曲），沒有音檔 |
 | `src/game/nav.ts` | 找路：人物繞開家具走，也用來檢查座位走不走得到 |
 | `src/game/view.ts` | 3D 鏡頭、燈光、人物動作和點擊判定（three.js） |
+| `src/game/sharp.ts` | 畫面要畫多細：用螢幕本來的細緻度，真的跑不動才降；分得出省電模式的一秒 30 格 |
 | `src/game/scene/` | 店面、家具、餐點的模型（用程式建）、人物動作，以及訂單泡泡 |
 | `src/game/shop.ts` | 擴建等級（價格、幫手）和地點的資料 |
 | `src/game/scene/place.ts` | 新增地點的說明；`city.ts`、`seaside.ts` 是目前的兩個地點（店外的景色；店內的樣子看裝潢） |

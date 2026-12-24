@@ -99,7 +99,7 @@ import {
 import { HAPPY_MOOD, HOME_MOOD, HOME_REST, MOOD_DROP, PETS, PET_COMFORT, PET_HEARTS, PET_IDS, TREATS, TREAT_IDS, careOf, moodText, petHeartsOf, petLimit, type PetId, type PetTreat } from './game/pets.ts';
 import { PET_WEAR, PET_WEAR_IDS, WEAR_COMFORT, WEAR_SLOTS, dressed, wearCount, type PetWearId } from './game/petwear.ts';
 import { avatarsOf, loadAvatars } from './game/scene/people.ts';
-import { View } from './game/view.ts';
+import { View, type ViewSpot } from './game/view.ts';
 import { EMOTES, PLAYER_EMOTES, type EmoteId } from './game/emotes.ts';
 import { Wardrobe } from './wardrobe.ts';
 import { CakeBench } from './cake-bench.ts';
@@ -284,7 +284,8 @@ function go(next: Screen): void {
   $('sound').hidden = next !== 'playing' && next !== 'evening';
   $('emote-pill').hidden = next !== 'playing' && next !== 'evening';
   $('help-pill').hidden = next !== 'playing' && next !== 'evening';
-  $('recenter').hidden = (next !== 'playing' && next !== 'evening') || !view.cameraMoved;
+  showRecenter();
+  $('lock-view').hidden = !looking();
   showEmotes(false);
   openMenu(false);
   coopScreen(next);
@@ -2861,8 +2862,49 @@ const spread = () => {
 };
 
 function showRecenter(): void {
-  $('recenter').hidden = !looking() || !view.cameraMoved;
+  $('recenter').hidden = !looking() || view.locked || !view.cameraMoved;
 }
+
+// ---------- 鎖定視角 ----------
+
+/** 每支手機、單人和雙人的店各記各的 */
+const VIEW_KEY = `coffee-view-${COOP ? 'coop' : 'solo'}`;
+
+function showLock(): void {
+  const { locked } = view;
+  const button = $('lock-view');
+  button.querySelector('i')!.textContent = locked ? '🔒' : '🔓';
+  button.querySelector('b')!.textContent = locked ? '已鎖定' : '鎖定視角';
+  button.ariaLabel = locked ? '解除鎖定，讓畫面可以移動' : '鎖定現在的視角';
+  button.classList.toggle('on', locked);
+  showRecenter();
+}
+
+/** 上次鎖住的視角，重新打開網頁也一樣 */
+function recallView(): void {
+  try {
+    const spot = JSON.parse(localStorage.getItem(VIEW_KEY) ?? 'null') as ViewSpot | null;
+    if (spot && [spot.x, spot.y, spot.z, spot.distance].every(Number.isFinite)) view.lock(spot);
+  } catch {
+    // 記錄壞掉就當作沒鎖
+  }
+  showLock();
+}
+
+/** 鎖著的時候想拖畫面：晃一下按鈕，提醒可以解鎖 */
+function nudgeLock(): void {
+  const button = $('lock-view');
+  if (button.getAnimations().length > 0) return;
+  button.animate([0, -5, 5, -4, 3, 0].map((x) => ({ transform: `translateX(${x}px)` })), 380);
+}
+
+$('lock-view').addEventListener('click', () => {
+  if (view.locked) {
+    view.unlock();
+    localStorage.removeItem(VIEW_KEY);
+  } else localStorage.setItem(VIEW_KEY, JSON.stringify(view.lock()));
+  showLock();
+});
 
 $('shop').addEventListener('pointerdown', (event) => {
   openMenu(false);
@@ -2882,6 +2924,12 @@ $('shop').addEventListener('pointermove', (event) => {
   if (!last || !looking()) return;
   const before = spread();
   fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (view.locked) {
+    // 鎖著不會拖到畫面，手指滑一點點還是算點擊
+    if (fingers.size < 2 && (tap?.id !== event.pointerId || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) < TAP_SLOP * 2)) return;
+    if (tap) tap.moved = true;
+    return nudgeLock();
+  }
   if (fingers.size >= 2) {
     const now = spread()!;
     if (before) view.panBy(before.x, before.y, now.x, now.y);
@@ -3606,6 +3654,7 @@ async function prepare(): Promise<void> {
   play.disabled = false;
 }
 
+recallView();
 go('title');
 void prepare();
 requestAnimationFrame(frame);
