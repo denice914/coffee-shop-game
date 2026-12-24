@@ -90,7 +90,7 @@ declare module 'three' {
     parent: Object3D | null;
     removeFromParent(): this;
     clear(): this;
-    position: Vector3; rotation: Euler; scale: Vector3; visible: boolean; children: Object3D[];
+    position: Vector3; rotation: Euler; scale: Vector3; visible: boolean; matrixWorld: Matrix4; children: Object3D[];
     castShadow: boolean; receiveShadow: boolean; frustumCulled: boolean; renderOrder: number;
     add(...o: Object3D[]): this;
     remove(...o: Object3D[]): this;

@@ -7,6 +7,8 @@ import { MACHINE_SCALE, STEAMY, type Motion } from './scene/machines.ts';
 import { machineModel } from './scene/gear.ts';
 import type { GearId } from './gear.ts';
 import type { WareId } from './ware.ts';
+import { CASES, type MiniId } from './capsules.ts';
+import { setMinis } from './scene/minis.ts';
 import { KINDS, SHOP_SCALE, type ItemKind, type PlayKind } from './furniture.ts';
 import { shelved, type GoodsId } from './goods.ts';
 import type { ItemId, StationId } from './menu.ts';
@@ -37,7 +39,7 @@ import { HAND, Shape, picture, solid } from './scene/shape.ts';
 import { SIGN_SIZE, SIGN_TURN, brandSign } from './scene/brand.ts';
 import { BRAND_COLORS, DEFAULT_BRAND } from './brand.ts';
 import type { Tier } from './tiers.ts';
-import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLocal, photoOfLook, photoOfMachine, photoOfSign, photoOfCup, photoOfWare, photoOfFood, photoOfTerrace, photoOfCake, photoOfCakePart, type CakePart } from './scene/thumbs.ts';
+import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLocal, photoOfLook, photoOfMachine, photoOfSign, photoOfCup, photoOfWare, photoOfMini, photoOfCapsules, forgetCases, photoOfFood, photoOfTerrace, photoOfCake, photoOfCakePart, type CakePart } from './scene/thumbs.ts';
 import type { Brand, CupId } from './brand.ts';
 import type { GuestPetId } from './pets.ts';
 import type { DecorId } from './decors.ts';
@@ -1321,6 +1323,21 @@ export class View {
     const point = new THREE.Vector2(((clientX - box.left) / box.width) * 2 - 1, 1 - ((clientY - box.top) / box.height) * 2);
     this.ray.setFromCamera(point, this.camera);
     return this.ray;
+  }
+
+  /** 展示架上的扭蛋：轉到新的，有擺架子就重做店面 */
+  setMinis(got: readonly MiniId[]): void {
+    if (!setMinis(got)) return;
+    forgetCases();
+    if (this.stage.layout.items.some(({ kind, away }) => !away && kind in CASES)) this.setShop(this.stage.shop);
+  }
+
+  miniPhoto(id: MiniId): string {
+    return photoOfMini(id);
+  }
+
+  capsulePhoto(): string {
+    return photoOfCapsules();
   }
 
   /** 牆上的獎盃架：拿到新的獎才重做 */

@@ -112,6 +112,7 @@ import { INCIDENTS } from './game/incidents.ts';
 import { encodeSave, decodeSave } from './backup.ts';
 import { TIER_GOALS, TIER_NAMES, TIER_PRICE, nextTierGoal, tierOf, tiersOf, type Tier } from './game/tiers.ts';
 import { TROPHIES, TROPHY_IDS, TROPHY_TEXT, isDone, measureOf, setGiftCount, type TrophyId } from './game/trophies.ts';
+import { FULL_COINS, MINIS, MINI_IDS, SERIES, SERIES_IDS, canSpin, minisOf, seriesDone, spin } from './game/capsules.ts';
 import { DREAM_SECONDS, DREAM_STOCK, canDream, dream, nextDream, type DreamId } from './game/dreams.ts';
 import { THEME_IDS, THEME_REST, theme, themeFree, themeOn, type ThemeId } from './game/themes.ts';
 import { ACCESSORY_IDS, GIFTS, OUTFIT_IDS, accessory, type Look, type OwnedId } from './game/outfits.ts';
@@ -273,6 +274,7 @@ function go(next: Screen): void {
   $('contest-pill').hidden = next !== 'evening' || !contestOpen();
   if (next !== 'contest') contestArt.cancel();
   view.setAwards(shownAwards(save.awards).map((a) => a.place));
+  view.setMinis(save.capsules.got);
   // 商店的說明會用到左上角的位置。
   $('day').hidden = $('clock').hidden = next === 'store' || next === 'goods' || next === 'pantry' || next === 'trophies' || next === 'book' || next === 'garden';
   // 背景音樂：首頁和暫停時停下來。
@@ -561,6 +563,7 @@ function friendPaid(price: number, change: Partial<Save>, add?: Record<string, n
   }
   if (!pay(price, change)) return;
   if (change.looks) view.wear(save.looks);
+  if (change.capsules) view.setMinis(save.capsules.got);
   if (state.phase !== 'closed') return;
   // 先把新的食材放進打烊後的店，重蓋店面時才不會被舊的蓋回去
   state.pantry = { ...save.pantry };
@@ -1418,6 +1421,8 @@ const ownedOf = (kind: SaleKind) => layoutOf(save.shop).items.filter((i) => i.ki
 
 function progressOf({ kind, story, dream: which }: Goal): number {
   switch (kind) {
+    case 'minis':
+      return save.capsules.got.length;
     case 'dream':
       return save.dream.seen.includes(which!) ? 1 : 0;
     case 'story':
@@ -1436,6 +1441,7 @@ function progressOf({ kind, story, dream: which }: Goal): number {
 }
 
 const GOAL_TEXT: Record<Goal['kind'], (count: number, story?: StoryId, dream?: DreamId) => string> = {
+  minis: (n) => `扭蛋收集到 ${n} 個`,
   dream: (_n, _story, which) => `打烊後坐下來打個盹，夢到「${dream(which!).name}」`,
   story: (n, story) => (n <= CHAPTERS ? `辦完「${STORIES[story!].finale.name}」` : `看完「${STORIES[story!].title}」的後來`),
   served: (n) => `累計服務 ${n} 位客人`,
@@ -1964,7 +1970,7 @@ function showTrophies(): void {
 
 // ---------- 手帳：任務、熟客、圖鑑、店員、寵物 ----------
 
-const BOOK_TABS = { tasks: '📋 任務', diary: '📔 日記', party: '🎉 預約', theme: '🎭 變裝日', reviews: '⭐ 評論', friends: '💕 熟客', social: '📱 社群', beans: '🫘 咖啡豆', dex: '📖 圖鑑', staff: '🧑‍🍳 店員', music: '🎵 音樂', pets: '🐾 寵物' };
+const BOOK_TABS = { tasks: '📋 任務', capsule: '🥚 扭蛋', diary: '📔 日記', party: '🎉 預約', theme: '🎭 變裝日', reviews: '⭐ 評論', friends: '💕 熟客', social: '📱 社群', beans: '🫘 咖啡豆', dex: '📖 圖鑑', staff: '🧑‍🍳 店員', music: '🎵 音樂', pets: '🐾 寵物' };
 type BookTab = keyof typeof BOOK_TABS;
 let booking: BookTab = 'tasks';
 
@@ -1979,9 +1985,11 @@ const canTakeBonus = () => !save.week.bonus && weekTasks().every((t) => save.wee
 const partyWaiting = () => !!save.party && !save.party.booked && !save.party.declined && save.party.offer.day === save.day;
 const bookReady = () => weekTasks().filter((_, i) => canTakeTask(i)).length + (canTakeBonus() ? 1 : 0) + (partyWaiting() ? 1 : 0);
 
+const spinToday = () => canSpin(save.capsules, save.day);
+
 function showBookButton(): void {
   const ready = bookReady();
-  $('book-pill').textContent = ready > 0 ? `📒 ${ready}` : '📒';
+  $('book-pill').textContent = ready > 0 ? `📒 ${ready}` : spinToday() ? '📒 🥚' : '📒';
   $('book-pill').classList.toggle('ready', ready > 0);
   showMenuPill();
 }
@@ -2440,6 +2448,73 @@ function assign(id: StaffId, role: CrewRole): void {
   showBook();
 }
 
+/** 扭蛋：轉蛋機，再來是四個系列和已經轉到的小模型 */
+function capsuleCards(): HTMLElement[] {
+  const { got } = save.capsules;
+  const today = spinToday();
+  const full = got.length === MINI_IDS.length;
+  const photo = (card: HTMLElement, src: string): HTMLElement => {
+    card.querySelector('i')!.replaceWith(Object.assign(document.createElement('img'), { src, alt: '', className: 'mini' }));
+    return card;
+  };
+  const machine = photo(
+    bookCard('🥚', '轉蛋機', [full ? `全部收齊了！之後每次轉出 🪙${FULL_COINS}` : `收集了 ${got.length} / ${MINI_IDS.length} 個`, '到家具商店的「故事、夢和扭蛋」領展示架，轉到的會自己擺上去'], {
+      className: today ? 'ready' : 'got',
+      buttons: [bookButton(today ? '免費轉一次' : save.day > 1 ? '明天再來轉' : '打烊後再來', spinCapsule, !today)],
+    }),
+    view.capsulePhoto(),
+  );
+  const cards = [machine];
+  for (const id of SERIES_IDS) {
+    const { name, icon, about, reward } = SERIES[id];
+    const all = minisOf(id);
+    const have = got.filter((mini) => MINIS[mini].series === id);
+    cards.push(bookCard(icon, name, [about, have.length === all.length ? '✅ 收齊了' : `還有 ${all.length - have.length} 個沒轉到，收齊送 🪙${reward}`], { className: have.length === all.length ? 'got' : 'info', meter: have.length / all.length }));
+    for (const mini of have) cards.push(photo(bookCard('', MINIS[mini].name, [`${icon} ${name}`], { className: 'mini' }), view.miniPhoto(mini)));
+  }
+  return cards;
+}
+
+/** 轉一次：先存好，再播搖一搖、掉下來、打開的動畫 */
+function spinCapsule(): void {
+  if (!spinToday()) return;
+  const { got } = save.capsules;
+  const id = spin(save.capsules);
+  const next = id ? [...got, id] : got;
+  const series = id && MINIS[id].series;
+  const done = series && seriesDone(series, next);
+  const prize = id ? (done ? SERIES[series].reward : 0) : FULL_COINS;
+  if (!pay(-prize, { capsules: { day: save.day, got: next } })) return;
+  $<HTMLImageElement>('capsule-machine').src = view.capsulePhoto();
+  $<HTMLImageElement>('capsule-img').src = id ? view.miniPhoto(id) : view.capsulePhoto();
+  $('capsule-name').textContent = id ? `${SERIES[MINIS[id].series].icon} ${MINIS[id].name}` : `🪙 ${FULL_COINS}`;
+  $('capsule-text').textContent = id ? (done ? `「${SERIES[series].name}」收齊了！送你 🪙${prize}` : `${SERIES[MINIS[id].series].name}${got.length === 0 ? '，去家具商店領展示架吧' : ''}`) : '小模型全都收齊了，這次是一袋金幣';
+  const box = $('capsule');
+  box.hidden = false;
+  box.className = '';
+  void box.offsetWidth; // 讓動畫從頭開始
+  box.className = `play s-${id ? MINIS[id].series : 'coins'}`;
+  playEffect('crank');
+  const token = ++capsuleRun;
+  setTimeout(() => token === capsuleRun && openCapsule(), 2300);
+}
+let capsuleRun = 0;
+/** 打開扭蛋；點一下畫面可以直接跳到這裡 */
+function openCapsule(): void {
+  capsuleRun++;
+  if ($('capsule').classList.contains('open')) return;
+  $('capsule').classList.add('open');
+  playEffect('sparkle');
+}
+$('capsule').addEventListener('click', openCapsule);
+$('capsule-close').addEventListener('click', (event) => {
+  event.stopPropagation();
+  if (!$('capsule').classList.contains('open')) return openCapsule();
+  $('capsule').hidden = true;
+  view.setMinis(save.capsules.got);
+  showBook();
+});
+
 function petCards(): HTMLElement[] {
   const pets = save.shop.pets ?? [];
   if (pets.length + save.petHome.length === 0) return [bookCard('🐾', '還沒有寵物', ['到「家具商店」的寵物分頁帶一隻回家', '開心的寵物會招來更多客人'], { className: 'info' })];
@@ -2463,6 +2538,7 @@ function showBook(): void {
   const ready = bookReady();
   const info = {
     tasks: ready > 0 ? `有 ${ready} 個獎勵或預約要看！` : '每週三個任務，完成就能領金幣',
+    capsule: spinToday() ? '今天可以免費轉一次！' : '每天打烊後免費轉一次，不會轉到重複的',
     diary: '每天打烊自動寫一頁，重要的日子會貼照片；點一頁就能翻開',
     party: partyWaiting() ? '有人想包場，接不接？' : '偶爾有人想借店裡辦派對',
     reviews: '客人離開時會留評論，口碑好客人就多',
@@ -2478,7 +2554,7 @@ function showBook(): void {
   $('book-info').textContent = info[booking];
   $('book-tabs').replaceChildren(
     ...(Object.keys(BOOK_TABS) as BookTab[]).map((tab) => {
-      const flag = (tab === 'tasks' && ready - (partyWaiting() ? 1 : 0) > 0) || (tab === 'party' && partyWaiting());
+      const flag = (tab === 'tasks' && ready - (partyWaiting() ? 1 : 0) > 0) || (tab === 'party' && partyWaiting()) || (tab === 'capsule' && spinToday());
       const button = Object.assign(document.createElement('button'), { textContent: BOOK_TABS[tab] + (flag ? ' ❗' : ''), className: tab === booking ? 'on' : '' });
       button.addEventListener('click', () => {
         booking = tab;
@@ -2490,7 +2566,7 @@ function showBook(): void {
   );
   const cards = $('book-cards');
   const { scrollLeft } = cards;
-  cards.replaceChildren(...{ tasks: taskCards, diary: diaryCards, party: partyCards, theme: themeCards, reviews: reviewCards, friends: friendCards, social: socialCards, beans: beanCards, dex: dexCards, staff: staffCards, music: musicCards, pets: petCards }[booking]());
+  cards.replaceChildren(...{ tasks: taskCards, capsule: capsuleCards, diary: diaryCards, party: partyCards, theme: themeCards, reviews: reviewCards, friends: friendCards, social: socialCards, beans: beanCards, dex: dexCards, staff: staffCards, music: musicCards, pets: petCards }[booking]());
   go('book');
   cards.scrollLeft = scrollLeft;
   showBookButton();
@@ -3506,6 +3582,7 @@ function alertFor(text: string): void {
 function eveningText(): string {
   // 第一次坐下來之前，提醒一下可以坐
   if (me().tasks.length === 0 && save.day > 4 && !sat) return '🪑 點一張椅子，可以坐下來看看自己的店';
+  if (me().tasks.length === 0 && save.day > 2 && spinToday()) return '🥚 今天還可以免費轉一次扭蛋，在手帳裡';
   if (me().tasks.length === 0 && COOP !== 'guest' && canDream(save.dream, save.day) && (save.theme || save.day % 2)) return '💤 今晚好睏……找張椅子坐下來，可以打個盹';
   if (me().tasks.length === 0 && save.day > 4 && !save.theme) return '🎭 手帳的「變裝日」可以選主題，讓大家一起打扮';
   if (me().tasks.length > 0 || save.day > 4) return '';

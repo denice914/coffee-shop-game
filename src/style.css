@@ -345,6 +345,33 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #manage section img.cup { aspect-ratio: 1.4; object-fit: contain; background: #fff3e2; }
 #manage section img.gear { aspect-ratio: 1.4; object-fit: contain; background: #fff3e2; }
 #book section.bad { background: #fde6e6; }
+#book section img.mini { width: 96px; height: 96px; object-fit: cover; border-radius: 12px; margin: 2px auto 4px; background: #fff8ee; }
+#book section.mini { flex-basis: 118px; background: #fff3dc; }
+
+/* 轉蛋：機器搖一搖、扭蛋掉下來、打開 */
+#capsule { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; background: radial-gradient(circle at 50% 45%, rgba(255, 214, 226, .96), rgba(120, 70, 130, .94)); cursor: pointer; }
+#capsule[hidden] { display: none; }
+#capsule-stage { position: relative; width: min(320px, 90vw); height: min(330px, 96vh); }
+#capsule-machine { position: absolute; left: 50%; bottom: 14%; height: 82%; translate: -50% 0; transform-origin: 50% 100%; }
+#capsule-egg { position: absolute; left: 50%; bottom: 4%; width: 78px; height: 78px; translate: -50% 0; opacity: 0; }
+#capsule-egg i, #capsule-egg b { position: absolute; left: 0; width: 100%; height: 50%; box-sizing: border-box; border: 3px solid #fff; }
+#capsule-egg i { top: 0; border-radius: 99px 99px 0 0; background: linear-gradient(120deg, #fff 20%, #ffe9f1 60%, #fff); }
+#capsule-egg b { bottom: 0; border-radius: 0 0 99px 99px; background: #ff5d73; }
+#capsule.s-pet #capsule-egg b { background: #57b85a; }
+#capsule.s-guest #capsule-egg b { background: #4f8fe8; }
+#capsule.s-hidden #capsule-egg b, #capsule.s-coins #capsule-egg b { background: linear-gradient(120deg, #ffd23f, #fff3b0, #f2a81d); }
+#capsule-prize { position: absolute; inset: 0; margin: 0; display: grid; place-content: center; justify-items: center; gap: 6px; opacity: 0; pointer-events: none; }
+#capsule-prize img { width: min(200px, 52vh); aspect-ratio: 1; object-fit: cover; border-radius: 26px; background: #fff8ee; border: 5px solid #fff; box-shadow: 0 8px 26px rgba(80, 20, 60, .35); }
+#capsule-prize figcaption { display: grid; justify-items: center; color: #fff; text-shadow: 0 1px 4px rgba(70, 20, 50, .8); font-size: 14px; }
+#capsule-prize strong { font-size: 21px; }
+#capsule.play #capsule-machine { animation: crank .24s 5 ease-in-out; }
+#capsule.play #capsule-egg { animation: egg-drop .9s 1.2s cubic-bezier(.3, 1.4, .6, 1) forwards; }
+#capsule.open #capsule-machine { animation: none; opacity: 0; transition: opacity .25s; }
+#capsule.open #capsule-egg { animation: none; opacity: 0; }
+#capsule.open #capsule-prize { opacity: 1; pointer-events: auto; animation: egg-open .5s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes crank { 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
+@keyframes egg-drop { 0% { opacity: 1; transform: translateY(-86px) scale(.35) rotate(-200deg); } 100% { opacity: 1; transform: none; } }
+@keyframes egg-open { from { opacity: 0; transform: scale(.3); } }
 
 /* 每週比賽 */
 :is(#contest-pill, #cake-pill) { pointer-events: auto; min-height: 36px; background: #ffd23f; color: #6b3a00; font-weight: 700; animation: bob 1.2s ease-in-out infinite; }

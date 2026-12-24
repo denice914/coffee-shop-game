@@ -21,6 +21,7 @@ import { FREE_TRACKS, TRACK_IDS, type TrackId } from './tracks.ts';
 import { SHOWCASE_SLOTS } from './showcase.ts';
 import { STYLE_IDS } from './furniture.ts';
 import type { PartyOffer } from './party.ts';
+import { NO_CAPSULES, checkCapsules, type CapsuleSave } from './capsules.ts';
 import { DREAM_IDS, type DreamSave } from './dreams.ts';
 import { THEME_IDS, type ThemeId, type ThemeSave } from './themes.ts';
 import { FREE_WARES, WARE_IDS, type WareId } from './ware.ts';
@@ -134,6 +135,8 @@ export interface Save {
   theme: ThemeSave | null;
   themes: ThemeId[];
   dream: DreamSave;
+  /** 扭蛋：哪天轉過、轉到了哪些 */
+  capsules: CapsuleSave;
   /** 訂製蛋糕的訂單（做好的蛋糕也在裡面），和做過的蛋糕，最新的在前面 */
   cake: CakeJob | null;
   cakePages: CakePage[];
@@ -197,7 +200,7 @@ export interface StaffSave {
 export const newWeek = (index: number): WeekSave => ({ index, tally: newWeekTally(), claimed: [], bonus: false });
 export const newStaff = (): StaffSave => ({ hired: Object.values(STARTERS), roles: { ...STARTERS }, looks: {}, xp: {}, lesson: {} });
 
-export const newSave = (): Save => ({ version: 4, day: 1, coins: 0, served: 0, shop: newShop(), plans: {}, places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], theme: null, themes: [], dream: { day: 0, seen: [] }, looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petHome: [], petCare: {}, petClothes: [], garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, cake: null, cakePages: [], ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], wares: [...FREE_WARES], gear: [], followers: 0, posts: [], awards: [], contest: 0, diary: [] });
+export const newSave = (): Save => ({ version: 4, day: 1, coins: 0, served: 0, shop: newShop(), plans: {}, places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], theme: null, themes: [], capsules: NO_CAPSULES, dream: { day: 0, seen: [] }, looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petHome: [], petCare: {}, petClothes: [], garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, cake: null, cakePages: [], ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], wares: [...FREE_WARES], gear: [], followers: 0, posts: [], awards: [], contest: 0, diary: [] });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
@@ -429,6 +432,7 @@ export function parseSave(text: string): Save | null {
       party: checkParty(data.party),
       theme: checkTheme(data.theme),
       themes: THEME_IDS.filter((id) => Array.isArray(data.themes) && data.themes.includes(id)),
+      capsules: checkCapsules(data.capsules),
       dream: { day: isCount(data.dream?.day) ? data.dream.day : 0, seen: DREAM_IDS.filter((id) => Array.isArray(data.dream?.seen) && data.dream.seen.includes(id)) },
       cake: checkCakeJob(data.cake),
       cakePages: checkCakePages(data.cakePages),

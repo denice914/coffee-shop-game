@@ -1,7 +1,7 @@
 // 做衣服用的工具：衣身、裙子、袖子、褲子、蝴蝶結……服裝在 clothes.ts 和 clothes-more.ts。
 // 照 vivi 的身體尺寸做（腳底 y = 0、腰 0.6、肩膀 0.84、眼睛 1.02），每個零件跟著一根骨頭動。
 import * as THREE from 'three';
-import { Shape, type Vec } from './shape.ts';
+import { Shape, cuts, type Vec } from './shape.ts';
 
 export type BoneName = 'hips' | 'spine' | 'head' | `${'left' | 'right'}${'UpperArm' | 'LowerArm' | 'UpperLeg' | 'LowerLeg'}`;
 export type Parts = Partial<Record<BoneName, Shape>>;
@@ -18,7 +18,7 @@ export type Profile = [radius: number, y: number][];
 
 /** 轉一圈的形狀，適合裙子、衣身和帽子；deep 小於 1 時前後比左右薄。 */
 export function lathe(s: Shape, profile: Profile, color: string, deep = DEEP, at: Vec = [0, 0, Z]): Shape {
-  return s.add(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 24), color, { at, scale: [1, 1, deep] });
+  return s.add(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), cuts(24, 8)), color, { at, scale: [1, 1, deep] });
 }
 
 export const TORSO: Profile = [[0.1, 0.55], [0.108, 0.6], [0.112, 0.66], [0.128, 0.73], [0.126, 0.78], [0.1, 0.835], [0.06, 0.865], [0.001, 0.87]];

@@ -11,6 +11,20 @@ export interface Place {
   scale?: Vec;
 }
 
+/** 很小的模型（展示架上的扭蛋）不用那麼多面，做的時候改用粗一點的形狀 */
+let rough = false;
+export function roughly<T>(make: () => T): T {
+  const before = rough;
+  rough = true;
+  try {
+    return make();
+  } finally {
+    rough = before;
+  }
+}
+/** 一圈要切幾段 */
+export const cuts = (count: number, least = 6): number => (rough ? Math.min(count, least) : count);
+
 export class Shape {
   private readonly parts: THREE.BufferGeometry[] = [];
 
@@ -29,23 +43,23 @@ export class Shape {
 
   /** 圓角方塊；at 是底面中心。 */
   box(w: number, h: number, d: number, color: string, place: Place = {}, radius = 0.04): this {
-    const r = Math.min(radius, Math.min(w, h, d) * 0.49);
+    const r = rough ? 0 : Math.min(radius, Math.min(w, h, d) * 0.49);
     const g = r <= 0.02 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, r < 0.06 ? 1 : 2, r);
     return this.add(g.translate(0, h / 2, 0), color, place);
   }
 
   /** 橢圓球；at 是中心。 */
   ball(rx: number, ry: number, rz: number, color: string, place: Place = {}, detail = 14): this {
-    return this.add(new THREE.SphereGeometry(1, detail, Math.ceil(detail * 0.65)), color, { ...place, scale: [rx, ry, rz] });
+    return this.add(new THREE.SphereGeometry(1, cuts(detail, 5), Math.ceil(cuts(detail) * 0.65)), color, { ...place, scale: [rx, ry, rz] });
   }
 
   /** 圓柱或圓台；at 是底面中心。 */
   tube(top: number, bottom: number, h: number, color: string, place: Place = {}, segments = 16): this {
-    return this.add(new THREE.CylinderGeometry(top, bottom, h, segments).translate(0, h / 2, 0), color, place);
+    return this.add(new THREE.CylinderGeometry(top, bottom, h, cuts(segments)).translate(0, h / 2, 0), color, place);
   }
 
   ring(radius: number, thickness: number, color: string, place: Place = {}, arc = Math.PI * 2): this {
-    return this.add(new THREE.TorusGeometry(radius, thickness, 8, 24, arc), color, place);
+    return this.add(new THREE.TorusGeometry(radius, thickness, cuts(8, 4), cuts(24, 12), arc), color, place);
   }
 
   /** 把另一個 Shape 整組放進來，保留原本顏色。 */
@@ -53,6 +67,34 @@ export class Shape {
     const m = matrix(at, rot, scale);
     for (const part of other.parts) this.parts.push(part.clone().applyMatrix4(m));
     return this;
+  }
+
+  /** 把組好的整個模型（寵物……）現在的姿勢收進來，藏起來的零件不算 */
+  bake(object: THREE.Object3D): this {
+    object.updateMatrixWorld(true);
+    const walk = (o: THREE.Object3D): void => {
+      if (!o.visible) return;
+      const { geometry } = o as THREE.Mesh;
+      if (geometry?.attributes.color) this.parts.push(geometry.clone().applyMatrix4(o.matrixWorld));
+      for (const child of o.children) walk(child);
+    };
+    walk(object);
+    return this;
+  }
+
+  /** 整個模型的範圍：[最小, 最大] */
+  bounds(): [Vec, Vec] {
+    const min: Vec = [Infinity, Infinity, Infinity];
+    const max: Vec = [-Infinity, -Infinity, -Infinity];
+    for (const part of this.parts) {
+      const { array } = part.attributes.position!;
+      for (let i = 0; i < array.length; i++) {
+        const axis = i % 3;
+        min[axis] = Math.min(min[axis]!, array[i]!);
+        max[axis] = Math.max(max[axis]!, array[i]!);
+      }
+    }
+    return [min, max];
   }
 
   get empty(): boolean {

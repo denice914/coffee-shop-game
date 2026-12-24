@@ -32,7 +32,7 @@ export const WALL_LIFT = 1.15;
 
 /** 達成目標才能免費領的家具 */
 export interface Goal {
-  kind: 'served' | 'days' | 'level' | 'stars' | 'sold' | 'story' | 'dream';
+  kind: 'served' | 'days' | 'level' | 'stars' | 'sold' | 'story' | 'dream' | 'minis';
   count: number;
   /** kind 是 story 時：哪一個熟客故事要演完幾段 */
   story?: StoryId;
@@ -1506,7 +1506,7 @@ export type RobotKind = keyof typeof ROBOT;
 const told = (story: StoryId, count: number): Goal => ({ kind: 'story', story, count });
 const dreamt = (dream: DreamId): Goal => ({ kind: 'dream', dream, count: 1 });
 
-/** 熟客故事的紀念品：辦完大日子、故事走到最後，各免費領一件 */
+/** 紀念品：熟客故事的大日子和結局、做過的夢、收集到的扭蛋，各免費領一件 */
 const KEEPSAKES = {
   proposalPhoto: wall('求婚紀念照', '💍', [1.1, 1.2], 0, 12, told('love', 4)),
   moonCradle: thing('toy', '月亮搖籃', '🌙', [1.1, 0.7, 1.4], 0, 14, told('love', 7)),
@@ -1519,6 +1519,10 @@ const KEEPSAKES = {
   dreamYarn: thing('toy', '夢裡的大毛線球', '🧶', [1.05, 1, 1.15], 0, 12, dreamt('cats')),
   dreamWhale: thing('toy', '吹泡泡的小鯨魚', '🐋', [1.2, 0.85, 1.35], 0, 12, dreamt('sea')),
   dreamPencil: thing('toy', '巨人的鉛筆燈', '✏️', [0.75, 0.75, 1.9], 0, 12, dreamt('desk')),
+  // 擺扭蛋小模型的三座架子，轉到的會自己站上去
+  miniRack: thing('toy', '大扭蛋展示架', '🥚', [1.36, 0.6, 1.7], 0, 12, { kind: 'minis', count: 1 }),
+  miniHouse: thing('toy', '扭蛋娃娃屋', '🏠', [1.86, 0.66, 1.85], 0, 15, { kind: 'minis', count: 12 }),
+  miniTower: big('扭蛋旋轉塔', '🎂', [1.5, 1.5, 1.8], 0, 20, { kind: 'spin', at: [0, 0.17, 0], speed: 0.35 }, { kind: 'minis', count: 28 }),
 } satisfies Record<string, Furniture>;
 
 export type KeepsakeKind = keyof typeof KEEPSAKES;
@@ -1626,7 +1630,7 @@ export const STYLES = {
   chocolate: { name: '🍫 巧克力工廠', kinds: Object.keys(CHOCOLATE) as SaleKind[] },
   unicorn: { name: '🦄 獨角獸夢幻', kinds: Object.keys(UNICORN) as SaleKind[] },
   fishing: { name: '🎣 釣魚碼頭', kinds: Object.keys(FISHING) as SaleKind[] },
-  keepsake: { name: '💞 故事和夢的紀念品', kinds: Object.keys(KEEPSAKES) as SaleKind[] },
+  keepsake: { name: '💞 故事、夢和扭蛋', kinds: Object.keys(KEEPSAKES) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);

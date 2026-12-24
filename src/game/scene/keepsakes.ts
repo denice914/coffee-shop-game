@@ -1,5 +1,6 @@
 // 熟客故事的紀念品：大日子辦完、故事走到最後，各可以免費領一件回店裡擺。
 import type { KeepsakeKind } from '../furniture.ts';
+import { CASE_MODELS } from './minis.ts';
 import { GOLD, WHITE, crescent, heart, ring, star, type Build } from './parts.ts';
 import { kittenIn } from './props.ts';
 import { Shape } from './shape.ts';
@@ -22,6 +23,7 @@ function bust(all: Shape, atX: number, atY: number, atZ: number, hair: string, c
 }
 
 export const KEEPSAKE_MODELS: Record<KeepsakeKind, Build> = {
+  ...CASE_MODELS,
   proposalPhoto(s) {
     // 大愛心相框，兩個人頭靠著頭；上面停一枚大戒指，下面垂著緞帶
     s.put(heart(0.98, 0.05, '#ff7f9c'), { at: [0, 0.05, 0.02] });

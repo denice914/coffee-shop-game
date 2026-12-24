@@ -25,6 +25,8 @@ import { Shape, solid, type Vec } from './shape.ts';
 import { BRAND_COLORS, type Brand, type CupId } from '../brand.ts';
 import { brandSign } from './brand.ts';
 import type { WareId } from '../ware.ts';
+import { CASES, type MiniId } from '../capsules.ts';
+import { machine, miniShape } from './minis.ts';
 import { cupPreview, foodShape, warePreview } from './food.ts';
 import type { ItemId } from '../menu.ts';
 import type { Tier } from '../tiers.ts';
@@ -151,6 +153,15 @@ export function photoOfWare(ware: WareId): string {
   if (!photo) photos.set(key, (photo = shoot(warePreview(ware).mesh(), [0, 0.07, 0.02], 0.42, 0.75)));
   return photo;
 }
+
+/** 扭蛋小模型的照片 */
+export function photoOfMini(id: MiniId): string {
+  const key = `mini-${id}`;
+  return photos.get(key) ?? shootShape(key, miniShape(id), null, [0, 0.2, 0], 0.25, 0.28);
+}
+export const photoOfCapsules = (): string => photos.get('capsule-machine') ?? shootShape('capsule-machine', machine(new Shape()), null, [0, 0.66, 0], 0.76, 0.2);
+/** 收藏變了，展示架的照片要重拍 */
+export const forgetCases = (): void => Object.keys(CASES).forEach((kind) => photos.delete(kind));
 
 export function photoOfCup(cup: CupId, color: number): string {
   const key = `cup-${cup}-${color}`;

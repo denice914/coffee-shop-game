@@ -136,7 +136,7 @@ export function playSong(instrument: Instrument): void {
 }
 
 /** 短音效 */
-export function playEffect(effect: 'cat' | 'dog' | 'quack' | 'squeak' | 'boing' | 'launch' | 'hover' | 'sparkle' | 'hello' | 'clap' | 'shutter'): void {
+export function playEffect(effect: 'cat' | 'dog' | 'quack' | 'squeak' | 'boing' | 'launch' | 'hover' | 'sparkle' | 'hello' | 'clap' | 'shutter' | 'crank'): void {
   if (!context || !master) return;
   const t = context.currentTime + 0.01;
   const sound = (wave: OscillatorType, from: number, to: number, delay: number, length: number, volume: number) => tone(master!, wave, from, t + delay, length, volume, to);
@@ -178,6 +178,11 @@ export function playEffect(effect: 'cat' | 'dog' | 'quack' | 'squeak' | 'boing' 
     case 'clap':
       // 掌聲：很多下短短的雜音，由密到疏
       for (let i = 0; i < 70; i++) noise(t + (i / 70) ** 1.35 * 2.6 + Math.random() * 0.05, 0.035 + Math.random() * 0.03, 900 + Math.random() * 1500, 0.32 * (1 - (i / 70) * 0.75));
+      break;
+    case 'crank':
+      // 喀啦喀啦轉三下，扭蛋咚咚滾出來
+      for (let i = 0; i < 12; i++) noise(t + i * 0.075, 0.03, 1500 + (i % 2) * 700, 0.3);
+      for (const [i, delay] of [1.25, 1.5, 1.66].entries()) sound('sine', 260 - i * 30, 150, delay, 0.14, 0.4 - i * 0.1);
       break;
     case 'shutter':
       noise(t, 0.03, 3200, 0.5);
