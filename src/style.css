@@ -84,14 +84,14 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 /* 製作按鈕：貼在畫面正下方 */
 /* 拖曳或縮放過畫面才出現，按了回到原本的位置 */
-#recenter { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: calc(max(5px, env(safe-area-inset-bottom)) + var(--bar) + 6px); min-height: 34px; font-size: 13px; z-index: 2; }
+#recenter { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: calc(var(--edge) + var(--bar) + 6px); min-height: 34px; font-size: 13px; z-index: 2; }
 
-/* 最下面的按鈕多高 */
-:root { --bar: 36px; }
+/* 最下面的按鈕多高、離畫面底邊多遠。每支手機都貼著底邊：iPhone 的手勢橫條很細，不會壓到字 */
+:root { --bar: 36px; --edge: 3px; }
 
 /* 右下角：鎖定視角 */
 #lock-view {
-  position: absolute; right: max(6px, env(safe-area-inset-right)); bottom: max(5px, env(safe-area-inset-bottom)); width: 52px; height: var(--bar); padding: 0;
+  position: absolute; right: max(6px, env(safe-area-inset-right)); bottom: var(--edge); width: 52px; height: var(--bar); padding: 0;
   border-radius: 12px; background: rgba(48, 30, 52, .8); border: 1.5px solid rgba(255, 255, 255, .28); color: #fff;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
@@ -100,7 +100,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #lock-view b { font-size: 10px; line-height: 1.15; white-space: nowrap; }
 
 /* 營業中的兩顆按鈕連在一起，貼在畫面正下方 */
-#dock { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(3px, env(safe-area-inset-bottom)); display: flex; gap: 0; border: 2px solid #ff86ab; border-radius: 14px; overflow: hidden; box-shadow: 0 2px 6px rgba(70, 20, 50, .4); }
+#dock { position: absolute; left: 50%; transform: translateX(-50%); bottom: var(--edge); display: flex; gap: 0; border: 2px solid #ff86ab; border-radius: 14px; overflow: hidden; box-shadow: 0 2px 6px rgba(70, 20, 50, .4); }
 #dock button { display: flex; align-items: center; gap: 4px; height: var(--bar); padding: 0 14px 0 10px; border-radius: 0; background: linear-gradient(135deg, #fff, #ffd9e6); white-space: nowrap; }
 #dock button + button { border-left: 1.5px solid #ff86ab; }
 #dock button:active { filter: brightness(.92); }
@@ -131,7 +131,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 /* 打烊後的按鈕連成一條，從畫面左邊開始；瀏海的位置只鋪底色，不放字 */
 #evening {
-  position: absolute; left: 0; max-width: calc(100vw - max(6px, env(safe-area-inset-right)) - 58px); bottom: max(5px, env(safe-area-inset-bottom));
+  position: absolute; left: 0; max-width: calc(100vw - max(6px, env(safe-area-inset-right)) - 58px); bottom: var(--edge);
   display: flex; align-items: stretch; height: var(--bar);
   border-radius: 0 99px 99px 0; overflow: hidden; box-shadow: 0 3px 0 #1f7c6c, 0 3px 10px rgba(40, 20, 10, .3);
 }
