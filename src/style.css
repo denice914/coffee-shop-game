@@ -291,6 +291,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #book .meter b { display: block; height: 100%; background: #2fa893; }
 #book .row { display: flex; gap: 4px; margin-top: auto; justify-content: center; }
 #book .buy { padding: 4px 6px; font-size: 13px; white-space: nowrap; min-height: 34px; }
+#book .row:has(> :nth-child(5)) { display: grid; grid-template-columns: repeat(4, 1fr); }
+#book .row:has(> :nth-child(5)) .buy { padding: 2px 0; font-size: 12px; min-height: 30px; }
 #book .buy.small { flex: 1; padding: 2px; font-size: 12px; min-height: 30px; }
 #book .cards { max-height: 62vh; }
 #book section { overflow-y: auto; scrollbar-width: none; }

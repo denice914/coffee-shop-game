@@ -24,7 +24,7 @@ import type { PartyOffer } from './party.ts';
 import { GEAR_IDS, checkGears, type GearId } from './gear.ts';
 import { checkCakeJob, checkCakePages, type CakeJob, type CakePage } from './cakes.ts';
 import { BEAN_IDS, FIRST_BEAN, type BeanId } from './beans.ts';
-import { CHAPTERS, STORY_IDS, type StoryId } from './stories.ts';
+import { ALL_CHAPTERS, CHAPTERS, STORY_IDS, type StoryId } from './stories.ts';
 import { CUP_IDS, FREE_CUPS, FREE_SIGNS, SIGN_IDS, checkBrand, type CupId, type SignId } from './brand.ts';
 import { KEEP_PHOTOS, KEEP_POSTS, type Post } from './social.ts';
 import { RATING_DAYS, ratingsFrom, type Rating } from './reviews.ts';
@@ -327,7 +327,7 @@ function checkStories(saved: unknown): Save['stories'] {
   const clean: Save['stories'] = {};
   for (const id of STORY_IDS) {
     const n = (saved as Record<string, unknown> | null | undefined)?.[id];
-    if (isCount(n) && n > 0) clean[id] = Math.min(CHAPTERS, n);
+    if (isCount(n) && n > 0) clean[id] = Math.min(ALL_CHAPTERS, n);
   }
   return clean;
 }

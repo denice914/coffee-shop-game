@@ -243,7 +243,7 @@ export function cane(): Shape {
 }
 
 /** 寶寶：圓圓的頭、一撮毛和奶嘴 */
-function baby(): Shape {
+export function baby(): Shape {
   const s = new Shape().ball(0.13, 0.14, 0.11, '#fff2b8', { at: [0, 0.12, 0] }, 14).ball(0.13, 0.125, 0.12, SKIN, { at: [0, 0.33, 0.01] }, 18);
   s.ball(0.02, 0.045, 0.02, '#8a5436', { at: [0.01, 0.468, 0], rot: [0.2, 0, -0.4] }, 7).ball(0.016, 0.035, 0.016, '#8a5436', { at: [-0.018, 0.46, 0], rot: [0.2, 0, 0.4] }, 7);
   for (const side of [-1, 1]) {

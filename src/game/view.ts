@@ -44,6 +44,7 @@ import { decorOf, layoutOf, type Shop } from './shop.ts';
 import { DAY_SECONDS, HELPER, cookSeconds, customerAt, isBlackout, isBurnt, isSmoking, isUseful, needsFix, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
 import { duskAt, sunAt } from './clock.ts';
 import type { GuestId } from './guests.ts';
+import { lookAfter, partnerOf } from './stories.ts';
 import { starsOf, sceneOf, type Beat, type Programme } from './scenes.ts';
 import { SCENE_PITCH, Theatre, blocks } from './scene/theatre.ts';
 import { EMOTES, REPLY_RANGE, pickReply, type EmoteId } from './emotes.ts';
@@ -651,7 +652,10 @@ export class View {
     const looks = (ids: GuestId[]) => ids.map((id) => REGULARS[id].look);
     const players = scene.audience ? state.players.map((p) => (p.id === HELPER ? this.looks.helper : (this.playerLooks[p.id] ?? this.looks.me))) : [];
     this.everyone = programme.kind === 'photo';
-    const pair = stars && ([REGULARS[stars[0]].look, REGULARS[stars[1]].look] as [Look, Look]);
+    // 後來的幾段，照那時候的樣子打扮；嬰兒車是台上的道具
+    const then = programme.kind === 'story' ? programme.chapter : 0;
+    const dressed = (id: GuestId): Look => ({ ...REGULARS[id].look, ...lookAfter(id, then), prop: undefined });
+    const pair = stars && ([dressed(stars[0]), dressed(stars[1])] as [Look, Look]);
     const staff = this.everyone ? [this.looks.drink, this.looks.dessert] : [];
     this.onStage = new Set([...(stars ?? []), ...programme.crowd]);
     this.overlay.stage(true);
@@ -1205,7 +1209,7 @@ export class View {
 
     for (const c of state.customers) {
       // 每天的客人編號會重來，所以連同日期一起當名字。
-      const actor = this.actor(`c${state.day}-${c.id}`, () => shopPerson(c.guest ? REGULARS[c.guest].look : this.guestLook(c, state.day)), c);
+      const actor = this.actor(`c${state.day}-${c.id}`, () => shopPerson(c.guest ? this.regularLook(c.guest, state) : this.guestLook(c, state.day)), c);
       const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving';
       actor.free = !sitting;
       const angle = c.seat !== null && this.stage.layout.tables[c.seat]?.flip ? FLIPPED_ANGLE : SIT_ANGLE;
@@ -1228,6 +1232,7 @@ export class View {
       }
       if (c.mate) {
         const create = () => {
+          if (c.mate === 'story') return { look: this.regularLook(partnerOf(c.guest!)!.partner, state), size: 1 };
           const { mate: look, size } = this.guestLooks(c, state.day);
           return { look, size };
         };
@@ -1306,6 +1311,12 @@ export class View {
       styles.wait = 0.4;
       void styles.todo.shift()!().catch(() => {});
     }
+  }
+
+  /** 熟客固定的樣子；故事走到後來會有一點改變 */
+  private regularLook(guest: GuestId, state: GameState): Look {
+    const link = partnerOf(guest);
+    return { ...REGULARS[guest].look, ...(link && lookAfter(guest, state.stories[link.story] ?? 0)) };
   }
 
   /** 客人的長相避開店裡的人；髮型、衣服和配件每位都不一樣。 */

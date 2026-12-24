@@ -330,6 +330,41 @@ const GUEST_MODELS: Record<GuestPetId, Model> = {
     },
     tailAt: [0, 0.33, -0.27],
   },
+
+  // 天狼：威風的大貓，脖子一圈蓬鬆的長毛，耳朵尖有一撮毛，掛著星星項圈，尾巴像大掃把
+  sirius: {
+    body(s) {
+      s.ball(0.17, 0.17, 0.28, STREET, { at: [0, 0.31, -0.03] }, 18).ball(0.12, 0.1, 0.2, '#e6e9ef', { at: [0, 0.24, 0] }, 12);
+      for (const z of [-0.2, -0.09, 0.02]) s.ball(0.155, 0.04, 0.028, STRIPE, { at: [0, 0.45, z] }, 12);
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        s.ball(0.075, 0.09, 0.06, i % 2 ? '#ffffff' : '#e6e9ef', { at: [Math.cos(a) * 0.115, 0.37 + Math.sin(a) * 0.1, 0.17], rot: [0, 0, a + Math.PI / 2] }, 9);
+      }
+      s.ring(0.13, 0.02, '#3f5fd0', { at: [0, 0.4, 0.215], rot: [0.5, 0, 0] });
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + Math.PI / 2;
+        s.ball(0.02, 0.034, 0.014, '#ffd23f', { at: [Math.cos(a) * 0.026, 0.29 + Math.sin(a) * 0.026, 0.243], rot: [0, 0, a - Math.PI / 2] }, 7);
+      }
+      s.ball(0.024, 0.024, 0.016, '#ffd23f', { at: [0, 0.29, 0.247] }, 8);
+    },
+    headAt: [0, 0.54, 0.21],
+    head(s) {
+      s.ball(0.2, 0.17, 0.165, STREET, { at: [0, 0.03, 0] }, 18).ball(0.085, 0.06, 0.055, '#ffffff', { at: [0, -0.045, 0.125] }, 12);
+      for (const x of [-0.05, 0, 0.05]) s.ball(0.014, 0.055, 0.02, STRIPE, { at: [x, 0.155, 0.085], rot: [-0.45, 0, 0] }, 7);
+      s.ball(0.023, 0.016, 0.018, PINK, { at: [0, -0.005, 0.18] }, 8);
+      for (const side of [-1, 1]) {
+        s.tube(0.006, 0.075, 0.14, STREET, { at: [side * 0.115, 0.12, -0.01], rot: [0, 0, side * -0.3], scale: [1, 1, 0.6] }, 10).tube(0.004, 0.045, 0.09, PINK, { at: [side * 0.115, 0.135, 0.022], rot: [0, 0, side * -0.3], scale: [1, 1, 0.5] }, 9).ball(0.009, 0.045, 0.009, '#ffffff', { at: [side * 0.162, 0.275, -0.01], rot: [0, 0, side * -0.3] }, 6);
+        s.ball(0.07, 0.075, 0.05, '#e6e9ef', { at: [side * 0.155, -0.045, 0.03], rot: [0, 0, side * 0.5] }, 10);
+      }
+      whiskers(s, 0.155, -0.035, 0.13);
+    },
+    eyes: { x: 0.075, y: 0.04, z: 0.15, size: 0.95, color: '#ffc62e' },
+    leg: { x: 0.09, front: 0.14, back: -0.18, length: 0.18, r: 0.048, color: STREET, paw: '#ffffff' },
+    tail(s) {
+      for (let i = 0; i < 8; i++) s.ball(0.045 + Math.sin((i / 7) * Math.PI) * 0.045, 0.055, 0.05 + Math.sin((i / 7) * Math.PI) * 0.045, i % 3 === 2 ? STRIPE : i > 5 ? '#ffffff' : STREET, { at: [0, i * 0.055, -0.03 - Math.sin(i * 0.42) * 0.09] }, 10);
+    },
+    tailAt: [0, 0.36, -0.28],
+  },
 };
 
 export const modelOf = (id: AnyPetId): Model => (id in MODELS ? MODELS[id as PetId] : GUEST_MODELS[id as GuestPetId]);

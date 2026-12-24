@@ -3,6 +3,7 @@
 // 新增風格：寫一套目錄加進 STYLES，再寫一個模型檔加進 room.ts 的 MODELS。
 // 牆面裝飾（wall）掛在左牆、吧台小物（counter）擺在吧台後緣，能放的範圍看 layout.ts 的 wallRuns、counterRuns。
 import type { Box } from './nav.ts';
+import type { StoryId } from './stories.ts';
 
 /** 店裡原本就有的家具，件數看擴建等級 */
 export type BaseKind = 'table' | 'planter' | 'plant' | 'piano' | 'easel' | 'mascot' | 'patio';
@@ -30,8 +31,10 @@ export const WALL_LIFT = 1.15;
 
 /** 達成目標才能免費領的家具 */
 export interface Goal {
-  kind: 'served' | 'days' | 'level' | 'stars' | 'sold';
+  kind: 'served' | 'days' | 'level' | 'stars' | 'sold' | 'story';
   count: number;
+  /** kind 是 story 時：哪一個熟客故事要演完幾段 */
+  story?: StoryId;
 }
 
 /** 貨架的一格：可以擺一種商品。y 是層板高度，商品排在左右 half 之間。 */
@@ -1497,6 +1500,21 @@ export type SportsKind = keyof typeof SPORTS;
 export type ArtKind = keyof typeof ART;
 export type BakeryKind = keyof typeof BAKERY;
 export type RobotKind = keyof typeof ROBOT;
+const told = (story: StoryId, count: number): Goal => ({ kind: 'story', story, count });
+
+/** 熟客故事的紀念品：辦完大日子、故事走到最後，各免費領一件 */
+const KEEPSAKES = {
+  proposalPhoto: wall('求婚紀念照', '💍', [1.1, 1.2], 0, 12, told('love', 4)),
+  moonCradle: thing('toy', '月亮搖籃', '🌙', [1.1, 0.7, 1.4], 0, 14, told('love', 7)),
+  signedBook: counter('簽名新書', '📖', [0.6, 0.3, 0.35], 0, 10, told('book', 4)),
+  coverPainting: wall('封面原稿', '🖼️', [1.3, 1.15], 0, 14, told('book', 7)),
+  starScope: thing('toy', '小小天文台', '🔭', [0.95, 1.05, 1.4], 0, 12, told('stars', 4)),
+  kittenBasket: petcare('天狼一家的貓籃', '🐱', [1.4, 0.75, 0.5], 0, 14, 'cat', [[0.36, 0.13, 0.02]], told('stars', 7)),
+  idolPoster: wall('小葵簽名海報', '🎤', [0.9, 1.2], 0, 12, told('idol', 4)),
+  littleStage: big('最後一首歌的小舞台', '🎶', [1.5, 1.5, 1.7], 0, 20, { kind: 'spin', at: [0, 1.4, -0.03], speed: 0.6 }, told('idol', 7)),
+} satisfies Record<string, Furniture>;
+
+export type KeepsakeKind = keyof typeof KEEPSAKES;
 export type WestKind = keyof typeof WEST;
 export type SweetPlusKind = keyof typeof SWEETS_PLUS;
 export type StarPlusKind = keyof typeof STARS_PLUS;
@@ -1539,10 +1557,10 @@ export type PandaKind = keyof typeof PANDA;
 export type ChocolateKind = keyof typeof CHOCOLATE;
 export type UnicornKind = keyof typeof UNICORN;
 export type FishingKind = keyof typeof FISHING;
-export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind | SweetPlusKind | StarPlusKind | ForestPlusKind | TeaPlusKind | SkyPlusKind | GardenPlusKind | WinterPlusKind | MagicPlusKind | OceanPlusKind | RetroPlusKind | CircusPlusKind | SpacePlusKind | ChinesePlusKind | JunglePlusKind | ToyboxPlusKind | LibraryPlusKind | DesertPlusKind | SteamPlusKind | FarmPlusKind | MusicPlusKind | DinoPlusKind | TikiPlusKind | PalacePlusKind | NordicPlusKind | SpookyPlusKind | SportsPlusKind | ArtPlusKind | BakeryPlusKind | RobotPlusKind | WestPlusKind | HoneyKind | PolarKind | FruitKind | TrainKind | ArcadeKind | CampingKind | PandaKind | ChocolateKind | UnicornKind | FishingKind;
+export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind | SweetPlusKind | StarPlusKind | ForestPlusKind | TeaPlusKind | SkyPlusKind | GardenPlusKind | WinterPlusKind | MagicPlusKind | OceanPlusKind | RetroPlusKind | CircusPlusKind | SpacePlusKind | ChinesePlusKind | JunglePlusKind | ToyboxPlusKind | LibraryPlusKind | DesertPlusKind | SteamPlusKind | FarmPlusKind | MusicPlusKind | DinoPlusKind | TikiPlusKind | PalacePlusKind | NordicPlusKind | SpookyPlusKind | SportsPlusKind | ArtPlusKind | BakeryPlusKind | RobotPlusKind | WestPlusKind | HoneyKind | PolarKind | FruitKind | TrainKind | ArcadeKind | CampingKind | PandaKind | ChocolateKind | UnicornKind | FishingKind | KeepsakeKind;
 export type ItemKind = BaseKind | SaleKind;
 
-const FULL_SIZE: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS, ...CIRCUS_PLUS, ...SPACE_PLUS, ...CHINESE_PLUS, ...JUNGLE_PLUS, ...TOYBOX_PLUS, ...LIBRARY_PLUS, ...DESERT_PLUS, ...STEAM_PLUS, ...FARM_PLUS, ...MUSIC_PLUS, ...DINO_PLUS, ...TIKI_PLUS, ...PALACE_PLUS, ...NORDIC_PLUS, ...SPOOKY_PLUS, ...SPORTS_PLUS, ...ART_PLUS, ...BAKERY_PLUS, ...ROBOT_PLUS, ...WEST_PLUS, ...HONEY, ...POLAR, ...FRUIT, ...TRAIN, ...ARCADE, ...CAMPING, ...PANDA, ...CHOCOLATE, ...UNICORN, ...FISHING };
+const FULL_SIZE: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS, ...CIRCUS_PLUS, ...SPACE_PLUS, ...CHINESE_PLUS, ...JUNGLE_PLUS, ...TOYBOX_PLUS, ...LIBRARY_PLUS, ...DESERT_PLUS, ...STEAM_PLUS, ...FARM_PLUS, ...MUSIC_PLUS, ...DINO_PLUS, ...TIKI_PLUS, ...PALACE_PLUS, ...NORDIC_PLUS, ...SPOOKY_PLUS, ...SPORTS_PLUS, ...ART_PLUS, ...BAKERY_PLUS, ...ROBOT_PLUS, ...WEST_PLUS, ...HONEY, ...POLAR, ...FRUIT, ...TRAIN, ...ARCADE, ...CAMPING, ...PANDA, ...CHOCOLATE, ...UNICORN, ...FISHING, ...KEEPSAKES };
 
 /** 店裡的人、寵物和落地家具一起縮小一點，座位之間才有空隙。吧台、機器、牆面和吧台上的東西維持原來的大小 */
 export const SHOP_SCALE = 0.91;
@@ -1601,6 +1619,7 @@ export const STYLES = {
   chocolate: { name: '🍫 巧克力工廠', kinds: Object.keys(CHOCOLATE) as SaleKind[] },
   unicorn: { name: '🦄 獨角獸夢幻', kinds: Object.keys(UNICORN) as SaleKind[] },
   fishing: { name: '🎣 釣魚碼頭', kinds: Object.keys(FISHING) as SaleKind[] },
+  keepsake: { name: '💞 熟客的紀念品', kinds: Object.keys(KEEPSAKES) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);

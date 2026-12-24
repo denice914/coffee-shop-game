@@ -8,7 +8,7 @@ import { FOLKS, isFolk, type Folk, type FolkId } from '../folks.ts';
 import type { LocalId } from '../locals.ts';
 import { LOCALS_A } from './locals-a.ts';
 import { LOCALS_B } from './locals-b.ts';
-import { FOLK_COSTUMES, babySeat, cane, stroller } from './folks.ts';
+import { FOLK_COSTUMES, baby, babySeat, cane, stroller } from './folks.ts';
 import { Clothes, type BoneName, type Parts } from './tailor.ts';
 import { FoodSpot } from './food.ts';
 import { Shape, paint, solid } from './shape.ts';
@@ -568,6 +568,8 @@ export class Person extends THREE.Group {
   /** 站著、走路時才有的東西（拐杖、嬰兒車），和坐下來才有的（對面椅子上的寶寶） */
   private standing: THREE.Object3D | null = null;
   across: THREE.Object3D | null = null;
+  private resting: THREE.Object3D | null = null;
+  private pushing = false;
   private cheeks: THREE.Group | null = null;
   private readonly tears: THREE.Mesh[] = [];
   /** 人物檔案下載好、組裝完成 */
@@ -679,17 +681,30 @@ export class Person extends THREE.Group {
       const { wide, tall, head: size } = this.figure;
       this.bones.head!.scale.set(size / wide, size / tall, size / wide);
     }
-    if (this.folk === 'mom') {
+    this.pushing = this.folk === 'mom' || look.prop === 'stroller';
+    if (this.pushing) {
       this.standing = this.prop('stroller', stroller);
       this.standing.position.set(0, 0, 0.78);
-      this.across = this.prop('baby', babySeat);
-      this.across.visible = false;
-      this.add(this.standing, this.across);
+      // 自己來的，寶寶坐對面椅子；有伴的，寶寶坐在腿上
+      const lap = this.folk !== 'mom';
+      const seated = lap ? this.prop('baby', () => baby()) : this.prop('babySeat', babySeat);
+      seated.position.set(0, 0.5, 0.3);
+      seated.visible = false;
+      if (lap) this.resting = seated;
+      else this.across = seated;
+      this.add(this.standing, seated);
     } else if (this.folk === 'grandpa') {
       this.standing = this.prop('cane', cane);
       const { at } = bones.find((b) => b.name === 'rightLowerArm')!;
       this.standing.position.set(-0.185 - at[0], 0.52 - at[1], 0.03 - at[2]);
       this.bones.rightLowerArm!.add(this.standing);
+    }
+
+    if (look.ring) {
+      const band = this.prop('ring', () => new Shape().ring(0.036, 0.011, '#ffc42e', { rot: [Math.PI / 2, 0, 0] }).ball(0.021, 0.021, 0.021, '#aee9ff', { at: [0, 0, 0.046] }, 8).ball(0.009, 0.009, 0.009, '#ffffff', { at: [0.008, 0.012, 0.062] }, 6));
+      const { at } = bones.find((b) => b.name === 'leftLowerArm')!;
+      band.position.set(0.185 - at[0], 0.53 - at[1], 0.03 - at[2]);
+      this.bones.leftLowerArm!.add(band);
     }
 
     // 臉頰的紅暈和眼淚，跟著頭動；平常看不見。
@@ -877,8 +892,9 @@ export class Person extends THREE.Group {
     }
     if (this.standing) this.standing.visible = !sitting;
     if (this.across) this.across.visible = sitting;
+    if (this.resting) this.resting.visible = sitting;
     // 推嬰兒車：兩手扶著把手；拄拐杖：右手往前撐
-    if (!sitting && !act && this.folk === 'mom') {
+    if (!sitting && !act && this.pushing) {
       for (const [side, sign] of [['left', 1], ['right', -1]] as const) {
         bones[`${side}UpperArm`]!.rotation.set(-0.62, 0, sign * -0.02);
         bones[`${side}LowerArm`]!.rotation.set(-0.5, 0, 0);

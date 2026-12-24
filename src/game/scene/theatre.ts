@@ -91,6 +91,8 @@ export class Theatre {
   private stars: Starfield | null = null;
   private kitten: { pet: Pet; mood: PetMood } | null = null;
   private podium = false;
+  /** 天狼已經長大了 */
+  private readonly grown: boolean;
   /** 鏡頭左右看得到多寬；慢慢變過去 */
   private span = WIDE + 0.5;
   private goalSpan = WIDE;
@@ -99,6 +101,7 @@ export class Theatre {
   constructor(scene: Scene, cast: Cast, layout: Layout, emote: (at: Point, height: number, icon: string) => void) {
     this.center = stageCenter(layout);
     this.light = scene.light;
+    this.grown = scene.later === true;
     this.emote = emote;
     this.root.position.set(this.center.x, 0, this.center.y);
     const add = (look: Look, [x, y]: Spot, angle: number): Player => {
@@ -200,10 +203,10 @@ export class Theatre {
   }
 
   private placeKitten({ at, mood }: NonNullable<Beat['kitten']>): void {
-    const pet = this.kitten?.pet ?? new Pet('stray');
+    const pet = this.kitten?.pet ?? new Pet(this.grown ? 'sirius' : 'stray');
     for (const p of this.pair!) p.person.lap.remove(pet);
     this.root.remove(pet);
-    pet.scale.setScalar(0.62);
+    pet.scale.setScalar(this.grown ? 0.85 : 0.62);
     pet.rotation.y = 0.25;
     this.kitten = { pet, mood };
     if (at === 'a' || at === 'b') {

@@ -116,6 +116,8 @@ export function pairLooks(kind: PairId, day: number, id: number, first: Look, fa
       const uniform = { body, bodyColor: color, hat: undefined, back: 'backpack' } as const;
       return { lead: { ...first, ...uniform }, mate: { ...other, ...uniform, glasses: roll(3) < 0.5 ? 'roundGlasses' : undefined }, size: 0.94 };
     }
+    case 'story':
+      return { lead: first, mate: other, size: 1 };
     case 'twins': {
       const same: Look = { ...first, hat: first.hat ?? 'ribbon' };
       return { lead: same, mate: same, size: 1 };

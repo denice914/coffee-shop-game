@@ -3,7 +3,7 @@ import { ITEM_IDS, MENU, daysToNewItem, itemsFor, menuOf, newItems, type ItemId,
 import { CROPS, CROP_IDS, MOST_PLOTS, MOST_WATER_BONUS, daysLeft, growDay, harvestOf, isRipe, plotPrice, stageIcon, type CropId, type Plot } from './game/garden.ts';
 import { KEEP_REVIEWS, RATING_DAYS, fameArrival, fameOfRatings, fameText, isGood, pickReviews, reviewOf, starText } from './game/reviews.ts';
 import { BEANS, BEAN_IDS, CUP_GOALS, FAN_TIP, goalsPassed, type BeanId } from './game/beans.ts';
-import { CHAPTERS, STORIES, STORY_IDS, heartsFor, type StoryId } from './game/stories.ts';
+import { ALL_CHAPTERS, CHAPTERS, STORIES, STORY_IDS, chapterText, heartsFor, type StoryId } from './game/stories.ts';
 import { BRAND_COLORS, BRAND_COLOR_NAMES, CUPS, CUP_IDS, DEFAULT_BRAND, NAME_LENGTH, SIGNS, SIGN_IDS, cleanName, isCustom, type Brand } from './game/brand.ts';
 import { INFLUENCER_FOLLOWERS, KEEP_PHOTOS, KEEP_POSTS, captionOf, followerArrival, followerText, gainedOf, likesOf, photoScore, type PhotoParts } from './game/social.ts';
 import { TRACKS, TRACK_IDS, effectOf, type TrackId } from './game/tracks.ts';
@@ -167,6 +167,7 @@ function dayExtras(): DayExtras {
     buzz: followerArrival(save.followers) * awardArrival(save.awards),
     influencer: save.followers >= INFLUENCER_FOLLOWERS,
     pairs: STORY_IDS.filter(storyWaiting).flatMap((id) => STORIES[id].pair),
+    stories: save.stories,
     finale: save.finale ? { story: save.finale, reward: STORIES[save.finale].finale.reward } : null,
     tiers: tiersOf(save.dishes),
     cake: readyCake(),
@@ -179,11 +180,11 @@ function readyCake(): DayExtras['cake'] {
   return cake?.design ? { order: cake.order, design: cake.design } : null;
 }
 
-/** 故事在等兩人同一天開心來店裡（大日子之前的三章） */
+/** 故事在等兩人同一天開心來店裡（大日子之前的三章，和大日子之後的三段生活） */
 function storyWaiting(id: StoryId): boolean {
   const done = save.stories[id] ?? 0;
   const need = heartsFor(done);
-  return done < CHAPTERS - 1 && need !== null && STORIES[id].pair.every((guest) => heartsOf(save.friends[guest] ?? 0) >= need);
+  return done !== CHAPTERS - 1 && need !== null && STORIES[id].pair.every((guest) => heartsOf(save.friends[guest] ?? 0) >= need);
 }
 
 /** 店員升級後的個性 */
@@ -735,8 +736,10 @@ function finishDay(): void {
   const programmes: Programme[] = [];
   const told: DayFacts['stories'] = [];
   let tomorrow: string | null = null;
+  // 大日子之後的生活，一天只說一段，慢慢看
+  let later = false;
   for (const id of STORY_IDS) {
-    const { pair, title, chapters, finale: big } = STORIES[id];
+    const { pair, title, chapters, finale: big, after } = STORIES[id];
     const done = stories[id] ?? 0;
     if (finale === id) {
       if (state.finale?.story === id && state.finale.finished) {
@@ -757,6 +760,15 @@ function finishDay(): void {
       storyRows.push([`💞 ${title}`, `第 ${done + 1} 章`]);
       storyNotes.push(`💞 ${chapters[done]}`);
       told.push({ icon: '💞', title, text: chapters[done]!, big: false });
+      if (programmes.length < 2) programmes.push(storyProgramme(id, done));
+    } else if (done >= CHAPTERS) {
+      if (later || !pair.every((guest) => happyToday.has(guest))) continue;
+      later = true;
+      const { title: name, text } = after[done - CHAPTERS]!;
+      stories[id] = done + 1;
+      storyRows.push([`🌷 ${title}・後來`, name]);
+      storyNotes.push(`🌷 ${text}`);
+      told.push({ icon: '🌷', title: name, text, big: done + 1 === ALL_CHAPTERS });
       if (programmes.length < 2) programmes.push(storyProgramme(id, done));
     } else if (done === CHAPTERS - 1 && !finale) {
       finale = id;
@@ -916,7 +928,7 @@ const stageplay = new Stageplay(
 function storyProgramme(story: StoryId, chapter: number): Programme {
   const pair: GuestId[] = [...STORIES[story].pair];
   const here = state.customers.map((c) => c.guest);
-  const crowd = chapter === CHAPTERS - 1 ? closeFriends().filter((id) => !pair.includes(id) && !here.includes(id)).slice(0, 5) : [];
+  const crowd = chapter === CHAPTERS - 1 || chapter === ALL_CHAPTERS - 1 ? closeFriends().filter((id) => !pair.includes(id) && !here.includes(id)).slice(0, 5) : [];
   return { kind: 'story', story, chapter, crowd };
 }
 
@@ -1033,7 +1045,7 @@ function showEvening(): void {
 function ensureParty(): void {
   if (save.party && save.party.offer.day >= save.day) return;
   const items = layoutOf(save.shop).items;
-  const offer = partyOn(save.day, STYLE_IDS.filter((style) => ownedKinds(items, style) > 0));
+  const offer = partyOn(save.day, STYLE_IDS.filter((style) => style !== 'keepsake' && ownedKinds(items, style) > 0));
   if (!offer && !save.party) return;
   save = { ...save, party: offer && { offer, booked: false } };
   writeSave(save);
@@ -1365,8 +1377,10 @@ let bought: SaleKind | null = null;
 
 const ownedOf = (kind: SaleKind) => layoutOf(save.shop).items.filter((i) => i.kind === kind);
 
-function progressOf({ kind }: Goal): number {
+function progressOf({ kind, story }: Goal): number {
   switch (kind) {
+    case 'story':
+      return save.stories[story!] ?? 0;
     case 'served':
       return save.served;
     case 'days':
@@ -1380,7 +1394,8 @@ function progressOf({ kind }: Goal): number {
   }
 }
 
-const GOAL_TEXT: Record<Goal['kind'], (count: number) => string> = {
+const GOAL_TEXT: Record<Goal['kind'], (count: number, story?: StoryId) => string> = {
+  story: (n, story) => (n <= CHAPTERS ? `辦完「${STORIES[story!].finale.name}」` : `看完「${STORIES[story!].title}」的後來`),
   served: (n) => `累計服務 ${n} 位客人`,
   days: (n) => `營業滿 ${n} 天`,
   level: (n) => `擴建成「${LEVELS[n]!.name}」`,
@@ -1422,6 +1437,8 @@ function showStore(message?: string): void {
     }),
   );
   const kinds = STYLES[style].kinds;
+  // 這一套沒有這一類（紀念品只有幾件），就換到有東西的那一類
+  if (!inPets && !inWear && !kinds.some((kind) => KINDS[kind].sale!.category === category)) category = KINDS[kinds[0]!].sale!.category;
   $('store-tabs').replaceChildren(
     ...([...Object.keys(CATEGORIES), 'pet', 'wear'] as (typeof category)[]).map((id) => {
       const gift = kinds.some((kind) => KINDS[kind].sale!.category === id && canClaim(kind));
@@ -1528,7 +1545,7 @@ function furnitureCard(kind: SaleKind): HTMLElement {
   if (owned >= mostOf(kind)) {
     box = card(name, [...notes, goal ? '已經領到了' : `同一款最多 ${mostOf(kind)} 件`]);
   } else if (goal) {
-    notes.push(`${GOAL_TEXT[goal.kind](goal.count)}（${Math.min(progressOf(goal), goal.count)}/${goal.count}）`);
+    notes.push(`${GOAL_TEXT[goal.kind](goal.count, goal.story)}（${Math.min(progressOf(goal), goal.count)}/${goal.count}）`);
     box = card(name, notes, { label: canClaim(kind) ? '🎁 免費領取' : '🔒 還沒達成', price: 0, blocked: !canClaim(kind), run: () => takeHome(kind, 0) });
   } else {
     if (owned >= COMFORT_REPEAT) notes.push('再買不會加更多舒適度');
@@ -2046,21 +2063,21 @@ function friendCards(): HTMLElement[] {
 /** 熟客之間的故事：兩人都見過才會出現 */
 function storyCards(): HTMLElement[] {
   return STORY_IDS.map((id) => {
-    const { icon, title, pair, chapters, finale } = STORIES[id];
+    const { icon, title, pair, finale } = STORIES[id];
     const [a, b] = pair.map((guest) => REGULARS[guest]);
     if (!pair.every((guest) => save.met.includes(guest))) return bookCard('📖', '？？？的故事', ['兩位熟客之間好像會發生什麼事', '兩人都來過店裡以後就知道了'], { className: 'unknown' });
     const done = save.stories[id] ?? 0;
     const need = heartsFor(done);
     const next =
-      done >= CHAPTERS ? '故事完結 🎉'
+      done >= ALL_CHAPTERS ? '故事完結 🎉'
+      : done >= CHAPTERS ? '🌷 後來：兩人以後都一起來，每次開心就會有新的消息'
       : save.finale === id ? `📅 大日子到了！營業時兩人會一起來（報酬 🪙${finale.reward}）`
       : done === CHAPTERS - 1 ? `下一步：兩人都到 💗×${need}，就會辦${finale.name}`
       : `下一章：兩人都到 💗×${need}，又在同一天開心來店裡`;
-    return bookCard(icon, title, [`${a!.icon}${a!.name} × ${b!.icon}${b!.name}`, '📖'.repeat(done) + '▫️'.repeat(CHAPTERS - done), ...(done > 0 ? [chapters[done - 1]!] : []), next], {
+    return bookCard(icon, title, [`${a!.icon}${a!.name} × ${b!.icon}${b!.name}`, '📖'.repeat(Math.min(done, CHAPTERS)) + '▫️'.repeat(Math.max(0, CHAPTERS - done)) + (done >= CHAPTERS ? '🌷'.repeat(done - CHAPTERS) + '▫️'.repeat(ALL_CHAPTERS - done) : ''), ...(done > 0 ? [chapterText(id, done - 1)] : []), next], {
       className: done >= CHAPTERS ? 'got' : save.finale === id ? 'ready' : 'friend',
-      meter: done / CHAPTERS,
       // 演過的章節可以重看
-      ...(done > 0 && { buttons: Array.from({ length: done }, (_, i) => bookButton(i === CHAPTERS - 1 ? `▶ ${finale.icon}` : `▶ ${i + 1}`, () => replay(id, i))) }),
+      ...(done > 0 && { buttons: Array.from({ length: done }, (_, i) => bookButton(i === CHAPTERS - 1 ? `▶ ${finale.icon}` : i >= CHAPTERS ? `🌷 ${i - CHAPTERS + 1}` : `▶ ${i + 1}`, () => replay(id, i))) }),
     });
   });
 }

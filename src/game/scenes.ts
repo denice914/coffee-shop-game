@@ -5,7 +5,7 @@ import type { GuestId } from './guests.ts';
 import type { ItemId } from './menu.ts';
 import type { Act, Mood } from './scene/people.ts';
 import type { PetMood } from './scene/pets.ts';
-import { STORIES, type StoryId } from './stories.ts';
+import { CHAPTERS, STORIES, type StoryId } from './stories.ts';
 
 export type Spot = [number, number];
 
@@ -14,7 +14,8 @@ export type PropId =
   | 'spill' | 'finish' | 'ring' | 'flowers'
   | 'easel' | 'drawing' | 'papers' | 'manuscript' | 'cover' | 'signing'
   | 'crate' | 'telescope' | 'projector'
-  | 'laptop' | 'pancakes' | 'podium' | 'micStand' | 'camera';
+  | 'laptop' | 'pancakes' | 'podium' | 'micStand' | 'camera'
+  | 'invitation' | 'stroller' | 'bookstack' | 'original' | 'kittens' | 'album' | 'lightStick';
 
 export type Fx = 'confetti' | 'hearts' | 'sparkle' | 'stars' | 'meteors';
 export type Sound = 'boing' | 'sparkle' | 'hello' | 'cat' | 'clap' | 'shutter' | 'song';
@@ -64,6 +65,8 @@ export interface Scene {
   light: 'day' | 'night' | 'dark';
   /** 有沒有旁邊圍觀的人（大日子才有） */
   audience: boolean;
+  /** 大日子之後的事：小貓已經長大 */
+  later?: true;
   beats: Beat[];
 }
 
@@ -222,6 +225,117 @@ const SCRIPTS: Record<StoryId, [Script, Script, Script, Script]> = {
   ],
 };
 
+/** 大日子之後的三段生活 */
+const AFTER_SCRIPTS: Record<StoryId, [Script, Script, Script]> = {
+  love: [
+    {
+      light: 'day',
+      beats: [
+        { text: '林小姐和阿凱手牽手走進店裡，兩個人都笑得有點神祕。', a: { from: [-4.6, 0], to: L, mood: 'happy', icon: '💗' }, b: { from: [-5.6, 0.05], to: R, mood: 'shy' } },
+        { text: '「這個，第一張要送給你們。」', a: { act: 'carry', mood: 'love', talk: true, face: 'front' }, b: { act: 'clap', mood: 'laugh', face: 'front' }, props: { invitation: 'a' }, sound: 'sparkle', close: true },
+        { text: '手寫的喜帖上，畫著當初撞翻的那杯美式。', seconds: 4, a: { act: 'carry', mood: 'love' }, b: { act: 'bow', mood: 'happy', icon: '💌' }, fx: 'hearts', close: true },
+      ],
+    },
+    {
+      light: 'day',
+      beats: [
+        { text: '結婚後的第一個早上，門在老時間被推開了。', a: { from: [-4.6, 0], to: L, act: 'wave', mood: 'happy', icon: '👋' }, b: { from: [-5.5, 0.05], to: R, act: 'stretch', mood: 'sleepy' } },
+        { text: '「老樣子？」「嗯，老樣子。」', a: { act: 'nod', mood: 'smile', talk: true }, b: { act: 'peace', mood: 'wink', talk: true }, close: true },
+        { text: '一樣的兩杯咖啡，戴著一樣的戒指的兩隻手。', a: { act: 'carry', mood: 'love', hold: 'americano' }, b: { act: 'carry', mood: 'love', hold: 'lemonade', icon: '💍' }, fx: 'hearts', close: true },
+      ],
+    },
+    {
+      light: 'day',
+      beats: [
+        { text: '今天進門的，還有一台圓滾滾的嬰兒車。', a: { from: [-4.6, 0.05], to: [-0.95, 0.05], act: 'heart', mood: 'love' }, b: { from: [4.6, 0], to: [0.95, 0], act: 'wave', mood: 'laugh', icon: '👶' }, props: { stroller: [0, 0.12] }, sound: 'hello' },
+        { text: '「寶寶第一次出門，當然要來這裡。」', a: { act: 'nod', mood: 'happy', talk: true }, b: { act: 'proud', mood: 'smug', talk: true }, close: true },
+        { text: '寶寶盯著杯子上的奶泡，咯咯笑了起來。', a: { act: 'carry', mood: 'laugh', hold: 'latte' }, b: { act: 'clap', mood: 'laugh', icon: '🍼' }, fx: 'sparkle', close: true },
+        { text: '「來，三個人一起看這邊——」', seconds: 4.4, a: { act: 'peace', mood: 'happy', face: 'front' }, b: { act: 'peace', mood: 'happy', face: 'front' }, crowd: 'clap', fx: 'confetti', sound: 'clap', photo: true },
+      ],
+    },
+  ],
+  book: [
+    {
+      light: 'day',
+      beats: [
+        { text: '小光抱著高高的一疊書，差點看不到路。', a: { from: [-4.6, 0], to: L, act: 'carry', mood: 'worried', icon: '💦' }, b: { from: [4.4, 0], to: R, act: 'gasp', mood: 'wow' }, props: { bookstack: 'a' } },
+        { text: '「再版了！再版了！」雪莉難得這麼大聲。', a: { act: 'carry', mood: 'laugh' }, b: { act: 'jump', mood: 'laugh', talk: true, icon: '🎉' }, sound: 'sparkle' },
+        { text: '兩人說，店裡一定要留一套，給每個來喝咖啡的人看。', a: { act: 'proud', mood: 'happy' }, b: { act: 'bow', mood: 'smile' }, props: { bookstack: [0, 0.2] }, fx: 'confetti', close: true },
+      ],
+    },
+    {
+      light: 'night',
+      beats: [
+        { text: '雪莉翻開新的筆記本：「第二本，我想寫一位店長。」', a: { from: L, to: L, act: 'think', mood: 'smile' }, b: { from: R, to: R, act: 'carry', mood: 'smile', talk: true }, props: { manuscript: 'b' } },
+        { text: '「很會做蛋糕，還養了一店的貓狗。」', a: { act: 'gasp', mood: 'wow', icon: '❗' }, b: { act: 'think', mood: 'wink', talk: true }, close: true },
+        { text: '小光轉過頭來看著你，偷偷畫了起來。', a: { act: 'work', mood: 'laugh', face: 'front' }, b: { act: 'nod', mood: 'happy', icon: '✏️', face: 'front' }, props: { easel: [-0.05, 0.22] }, fx: 'sparkle' },
+      ],
+    },
+    {
+      light: 'day',
+      beats: [
+        { text: '「我們在轉角租了一間小工作室！」', a: { from: [-4.6, 0], to: [-0.95, 0], act: 'cheer', mood: 'laugh', talk: true }, b: { from: [4.6, 0], to: [0.95, 0], act: 'clap', mood: 'happy' }, sound: 'hello' },
+        { text: '兩人合力搬來一幅好大的畫，是當年那張封面原稿。', a: { act: 'proud', mood: 'happy' }, b: { act: 'heart', mood: 'love', icon: '🖼️' }, props: { original: [0, 0.05] }, fx: 'sparkle', sound: 'sparkle' },
+        { text: '「故事是在這裡開始的，就讓它留在這裡吧。」', seconds: 4.4, a: { act: 'bow', mood: 'smile', face: 'front' }, b: { act: 'peace', mood: 'love', face: 'front' }, crowd: 'clap', fx: 'confetti', sound: 'clap', photo: true },
+      ],
+    },
+  ],
+  stars: [
+    {
+      light: 'day',
+      beats: [
+        { text: '門口走進一隻威風凜凜的大貓，後面跟著小鈴。', a: { from: [-4.8, 0], to: [-0.8, 0], act: 'wave', mood: 'happy' }, b: { from: [0.85, 0], to: [0.85, 0], act: 'gasp', mood: 'wow', icon: '❗' }, kitten: { at: [0, 0.3], mood: 'walk' }, sound: 'cat' },
+        { text: '「牠真的是……當年紙箱裡的那隻？」', a: { act: 'proud', mood: 'smug' }, b: { act: 'think', mood: 'wow', talk: true }, kitten: { at: [0, 0.3], mood: 'sit' }, close: true },
+        { text: '天狼喵了一聲，在星博士腳邊躺了下來。', a: { act: 'clap', mood: 'laugh' }, b: { act: 'shy', mood: 'love', icon: '🐾' }, kitten: { at: [0.45, 0.42], mood: 'sleep' }, fx: 'hearts', close: true },
+      ],
+    },
+    {
+      light: 'dark',
+      beats: [
+        { text: '星博士架好望遠鏡，請大家輪流看。', a: { from: [-0.9, 0], to: [-0.9, 0], act: 'think', mood: 'smile' }, b: { from: [0.75, 0], to: [0.75, 0], act: 'nod', mood: 'happy', talk: true }, props: { telescope: [0, 0.05] }, fx: 'stars' },
+        { text: '「看到那顆小小的了嗎？它的名字，叫做天狼。」', a: { act: 'gasp', mood: 'wow', icon: '⭐' }, b: { act: 'proud', mood: 'love', talk: true }, sound: 'sparkle', close: true },
+        { text: '被命名的那位，只是打了一個大大的呵欠。', a: { act: 'clap', mood: 'laugh' }, b: { act: 'shrug', mood: 'laugh' }, kitten: { at: [-0.45, 0.42], mood: 'sleep' }, fx: 'meteors' },
+      ],
+    },
+    {
+      light: 'day',
+      beats: [
+        { text: '小鈴捧著籃子，小心翼翼地走進來。', a: { from: [-4.6, 0], to: [-0.85, 0], act: 'carry', mood: 'love' }, b: { from: [0.95, 0], to: [0.95, 0], act: 'think', mood: 'calm', icon: '❔' }, props: { kittens: 'a' } },
+        { text: '「天狼當媽媽了！一次三隻！」', a: { act: 'cheer', mood: 'laugh', talk: true }, b: { act: 'jump', mood: 'laugh', icon: '🎉' }, props: { kittens: [0, 0.22] }, sound: 'cat', close: true },
+        { text: '小貓的名字是織女、牛郎和小熊，全都是星星。', a: { act: 'heart', mood: 'love' }, b: { act: 'nod', mood: 'love', talk: true }, kitten: { at: [0.55, 0.45], mood: 'happy' }, fx: 'stars', close: true },
+        { text: '「大家靠近一點，看鏡頭喔——」', seconds: 4.4, a: { act: 'peace', mood: 'happy', face: 'front' }, b: { act: 'peace', mood: 'happy', face: 'front' }, crowd: 'peace', fx: 'hearts', sound: 'clap', photo: true },
+      ],
+    },
+  ],
+  idol: [
+    {
+      light: 'day',
+      beats: [
+        { text: '小葵一路跑進店裡，手上高高舉著一張大唱片。', a: { from: [-0.7, 0], to: [-0.7, 0], act: 'gasp', mood: 'wow' }, b: { from: [4.8, 0], to: [0.7, 0], run: true, act: 'carry', mood: 'laugh', icon: '💿' }, props: { album: 'b' }, sound: 'hello' },
+        { text: '「你看封底！你看封底！」', a: { act: 'think', mood: 'smile' }, b: { act: 'carry', mood: 'laugh', talk: true, face: 'front' }, close: true },
+        { text: '封底最下面，小小地寫著：「謝謝那家有鬆餅的店。」', seconds: 4, a: { act: 'cry', mood: 'laugh', icon: '💧' }, b: { act: 'carry', mood: 'love', face: 'front' }, fx: 'hearts', close: true },
+      ],
+    },
+    {
+      light: 'day',
+      beats: [
+        { text: '布丁背著一台全新的大相機出現了。', a: { from: [-4.6, 0], to: L, act: 'proud', mood: 'smug', icon: '📸' }, b: { from: [0.75, 0], to: [0.75, 0], act: 'gasp', mood: 'wow' } },
+        { text: '「從今天起，我是小葵的專屬攝影師！」', a: { act: 'peace', mood: 'laugh', talk: true }, b: { act: 'jump', mood: 'laugh' }, sound: 'sparkle' },
+        { text: '第一張工作照，就在這家店裡，喀嚓！', a: { act: 'carry', mood: 'happy' }, b: { act: 'heart', mood: 'wink', face: 'front' }, props: { camera: 'a' }, fx: 'sparkle', sound: 'shutter', close: true },
+      ],
+    },
+    {
+      light: 'night',
+      beats: [
+        { text: '巡迴的最後一晚結束了，小葵推開門：「我回來了。」', a: { from: [-1.3, 0.3], to: [-1.3, 0.3], act: 'wave', mood: 'happy' }, b: { from: [4.6, 0], to: [0.6, 0], act: 'bow', mood: 'smile', talk: true } },
+        { text: '沒有舞台，也沒有燈光，只有一支麥克風。', a: { act: 'clap', mood: 'love' }, b: { to: [0.25, -0.1], act: 'shy', mood: 'love', face: 'front' }, props: { micStand: [0.25, 0.28] }, crowd: 'clap' },
+        { text: '最後一首歌，她想唱給這家店聽。', seconds: 4.6, a: { act: 'carry', mood: 'love' }, b: { act: 'dance', mood: 'laugh', talk: true, face: 'front', icon: '🎵' }, props: { lightStick: 'a' }, crowd: 'nod', fx: 'stars', sound: 'song' },
+        { text: '唱完那一刻，每個人的眼睛都亮亮的。', seconds: 4.4, a: { to: [-0.6, 0.1], act: 'peace', mood: 'laugh', face: 'front' }, b: { act: 'heart', mood: 'love', face: 'front' }, props: { micStand: null, lightStick: null }, crowd: 'clap', fx: 'confetti', sound: 'clap', photo: true },
+      ],
+    },
+  ],
+};
+
 /** 要演的一齣戲：故事的某一章，或打烊後的大合照。傳給朋友的手機也用這個格式 */
 export type Programme =
   | { kind: 'story'; story: StoryId; chapter: number; crowd: GuestId[] }
@@ -243,7 +357,9 @@ export function sceneOf(programme: Programme): Scene {
       ],
     };
   }
-  const { icon, title, finale } = STORIES[programme.story];
+  const { icon, title, finale, after } = STORIES[programme.story];
+  const later = programme.chapter - CHAPTERS;
+  if (later >= 0) return { icon: '🌷', title: `${title}・後來：${after[later]!.title}`, audience: later === after.length - 1, later: true, ...AFTER_SCRIPTS[programme.story][later]! };
   const big = programme.chapter === 3;
   return {
     icon: big ? finale.icon : icon,

@@ -2,6 +2,7 @@
 // 原點在底部中間；拿在手上的道具（held）以手的位置為原點。
 import * as THREE from 'three';
 import type { PropId } from '../scenes.ts';
+import { stroller } from './folks.ts';
 import { HAND, Shape, picture, type Draw } from './shape.ts';
 
 const WOOD = '#c98a52';
@@ -122,7 +123,118 @@ const bannerPoles = (s: Shape, half: number, top: number, color: string) => {
   for (const side of SIDES) s.tube(0.028, 0.034, top, color, { at: [side * half, 0, 0] }, 10).ball(0.055, 0.055, 0.055, GOLD, { at: [side * half, top + 0.03, 0] }, 10).tube(0.13, 0.17, 0.05, DARK, { at: [side * half, 0, 0] }, 16);
 };
 
+/** 坐在籃子裡的小貓；每隻毛色和耳朵都不同 */
+export function kittenIn(s: Shape, at: [number, number, number], fur: string, patch: string, turn: number, size = 1): void {
+  const k = new Shape().ball(0.1, 0.09, 0.1, fur, { at: [0, 0.05, 0] }, 11).ball(0.088, 0.078, 0.08, fur, { at: [0, 0.155, 0.045] }, 12).ball(0.04, 0.028, 0.024, '#fffaf2', { at: [0, 0.135, 0.115] }, 8).ball(0.011, 0.008, 0.007, '#ff8fa3', { at: [0, 0.15, 0.137] }, 5);
+  for (const side of SIDES) {
+    k.tube(0.004, 0.032, 0.06, side > 0 ? patch : fur, { at: [side * 0.052, 0.21, 0.035], rot: [0, 0, side * -0.28] }, 5).ball(0.013, 0.017, 0.008, '#33262c', { at: [side * 0.034, 0.168, 0.118] }, 7).ball(0.026, 0.02, 0.03, '#fffaf2', { at: [side * 0.045, 0.012, 0.105] }, 7);
+  }
+  k.ball(0.045, 0.035, 0.045, patch, { at: [0.035, 0.205, 0.03] }, 8).tube(0.012, 0.018, 0.11, patch, { at: [-0.06, 0.04, -0.09], rot: [0.5, 0, 0.7] }, 6);
+  s.put(k, { at, rot: [0, turn, 0], scale: [size, size, size] });
+}
+
+/** 一位歌手的剪影：蓬蓬裙、雙馬尾、舉起的手 */
+const singer: Draw = (ctx, w, h) => {
+  const back = ctx.createLinearGradient(0, 0, w, h);
+  back.addColorStop(0, '#ff7fc0');
+  back.addColorStop(0.55, '#a56bf0');
+  back.addColorStop(1, '#4fb8f0');
+  ctx.fillStyle = back;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(255,255,255,.22)';
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5, -h * 0.1);
+    ctx.lineTo(w * (i * 0.28 - 0.2), h);
+    ctx.lineTo(w * (i * 0.28 - 0.06), h);
+    ctx.fill();
+  }
+  const blob = (x: number, y: number, rx: number, ry: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(w * x, h * y, w * rx, h * ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  blob(0.3, 0.4, 0.08, 0.13, '#5a2f6a');
+  blob(0.7, 0.4, 0.08, 0.13, '#5a2f6a');
+  blob(0.5, 0.33, 0.17, 0.13, '#5a2f6a');
+  blob(0.5, 0.36, 0.125, 0.1, '#ffe3d2');
+  blob(0.5, 0.27, 0.15, 0.06, '#5a2f6a');
+  ctx.fillStyle = '#fff6fb';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.43, h * 0.47);
+  ctx.lineTo(w * 0.57, h * 0.47);
+  ctx.lineTo(w * 0.76, h * 0.74);
+  ctx.lineTo(w * 0.24, h * 0.74);
+  ctx.fill();
+  ctx.strokeStyle = '#ffe3d2';
+  ctx.lineWidth = w * 0.055;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.56, h * 0.51);
+  ctx.lineTo(w * 0.8, h * 0.28);
+  ctx.moveTo(w * 0.44, h * 0.51);
+  ctx.lineTo(w * 0.36, h * 0.6);
+  ctx.stroke();
+  for (const [x, y] of [[0.45, 0.37], [0.55, 0.37]] as const) blob(x, y, 0.016, 0.018, '#33262c');
+  for (const [x, y, r] of [[0.12, 0.14, 0.04], [0.88, 0.12, 0.05], [0.9, 0.55, 0.035], [0.1, 0.62, 0.045]] as const) text(ctx, '★', w * x, h * y, w * r * 3, '#fff3a8');
+  text(ctx, '小葵', w / 2, h * 0.86, w * 0.17, '#ffffff');
+};
+
 const MODELS: Record<PropId, () => THREE.Object3D> = {
+  // 打開的喜帖：愛心封蠟和一杯咖啡
+  invitation: () => {
+    const s = new Shape().box(0.24, 0.32, 0.014, '#fff6ef', { at: [-0.12, -0.05, 0], rot: [-0.2, 0.35, 0] }, 0.004).box(0.24, 0.32, 0.014, '#ffdfe6', { at: [0.12, -0.05, 0], rot: [-0.2, -0.35, 0] }, 0.004);
+    s.tube(0.045, 0.034, 0.06, '#ffffff', { at: [0.12, 0.05, 0.035], rot: [-0.2, -0.35, 0] }, 12).tube(0.04, 0.04, 0.008, '#7a4a2a', { at: [0.12, 0.107, 0.024], rot: [-0.2, -0.35, 0] }, 12);
+    for (const side of SIDES) s.ball(0.03, 0.03, 0.012, '#e8344e', { at: [-0.12 + side * 0.02, 0.12, 0.02], rot: [0, 0.35, 0] }, 9);
+    s.ball(0.026, 0.03, 0.012, '#e8344e', { at: [-0.12, 0.095, 0.022], rot: [0, 0.35, 0.78] }, 8);
+    for (let i = 0; i < 3; i++) s.box(0.14, 0.008, 0.006, '#e8a0ae', { at: [-0.12, 0.045 - i * 0.035, 0.02], rot: [-0.2, 0.35, 0] }, 0);
+    return group(s.mesh());
+  },
+  stroller: () => {
+    const g = group(stroller().mesh());
+    g.rotation.y = 0.35;
+    return g;
+  },
+  // 抱在懷裡的一大疊新書
+  bookstack: () => {
+    const s = new Shape();
+    ['#e8737f', '#7f9be8', '#ffc66b', '#e8737f', '#7fcf9b', '#7f9be8', '#e8737f'].forEach((color, i) => s.box(0.36, 0.062, 0.27, color, { at: [Math.sin(i * 2.1) * 0.02, i * 0.066, Math.cos(i * 1.7) * 0.014], rot: [0, Math.sin(i * 1.9) * 0.14, 0] }, 0.01).box(0.33, 0.044, 0.02, '#fffaf0', { at: [Math.sin(i * 2.1) * 0.02, i * 0.066 + 0.009, 0.128 + Math.cos(i * 1.7) * 0.014], rot: [0, Math.sin(i * 1.9) * 0.14, 0] }, 0));
+    return group(s.mesh());
+  },
+  // 金框的大幅原稿，靠著木頭畫架
+  original: () => {
+    const s = new Shape();
+    for (const side of SIDES) s.tube(0.026, 0.03, 1.6, DARK, { at: [side * 0.42, 0, 0.1], rot: [-0.1, 0, side * 0.12] }, 8);
+    s.tube(0.026, 0.03, 1.55, DARK, { at: [0, 0, -0.4], rot: [0.26, 0, 0] }, 8).box(1.1, 0.06, 0.12, DARK, { at: [0, 0.4, 0.08] }, 0.012);
+    s.box(1.0, 1.2, 0.06, GOLD, { at: [0, 0.45, 0.04], rot: [-0.1, 0, 0] }, 0.02);
+    for (const x of SIDES) for (const y of [0.47, 1.6]) s.ball(0.07, 0.07, 0.045, '#ffe08a', { at: [x * 0.48, y, y > 1 ? -0.05 : 0.07] }, 10);
+    return group(s.mesh(), picture(0.84, 1.04, [0, 0.53, 0.068], 336, 416, bookCover, [-0.1, 0, 0]));
+  },
+  // 鋪著毯子的籃子，擠著三隻小貓
+  kittens: () => {
+    const s = new Shape().tube(0.33, 0.26, 0.2, '#d9a35e', {}, 18).ring(0.33, 0.026, '#b87f3c', { at: [0, 0.2, 0], rot: [Math.PI / 2, 0, 0] }).tube(0.29, 0.29, 0.02, '#8fd0ea', { at: [0, 0.16, 0] }, 18).ring(0.31, 0.018, '#b87f3c', { at: [0, 0.2, 0] }, Math.PI);
+    for (let i = 0; i < 3; i++) s.ring(0.29 + i * 0.012, 0.008, '#b87f3c', { at: [0, 0.05 + i * 0.05, 0], rot: [Math.PI / 2, 0, 0] });
+    kittenIn(s, [-0.14, 0.17, 0.06], '#9aa3b4', '#6f788c', 0.35);
+    kittenIn(s, [0.14, 0.17, 0.07], '#ffd9a0', '#e89a4a', -0.35);
+    kittenIn(s, [0, 0.18, -0.11], '#fff6ea', '#4a4350', 0.05, 1.05);
+    return group(s.mesh());
+  },
+  // 大大的黑膠唱片套，唱片露出一半
+  album: () => {
+    const s = new Shape().tube(0.2, 0.2, 0.012, '#2b2436', { at: [0.13, 0.12, -0.012], rot: [Math.PI / 2 - 0.2, 0, 0] }, 26).tube(0.065, 0.065, 0.016, GOLD, { at: [0.13, 0.12, -0.012], rot: [Math.PI / 2 - 0.2, 0, 0] }, 16).box(0.44, 0.44, 0.016, '#ffffff', { at: [-0.02, -0.1, 0.01], rot: [-0.2, 0, 0] }, 0.004);
+    return group(s.mesh(), picture(0.42, 0.42, [-0.02, -0.09, 0.027], 300, 300, singer, [-0.2, 0, 0]));
+  },
+  // 兩支發光的應援棒
+  lightStick: () => {
+    const s = new Shape();
+    const light = new Shape();
+    for (const side of SIDES) {
+      s.tube(0.018, 0.02, 0.14, '#ffffff', { at: [side * 0.1, -0.04, 0], rot: [0, 0, side * -0.3] }, 8);
+      light.ball(0.06, 0.06, 0.035, '#ffffff', { at: [side * 0.155, 0.17, 0] }, 10).ball(0.035, 0.05, 0.03, '#ffffff', { at: [side * 0.145, 0.12, 0] }, 8);
+    }
+    return group(s.mesh(), glow(light, '#ff8fd0', 1.4));
+  },
   // 一攤咖啡、滾出去的杯子和飛掉的杯蓋
   spill: () => {
     const s = new Shape();
@@ -334,6 +446,9 @@ const HELD: Partial<Record<PropId, { up: number; out: number; size: number }>> =
   manuscript: { up: 0.06, out: 0.02, size: 0.95 },
   crate: { up: -0.26, out: 0.04, size: 0.78 },
   camera: { up: 0.3, out: -0.06, size: 0.95 },
+  bookstack: { up: -0.12, out: 0.02, size: 0.9 },
+  kittens: { up: -0.16, out: 0.06, size: 0.8 },
+  album: { up: 0.02, out: 0.04, size: 1.05 },
 };
 
 export function prop(id: PropId, held: boolean): THREE.Object3D {

@@ -26,9 +26,10 @@ const ACTS: Record<PairId, Act[]> = {
   couple: ['heart', 'shy', 'peace', 'nod'],
   family: ['cheer', 'clap', 'peace', 'stretch'],
   school: ['clap', 'peace', 'think', 'nod'],
+  story: ['heart', 'nod', 'clap', 'peace'],
   twins: ['peace', 'clap'],
 };
-const MOODS: Record<PairId, Mood[]> = { couple: ['love', 'shy', 'smile'], family: ['happy', 'wow', 'laugh'], school: ['laugh', 'smile', 'smug'], twins: ['happy', 'wink'] };
+const MOODS: Record<PairId, Mood[]> = { couple: ['love', 'shy', 'smile'], family: ['happy', 'wow', 'laugh'], school: ['laugh', 'smile', 'smug'], story: ['love', 'happy', 'laugh'], twins: ['happy', 'wink'] };
 
 // ---------- 手上拿的 ----------
 

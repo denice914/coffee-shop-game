@@ -17,7 +17,7 @@ import { MOST_REGULARS, MOST_SPECIALS, REGULARS, REGULAR_CHANCE, REGULAR_PATIENC
 import { orderOf, type DeliveryOrder } from './orders.ts';
 import { GUEST_PET_CHANCE, VISITING_PET_IDS, PET_LURE, PET_PLAYDATE_PATIENCE, type GuestPetId } from './pets.ts';
 import { BEANS, BEAN_IDS, FAN_CHANCE, FAN_MISS_REVIEW, FAN_TIP, beanEffect, isCoffee, type BeanEffect, type BeanId } from './beans.ts';
-import { PARTNER_CHANCE, STORIES, partnerOf, type Finale } from './stories.ts';
+import { CHAPTERS, PARTNER_CHANCE, STORIES, partnerOf, type Finale, type StoryId } from './stories.ts';
 import { INFLUENCER_GAIN } from './social.ts';
 import { CREW_ROLES, PLAIN, type CrewRole, type Traits } from './staff.ts';
 import { REVIEW_CHANCE, type ReviewNote, type ReviewReason } from './reviews.ts';
@@ -261,6 +261,8 @@ export interface GameState {
   influencer: boolean;
   /** 故事在等兩人同一天來的熟客 */
   pairs: GuestId[];
+  /** 每個熟客故事走到哪裡；大日子之後兩人會一起來，樣子也不同 */
+  stories: Partial<Record<StoryId, number>>;
   /** 熟客故事的大日子：兩人誰已經開心吃完了 */
   finale: (Finale & { pair: [GuestId, GuestId]; done: GuestId[]; finished: boolean }) | null;
   /** 今天的突發事件；一群人進來時還有幾位要進門 */
@@ -291,6 +293,7 @@ export interface DayExtras {
   influencer?: boolean;
   /** 故事在等兩人同一天來的熟客 */
   pairs?: GuestId[];
+  stories?: Partial<Record<StoryId, number>>;
   finale?: Finale | null;
   tiers?: Tiers;
   /** 做好了、今天要交給客人的訂製蛋糕 */
@@ -380,6 +383,7 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     buzz: extras.buzz ?? 1,
     influencer: extras.influencer ?? false,
     pairs: [...(extras.pairs ?? [])],
+    stories: { ...extras.stories },
     finale: extras.finale ? { ...extras.finale, pair: [...STORIES[extras.finale.story].pair], done: [], finished: false } : null,
     incident: null,
     crowd: 0,
@@ -977,6 +981,7 @@ function stepCustomer(state: GameState, customer: Customer, dt: number, events: 
     state.stats.lost++;
     if (random(state) < REVIEW_CHANCE * 1.5) writeReview(state, customer, customer.state === 'waiting' ? 2 : 1, customer.state === 'waiting' ? 'forgot' : 'angry', events);
     if (customer.guest || customer.special || customer.local) state.visits.push({ guest: customer.guest, special: customer.special, local: customer.local, happy: false, favourite: false });
+    if (customer.mate === 'story') state.visits.push({ guest: partnerOf(customer.guest!)!.partner, special: undefined, local: undefined, happy: false, favourite: false });
     events.push({ kind: 'angry', x: customer.x, y: customer.y });
     leave(state, customer);
   }
@@ -1195,6 +1200,10 @@ function pay(state: GameState, customer: Customer, events: GameEvent[]): void {
   if (!guest && !special && !local) return;
   const happy = rate > 0;
   state.visits.push({ guest, special, local, happy, favourite });
+  if (customer.mate === 'story') {
+    const { partner } = partnerOf(guest!)!;
+    state.visits.push({ guest: partner, special: undefined, local: undefined, happy, favourite: customer.order.some((line) => line.item === favouriteOf(partner, menuOf(state.day))) });
+  }
   // 場景專屬的客人開心的話，會留一點謝禮。
   if (local && happy) {
     state.stats.bonus += LOCAL_GIFT;
@@ -1345,7 +1354,10 @@ function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
   // 有時是兩個人一起來；放學時段多半是同學。
   const school = rushAt(progress)?.id === 'school';
   const plain = !guest && !special && !local;
-  const mate = plain && state.day >= PAIR_DAY && random(state) < PAIR_CHANCE ? (school && random(state) < 0.6 ? 'school' : pick(state, PAIR_IDS)) : undefined;
+  // 故事走完的兩位熟客，以後都一起來。
+  const duo = guest && partnerOf(guest);
+  const partner = duo && (state.stories[duo.story] ?? 0) >= CHAPTERS && !state.visited.includes(duo.partner) && regularsOn(state.day).includes(duo.partner) ? duo.partner : undefined;
+  const mate = partner ? 'story' : plain && state.day >= PAIR_DAY && random(state) < PAIR_CHANCE ? (school && random(state) < 0.6 ? 'school' : pick(state, PAIR_IDS)) : undefined;
   // 天氣和節日推薦的餐點比較多人點；熟客點自己最愛的；也有人是被櫥窗吸引來的。
   const liked = menu.filter((id) => today.likes.includes(id));
   const favourite = guest ? favouriteOf(guest, menu) : local && localLike(local, menu);
@@ -1362,18 +1374,23 @@ function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
     // 先點另一個吧台的，再點同一個吧台的別樣。
     const fresh = menu.filter((id) => !taken.includes(id) && canSupply(state.pantry, [...owed, ...taken], id));
     const other = fresh.filter((id) => order.every((l) => MENU[l.item].station !== MENU[id].station));
-    const choices = other.length > 0 ? other : fresh;
+    // 一起來的老朋友，第二份是另一位最愛的
+    const theirs = partner && favouriteOf(partner, fresh);
+    const choices = theirs ? [theirs] : other.length > 0 ? other : fresh;
     if (choices.length === 0) break;
     order.push({ item: pick(state, choices), served: false });
   }
   if (guest) state.visited.push(guest);
+  if (partner) state.visited.push(partner);
   const who = guest ? REGULARS[guest] : special ? SPECIALS[special] : local ? LOCALS[local] : null;
-  if (who) events.push({ kind: 'guest', text: `${who.icon} ${who.name}來了！`, ...DOOR });
+  if (partner) events.push({ kind: 'guest', text: `💞 ${who!.name}和${REGULARS[partner].name}一起來了！`, ...DOOR });
+  else if (who) events.push({ kind: 'guest', text: `${who.icon} ${who.name}來了！`, ...DOOR });
   // 故事的搭檔剛好也在店裡
   const link = guest && partnerOf(guest);
   if (link && state.customers.some((c) => c.guest === link.partner && c.state !== 'leaving')) events.push({ kind: 'guest', text: `💞 ${REGULARS[guest!].name}看到${REGULARS[link.partner].name}了`, x: DOOR.x + 1.5, y: DOOR.y - 0.6 });
   // 一般客人有時牽著寵物；點咖啡的一般客人有些是會指定豆子的咖啡控。
-  const pet = plain && !mate && random(state) < GUEST_PET_CHANCE ? pick(state, VISITING_PET_IDS) : undefined;
+  // 小貓天狼長大後，跟著小鈴他們一起來。
+  const pet = partner && duo!.story === 'stars' ? ('sirius' as const) : plain && !mate && random(state) < GUEST_PET_CHANCE ? pick(state, VISITING_PET_IDS) : undefined;
   const fan = plain && order.some((l) => isCoffee(l.item)) && random(state) < FAN_CHANCE ? pick(state, random(state) < 0.5 ? state.beans : BEAN_IDS) : undefined;
   // 有露台、天氣又好，有些人想坐外面。
   const outside = state.shop.terrace && niceOutside(state.day) && random(state) < TERRACE_WISH;
