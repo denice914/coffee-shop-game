@@ -23,6 +23,7 @@ import { CREW_ROLES, PLAIN, type CrewRole, type Traits } from './staff.ts';
 import { REVIEW_CHANCE, type ReviewNote, type ReviewReason } from './reviews.ts';
 import { REQUEST_CHANCE, REQUEST_SONGS, REQUEST_TIP, effectOf, type MusicEffect } from './tracks.ts';
 import { SHOWCASE_CHANCE, showcaseArrival, showcaseScore } from './showcase.ts';
+import { SHOW_PATIENCE, type PerformerId } from './shows.ts';
 import { THEME_PATIENCE, type ThemeId } from './themes.ts';
 import { DREAM_PATIENCE, DREAM_SECONDS, type DreamId } from './dreams.ts';
 import { PARTY_PATIENCE, PARTY_SPENDING, type PartyOffer } from './party.ts';
@@ -253,6 +254,8 @@ export interface GameState {
   party: PartyDay | null;
   /** 今天是哪個變裝日 */
   theme: ThemeId | null;
+  /** 今天誰來店外的小舞台演奏 */
+  show: PerformerId | null;
   /** 正在做哪個夢；夢裡只有一般客人，沒有外送、事件和熟客 */
   dream: DreamId | null;
   /** 店裡有沒有點唱機 */
@@ -294,6 +297,7 @@ export interface DayExtras {
   /** 今天的包場派對；布置達標時報酬已經算進去 */
   party?: PartyOffer | null;
   theme?: ThemeId | null;
+  show?: PerformerId | null;
   dream?: DreamId | null;
   bean?: BeanId;
   beans?: BeanId[];
@@ -384,6 +388,7 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     fame: extras.fame ?? 1,
     showcase: [...(extras.showcase ?? [])],
     theme: extras.theme ?? null,
+    show: extras.show ?? null,
     dream: extras.dream ?? null,
     party: extras.party ? { name: `${extras.party.icon} ${extras.party.host}的${extras.party.event}`, lines: extras.party.lines.map((l) => ({ ...l, done: 0 })), reward: extras.party.reward, finished: false } : null,
     jukebox: layout.items.some((item) => !item.away && KINDS[item.kind].play === 'jukebox'),
@@ -1012,7 +1017,7 @@ function moodPatience(state: GameState, customer: Customer): number {
   // 地板濕濕的大家有點煩；野貓在店裡大家看得好開心。
   const inc = needsFix(state) ? state.incident!.id : null;
   const event = inc === 'spill' ? SPILL_PATIENCE : inc === 'stray' ? STRAY_PATIENCE : 1;
-  return state.music.patience * (state.party ? PARTY_PATIENCE : 1) * (state.theme ? THEME_PATIENCE : 1) * (state.dream ? DREAM_PATIENCE : 1) * coffee * playdate * event;
+  return state.music.patience * (state.party ? PARTY_PATIENCE : 1) * (state.theme ? THEME_PATIENCE : 1) * (state.show ? SHOW_PATIENCE : 1) * (state.dream ? DREAM_PATIENCE : 1) * coffee * playdate * event;
 }
 
 // ---------- 客人的小願望 ----------
@@ -1163,6 +1168,7 @@ function happyReason(state: GameState, favourite: boolean, customer: Customer): 
   if (state.musicOn) reasons.push('music');
   if (state.showcase.length > 0) reasons.push('window');
   if (state.theme) reasons.push('theme', 'theme', 'theme');
+  if (state.show) reasons.push('live', 'live', 'live');
   return pick(state, reasons);
 }
 

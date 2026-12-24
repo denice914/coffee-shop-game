@@ -7,7 +7,7 @@ import { PAIRS, type PairId } from './pairs.ts';
 import { theme, type ThemeId } from './themes.ts';
 
 /** 客人留言的原因；決定說什麼話 */
-export type ReviewReason = 'angry' | 'forgot' | 'slow' | 'ok' | 'fast' | 'favourite' | 'comfy' | 'music' | 'window' | 'party' | 'partyMiss' | 'bean' | 'beanMiss' | 'pet' | 'story' | 'influencer' | 'pair' | 'local' | 'terrace' | 'theme';
+export type ReviewReason = 'angry' | 'forgot' | 'slow' | 'ok' | 'fast' | 'favourite' | 'comfy' | 'music' | 'live' | 'window' | 'party' | 'partyMiss' | 'bean' | 'beanMiss' | 'pet' | 'story' | 'influencer' | 'pair' | 'local' | 'terrace' | 'theme';
 
 /** 從模擬來的一則評論 */
 export interface ReviewNote {
@@ -41,6 +41,7 @@ const TEXTS: Record<Exclude<ReviewReason, 'pair'>, string[]> = {
   fast: ['上菜超快！上班前來剛剛好', '一坐下就點到餐，效率滿分', '動作好快，店員好厲害'],
   favourite: ['吃到我最愛的，今天好幸福', '每次來都點這個，一樣好吃！'],
   comfy: ['店裡布置好可愛，坐著好放鬆', '沙發好舒服，一不小心就坐了一下午', '家具好有特色，每個角落都想拍照'],
+  live: ['現場演奏太棒了，聽到咖啡都忘了喝', '下次什麼時候有人來表演？我要坐最前面', '點一杯咖啡就有現場音樂，也太幸福'],
   music: ['店裡的音樂好好聽', '一邊聽音樂一邊喝咖啡，太享受了'],
   window: ['被櫥窗裡的甜點吸引進來的！', '路過看到櫥窗好漂亮，忍不住進來'],
   party: ['派對辦得好成功，謝謝你們！', '包場的餐點和布置都好棒'],

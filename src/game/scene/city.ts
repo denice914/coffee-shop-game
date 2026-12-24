@@ -297,7 +297,7 @@ function street(s: Shape, lamps: Shape, dx: number, dz: number, terrace: boolean
   bike.box(0.6, 0.04, 0.04, '#ff5c74', { at: [0.02, 0.48, 0], rot: [0, 0, 0.1] }, 0.01).box(0.04, 0.42, 0.04, '#ff5c74', { at: [-0.16, 0.28, 0], rot: [0, 0, 0.2] }, 0.01);
   bike.box(0.04, 0.5, 0.04, '#ff5c74', { at: [0.42, 0.29, 0], rot: [0, 0, 0.2] }, 0.01).box(0.2, 0.06, 0.12, '#5b3322', { at: [-0.25, 0.7, 0] }, 0.02);
   bike.box(0.05, 0.04, 0.4, '#34405e', { at: [0.32, 0.78, 0] }, 0.01).box(0.24, 0.18, 0.28, '#e0984f', { at: [0.5, 0.58, 0] }, 0.02);
-  s.put(bike, { at: terrace ? [12.6 + dx, GROUND, 1.9] : [15.1 + dx, GROUND, 7.6], rot: [0, terrace ? 0.25 : 1.2, 0] });
+  s.put(bike, { at: terrace ? [12.6 + dx, GROUND, 0.3] : [15.1 + dx, GROUND, 7.6], rot: [0, terrace ? 0.25 : 1.2, 0] });
 }
 
 const CARS = [

@@ -90,8 +90,8 @@ export class WeatherView {
   }
 
   /** 換天氣或節日（或店面大小變了）才重做 */
-  set(weather: Weather, festival: FestivalId | null, layout: Layout, theme: ThemeId | null = null): void {
-    const key = `${weather}|${festival}|${theme}|${layout.width}x${layout.depth}`;
+  set(weather: Weather, festival: FestivalId | null, layout: Layout, theme: ThemeId | null = null, band = false): void {
+    const key = `${weather}|${festival}|${theme}|${band}|${layout.width}x${layout.depth}`;
     if (key === this.key) return;
     this.key = key;
     this.area = { width: layout.width, depth: layout.depth };
@@ -104,7 +104,7 @@ export class WeatherView {
     if (festival === 'sakura') this.flakes.push(this.makePoints('petal', 200, '#ffffff', 0.5, this.petal));
     this.fireworks = festival === 'fireworks';
     this.root.remove(this.props);
-    this.props = festival ? festivalProps(festival, layout, this.glow) : theme ? themeProps(theme, layout, this.glow) : new THREE.Group();
+    this.props = festival ? festivalProps(festival, layout, this.glow) : theme ? themeProps(theme, layout, this.glow, band) : new THREE.Group();
     // 地上的積雪或水窪，一眼就看得出天氣。
     if (weather === 'snow' || weather === 'rain') {
       const ground = new Shape();
@@ -250,7 +250,7 @@ function festoon([s, glow]: [Shape, Shape], hang: Hang, rope: string, { from, to
 }
 
 /** 變裝日的吊飾和門外的擺設 */
-function themeProps(id: ThemeId, layout: Layout, glowMaterial: THREE.Material): THREE.Group {
+function themeProps(id: ThemeId, layout: Layout, glowMaterial: THREE.Material, band: boolean): THREE.Group {
   const { hang, rope } = THEME_STRINGS[id];
   const { width, depth, outer, stations } = layout;
   const solid = new Shape();
@@ -261,7 +261,8 @@ function themeProps(id: ThemeId, layout: Layout, glowMaterial: THREE.Material): 
   // 大擺設放在右邊人行道上，不佔店裡的位子
   const stands: [Shape, Shape] = [new Shape(), new Shape()];
   THEME_STANDS[id](...stands, outer + 0.95, 5.1, 0);
-  THEME_STANDS[id](...stands, outer + 0.95, depth - 2.3, 1);
+  // 有現場演奏的那天，第二個位置讓給小舞台
+  if (!band || layout.terrace) THEME_STANDS[id](...stands, outer + 0.95, depth - 2.3, 1);
   const pavement = { at: [0, -0.3, 0] } satisfies Place;
   solid.put(stands[0], pavement);
   lit.put(stands[1], pavement);

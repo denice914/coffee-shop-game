@@ -10,6 +10,8 @@ import { LOCALS_A } from './locals-a.ts';
 import { LOCALS_B } from './locals-b.ts';
 import { DREAMERS, isDreamer, type Dreamer, type DreamerId } from '../dreams.ts';
 import { DREAMER_COSTUMES } from './dreamers.ts';
+import type { PerformerId, Play } from '../shows.ts';
+import { PERFORMER_COSTUMES } from './performers.ts';
 import { FOLK_COSTUMES, baby, babySeat, cane, stroller } from './folks.ts';
 import { Clothes, type BoneName, type Parts } from './tailor.ts';
 import { FoodSpot } from './food.ts';
@@ -20,7 +22,7 @@ export type Mood = 'calm' | 'smile' | 'happy' | 'wow' | 'wink' | 'worried' | 'sa
 /** 手上的動作；bow 以下是互動用的表情動作 */
 export type Act =
   | 'wave' | 'work' | 'carry' | 'cheer' | 'think' | 'pat' | 'dance'
-  | 'bow' | 'clap' | 'heart' | 'peace' | 'jump' | 'spin' | 'shrug' | 'cry' | 'stomp' | 'shy' | 'stretch' | 'gasp' | 'nod' | 'proud' | 'kneel';
+  | 'bow' | 'clap' | 'heart' | 'peace' | 'jump' | 'spin' | 'shrug' | 'cry' | 'stomp' | 'shy' | 'stretch' | 'gasp' | 'nod' | 'proud' | 'kneel' | Play;
 
 /** 人物檔裡的表情，順序和 tools/avatars/convert.html 一樣 */
 const MORPHS = ['joy', 'angry', 'blink', 'sorrow', 'fun', 'surprised', 'talk', 'wink'] as const;
@@ -461,8 +463,8 @@ export async function prepareOutfit(body: keyof typeof OUTFITS, color?: ColorId)
   outfits.drop(key);
 }
 
-export type CostumeId = LocalId | FolkId | DreamerId;
-const COSTUMES = { ...LOCALS_A, ...LOCALS_B, ...FOLK_COSTUMES, ...DREAMER_COSTUMES };
+export type CostumeId = LocalId | FolkId | DreamerId | PerformerId;
+const COSTUMES = { ...LOCALS_A, ...LOCALS_B, ...FOLK_COSTUMES, ...DREAMER_COSTUMES, ...PERFORMER_COSTUMES };
 const costumeKey = (id: CostumeId) => `local-${id}`;
 function costumeParts(id: CostumeId): Parts {
   const clothes = new Clothes();
@@ -811,6 +813,42 @@ export class Person extends THREE.Group {
         case 'work':
           arm.rotation.x = -0.75 + Math.sin(t * 12 + sign) * 0.22;
           elbow.rotation.x = -0.8;
+          break;
+        // 樂手：左手按弦、右手撥弦或拉弓；吹的兩手舉到嘴邊；敲的兩手輪流
+        case 'strum':
+          if (sign === 1) {
+            arm.rotation.set(-0.75, 0, 0.5);
+            elbow.rotation.set(-1.35, 0, 0.25);
+          } else {
+            arm.rotation.set(-0.35, 0, -0.12);
+            elbow.rotation.set(-1.25 + Math.sin(t * 9) * 0.28, 0.35, 0);
+          }
+          break;
+        case 'fiddle':
+          if (sign === 1) {
+            arm.rotation.set(-1.05, 0, 0.35);
+            elbow.rotation.set(-1.45, 0, 0);
+          } else {
+            const pull = Math.sin(t * 3.6);
+            arm.rotation.set(-0.95 + pull * 0.14, 0, -0.35 - pull * 0.28);
+            elbow.rotation.set(-0.85 - pull * 0.3, 0, 0);
+          }
+          break;
+        case 'squeeze':
+          arm.rotation.set(-0.7, 0, sign * (0.24 + Math.sin(t * 3) * 0.16));
+          elbow.rotation.set(-1.2, sign * -0.25, 0);
+          break;
+        case 'blow':
+          arm.rotation.set(-1.2, 0, -sign * 0.06);
+          elbow.rotation.set(-1.25 + Math.sin(t * 9 + sign) * 0.05, 0, 0);
+          break;
+        case 'pluck':
+          arm.rotation.set(-1.05 + Math.sin(t * 5 + sign) * 0.2, 0, -sign * 0.08);
+          elbow.rotation.set(-0.45, 0, 0);
+          break;
+        case 'drum':
+          arm.rotation.set(-0.72 + Math.sin(t * 11 + sign * 1.57) * 0.24, 0, sign * 0.08);
+          elbow.rotation.set(-0.7, 0, 0);
           break;
         case 'cheer':
           // 頭和頭髮很大，手舉太高會被擋住，所以張開成 V 字

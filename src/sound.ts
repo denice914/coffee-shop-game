@@ -1,4 +1,6 @@
 // 互動用的聲音，全部用程式合成，不用下載音檔。旋律都是公版的古典樂和童謠。
+import { PERFORMERS, songSeconds, type PerformerId } from './game/shows.ts';
+
 const KEY = 'coffee-sound';
 
 /** 「音名八度:拍數」，沒寫拍數就是一拍；- 是休止。 */
@@ -133,6 +135,119 @@ export function playSong(instrument: Instrument): void {
     if (i % 2 === 0) tone(song!, 'triangle', pitch / (instrument === 'musicBox' ? 2 : 4), at, length + tail * 0.6, volume * 0.5);
     at += length;
   });
+}
+
+/** 拉的、吹的樂器：聲音持續到音符結束才收掉 */
+function held(out: AudioNode, wave: OscillatorType, pitch: number, at: number, length: number, volume: number): void {
+  const voice = context!.createOscillator();
+  const gain = context!.createGain();
+  voice.type = wave;
+  voice.frequency.value = pitch;
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.linearRampToValueAtTime(volume, at + Math.min(0.06, length * 0.4));
+  gain.gain.setValueAtTime(volume * 0.85, Math.max(at + 0.07, at + length - 0.07));
+  gain.gain.linearRampToValueAtTime(0.0001, at + length + 0.05);
+  voice.connect(gain).connect(out);
+  voice.start(at);
+  voice.stop(at + length + 0.08);
+}
+
+/** 每位樂手的音色：旋律怎麼發聲、伴奏多大聲 */
+const LIVE: Record<PerformerId, { low: number; sing(out: AudioNode, pitch: number, at: number, length: number): void }> = {
+  guitar: {
+    low: 0.2,
+    sing(out, pitch, at, length) {
+      tone(out, 'triangle', pitch, at, length + 0.7, 0.42);
+      tone(out, 'sine', pitch * 2, at, 0.25, 0.1);
+    },
+  },
+  violin: {
+    low: 0.12,
+    sing(out, pitch, at, length) {
+      held(out, 'sawtooth', pitch, at, length, 0.095);
+      held(out, 'triangle', pitch * 1.004, at, length, 0.21);
+    },
+  },
+  accordion: {
+    low: 0.18,
+    sing(out, pitch, at, length) {
+      held(out, 'square', pitch, at, length, 0.085);
+      held(out, 'sawtooth', pitch * 1.006, at, length, 0.075);
+      held(out, 'triangle', pitch * 2, at, length, 0.09);
+    },
+  },
+  trumpet: {
+    low: 0.2,
+    sing(out, pitch, at, length) {
+      held(out, 'sawtooth', pitch, at, Math.max(0.1, length - 0.05), 0.12);
+      held(out, 'triangle', pitch, at, Math.max(0.1, length - 0.05), 0.16);
+    },
+  },
+  harp: {
+    low: 0.22,
+    sing(out, pitch, at, length) {
+      tone(out, 'sine', pitch, at, length + 1.7, 0.4);
+      // 跟著一串往上的琶音
+      if (length > 0.4) [0.5, 1, 1.5, 2].forEach((ratio, i) => tone(out, 'sine', pitch * ratio, at + 0.08 + i * 0.09, 1.1, 0.07));
+    },
+  },
+  handpan: {
+    low: 0.16,
+    sing(out, pitch, at, length) {
+      tone(out, 'sine', pitch / 2, at, length + 1.2, 0.42);
+      tone(out, 'sine', pitch, at, length + 0.6, 0.16);
+      tone(out, 'triangle', pitch * 1.5, at, 0.12, 0.08);
+    },
+  },
+  flute: {
+    low: 0.12,
+    sing(out, pitch, at, length) {
+      held(out, 'sine', pitch, at, length, 0.26);
+      held(out, 'triangle', pitch * 2, at, length, 0.025);
+    },
+  },
+  xylophone: {
+    low: 0.16,
+    sing(out, pitch, at) {
+      tone(out, 'triangle', pitch * 2, at, 0.32, 0.36);
+      tone(out, 'sine', pitch * 6, at, 0.08, 0.1);
+    },
+  },
+};
+
+/** 把樂手的整首曲子排進去；skip 是從第幾秒開始 */
+function perform(out: AudioNode, id: PerformerId, start: number, skip = 0): void {
+  const { notes, beat } = PERFORMERS[id].song;
+  const { low, sing } = LIVE[id];
+  let when = 0;
+  for (const [i, part] of notes.split(' ').entries()) {
+    const [name, beats = '1'] = part.split(':') as [string, string?];
+    const length = Number(beats) * beat;
+    if (name !== '-' && when >= skip) {
+      const at = start + when - skip;
+      sing(out, frequency(name), at, length);
+      // 長音或隔幾個音，墊一個低音
+      if (length >= beat * 2 || i % 4 === 0) tone(out, 'triangle', frequency(name) / 4, at, Math.max(length, 0.5) + 0.3, low);
+    }
+    when += length;
+  }
+}
+
+/** 現場演奏：從第 skip 秒開始；還沒打開聲音就回傳 false */
+export function playLive(id: PerformerId, skip = 0): boolean {
+  if (!context || !master) return false;
+  stopLive();
+  live = context.createGain();
+  live.connect(master);
+  perform(live, id, context.currentTime + 0.05, skip);
+  duck(Math.max(0, songSeconds(PERFORMERS[id].song) - skip), 0.03);
+  return true;
+}
+let live: GainNode | null = null;
+export function stopLive(): void {
+  live?.disconnect();
+  live = null;
+  duck(0);
 }
 
 /** 短音效 */
@@ -278,7 +393,19 @@ const GROOVES: Record<string, Groove> = {
   },
 };
 
+/** 正在當背景音樂放的唱片 */
+let disc: PerformerId | null = null;
+
 function tick(): void {
+  if (context && bgm && disc && context.state === 'running') {
+    // 快播完才排下一輪，中間停一下
+    if (nextAt < context.currentTime) nextAt = context.currentTime + 0.05;
+    if (nextAt < context.currentTime + 0.4) {
+      perform(bgm, disc, nextAt);
+      nextAt += songSeconds(PERFORMERS[disc].song) + 2.5;
+    }
+    return;
+  }
   if (!context || !bgm || !groove || context.state !== 'running') return;
   const beat = 60 / groove.bpm / 2;
   if (nextAt < context.currentTime) nextAt = context.currentTime + 0.05;
@@ -295,11 +422,19 @@ function tick(): void {
 /** 放哪一種背景音樂；null 是關掉 */
 export function setMusic(style: string | null): void {
   const next = style ? (GROOVES[style] ?? null) : null;
-  if (next === groove) return;
+  const record = style && Object.hasOwn(PERFORMERS, style) ? (style as PerformerId) : null;
+  if (next === groove && record === disc) return;
+  // 唱片是整首先排好的，換歌要把舊的停掉
+  if (disc) {
+    bgm?.disconnect();
+    bgm = null;
+  }
+  nextAt = 0;
+  disc = record;
   groove = next;
   stepIndex = 0;
   seed = 7;
-  if (!groove) {
+  if (!groove && !disc) {
     if (musicTimer !== null) clearInterval(musicTimer);
     musicTimer = null;
     bgm?.disconnect();
@@ -317,11 +452,11 @@ export function setMusic(style: string | null): void {
 }
 
 /** 互動家具彈奏時，背景音樂先小聲一點 */
-function duck(seconds: number): void {
+function duck(seconds: number, low = 0.12): void {
   if (!context || !bgm) return;
   const now = context.currentTime;
   bgm.gain.cancelScheduledValues(now);
-  bgm.gain.setValueAtTime(0.12, now);
-  bgm.gain.setValueAtTime(0.12, now + seconds);
+  bgm.gain.setValueAtTime(low, now);
+  bgm.gain.setValueAtTime(low, now + seconds);
   bgm.gain.linearRampToValueAtTime(0.55, now + seconds + 1.5);
 }

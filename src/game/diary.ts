@@ -5,6 +5,7 @@ import { REGULARS, type GuestId, type SpecialId } from './guests.ts';
 import { LOCALS, type LocalId } from './locals.ts';
 import type { IncidentId } from './incidents.ts';
 import { theme, type ThemeId } from './themes.ts';
+import { PERFORMERS, fullName, type PerformerId } from './shows.ts';
 
 export interface DiaryPage {
   day: number;
@@ -39,6 +40,8 @@ export interface DayFacts {
   /** 明天有大日子 */
   tomorrow: string | null;
   party: { name: string; ok: boolean } | null;
+  /** 今天有現場演奏；first 是第一次來 */
+  show: { id: PerformerId; first: boolean } | null;
   /** 今天是變裝日 */
   theme: ThemeId | null;
   /** 今天交出去的訂製蛋糕：名稱、願望是不是全做到 */
@@ -163,6 +166,11 @@ export function writePage(f: DayFacts, shop: DiaryPage['shop'], before: readonly
   add(f.cake?.perfect, 86, '🎂', [`${f.cake?.name}交出去了，對方捧著蛋糕，笑得好開心。`, `昨晚疊的${f.cake?.name}，跟對方想的一模一樣。`], '訂製蛋糕');
   add(f.cake && !f.cake.perfect, 70, '🎂', [`${f.cake?.name}被捧走了，希望切蛋糕的時候大家都開心。`], '訂製蛋糕');
   add(f.theme, 84, f.theme ? theme(f.theme).icon : '', f.theme ? theme(f.theme).diary : [''], f.theme ? theme(f.theme).name : undefined);
+  if (f.show) {
+    const { icon, name, instrument, song } = PERFORMERS[f.show.id];
+    add(f.show.first, 85, icon, [`${fullName(f.show.id)}來店門口表演，${instrument}一響，整條街都慢了下來。走之前還把〈${song.name}〉的唱片送給我們。`], '現場演奏');
+    add(!f.show.first, 68, icon, [`${name}又帶著${instrument}來了，大家一聽到〈${song.name}〉就跟著搖。`, `今天的〈${song.name}〉比上次還好聽，${name}說是咖啡的功勞。`], '現場演奏');
+  }
   add(f.party && !f.party.ok, 64, '🥺', [`${f.party?.name}的餐點沒來得及湊齊，心裡有點過意不去。`]);
   const [first, second] = f.newcomers;
   if (first) add(true, 82, '🙋', [meetLine(first, true)]);

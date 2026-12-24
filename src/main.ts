@@ -7,7 +7,7 @@ import { ALL_CHAPTERS, CHAPTERS, STORIES, STORY_IDS, chapterText, heartsFor, typ
 import { WARES, WARE_IDS } from './game/ware.ts';
 import { BRAND_COLORS, BRAND_COLOR_NAMES, CUPS, CUP_IDS, DEFAULT_BRAND, NAME_LENGTH, SIGNS, SIGN_IDS, cleanName, isCustom, type Brand } from './game/brand.ts';
 import { INFLUENCER_FOLLOWERS, KEEP_PHOTOS, KEEP_POSTS, captionOf, followerArrival, followerText, gainedOf, likesOf, photoScore, type PhotoParts } from './game/social.ts';
-import { TRACKS, TRACK_IDS, effectOf, type TrackId } from './game/tracks.ts';
+import { TRACKS, TRACK_IDS, effectOf, type Track, type TrackId } from './game/tracks.ts';
 import { DECOR_BONUS, DECOR_SHORT, PARTY_EVERY, PARTY_FROM, PARTY_SPENDING, linesText, partyName, partyOn, type PartyOffer } from './game/party.ts';
 import { SHOWCASE_SLOTS, showcaseText } from './game/showcase.ts';
 import { seatThoughts } from './game/seat.ts';
@@ -116,7 +116,8 @@ import { FULL_COINS, MINIS, MINI_IDS, SERIES, SERIES_IDS, canSpin, minisOf, seri
 import { DREAM_SECONDS, DREAM_STOCK, canDream, dream, nextDream, type DreamId } from './game/dreams.ts';
 import { THEME_IDS, THEME_REST, theme, themeFree, themeOn, type ThemeId } from './game/themes.ts';
 import { ACCESSORY_IDS, GIFTS, OUTFIT_IDS, accessory, type Look, type OwnedId } from './game/outfits.ts';
-import { isSoundOn, playEffect, playSong, setMusic, setSound, unlockSound } from './sound.ts';
+import { PERFORMERS, PERFORMER_IDS, SHOW_THANKS, fullName, showNow, showOn, type PerformerId } from './game/shows.ts';
+import { isSoundOn, playEffect, playLive, playSong, stopLive, setMusic, setSound, unlockSound } from './sound.ts';
 
 const STEP = 1 / 30;
 /** 雙人模式：host 是自己開店（店長），guest 是加入朋友的店（店員）；null 是單人 */
@@ -169,6 +170,7 @@ function dayExtras(): DayExtras {
     fame: fameArrival(fameOfRatings(save.ratings)),
     party: partyToday(),
     theme: themeOn(save.theme, save.day),
+    show: showTomorrow(),
     bean: save.bean,
     beans: save.beans,
     buzz: followerArrival(save.followers) * awardArrival(save.awards),
@@ -179,6 +181,11 @@ function dayExtras(): DayExtras {
     tiers: tiersOf(save.dishes),
     cake: readyCake(),
   };
+}
+
+/** 下一個營業日誰來演奏；故事的大日子先讓給主角 */
+function showTomorrow(): PerformerId | null {
+  return save.finale ? null : showOn(save.day, PERFORMER_IDS.filter((id) => save.tracks.includes(id)));
 }
 
 /** 做好了、等客人來拿的訂製蛋糕 */
@@ -818,6 +825,7 @@ function finishDay(): void {
       tomorrow,
       party,
       theme: state.theme,
+      show: state.show && { id: state.show, first: !save.tracks.includes(state.show) },
       cake: state.cake && { name: cakeTitle(state.cake.order), perfect: wishesMet(state.cake.order, state.cake.design) === state.cake.order.wishes.length },
       newcomers: [...met].filter((id) => !save.met.includes(id)),
       closer: hearts.map(([text]) => text).length > 0 ? GUEST_IDS.filter((id) => heartsOf(friends[id] ?? 0) > heartsOf(save.friends[id] ?? 0)).map((id) => ({ name: REGULARS[id].name, hearts: heartsOf(friends[id] ?? 0) })) : [],
@@ -847,12 +855,19 @@ function finishDay(): void {
   const spare = debut && save.owned.includes(debut.gift) ? THEME_COINS : 0;
   const themeRows: [string, string][] = debut ? [[`${debut.icon} 第一次辦${debut.name}`, spare ? `🎁 🪙 ${spare}` : `🎁 ${accessory(debut.gift).name}`]] : [];
 
+  // 現場演奏：第一次來送唱片，之後把打賞箱分一半給店裡
+  const { show } = state;
+  const disc = show && !save.tracks.includes(show) ? show : null;
+  const thanks = show && !disc ? SHOW_THANKS : 0;
+  const showRows: [string, string][] = show ? [[`${PERFORMERS[show].icon} ${fullName(show)}的演奏`, disc ? `🎁 〈${PERFORMERS[show].song.name}〉唱片` : `打賞箱分你 🪙 ${thanks}`]] : [];
+
   save = {
     ...save,
+    ...(disc && { tracks: [...save.tracks, disc] }),
     ...(debut && { themes: [...save.themes, state.theme!], ...(!spare && { owned: [...save.owned, debut.gift] }) }),
     diary: addPage(save.diary, page),
     day: save.day + 1,
-    coins: save.coins + income + gifts + cupGift + spare,
+    coins: save.coins + income + gifts + cupGift + spare + thanks,
     served: save.served + served,
     goods,
     sold: save.sold + sold,
@@ -889,6 +904,7 @@ function finishDay(): void {
     ...(state.cake ? ([[`${state.cake.order.icon} ${cakeTitle(state.cake.order)}（願望 ${wishesMet(state.cake.order, state.cake.design)}/${state.cake.order.wishes.length}）`, `🪙 ${cakeIncome}`]] as [string, string][]) : []),
     ...(requests > 0 ? ([['🎵 客人點歌（小費已算進去）', `${requests} 首`]] as [string, string][]) : []),
     ...themeRows,
+    ...showRows,
     ...storyRows,
     ...(incident ? ([[`${INCIDENTS[incident.id].icon} 小事件：${INCIDENTS[incident.id].name}`, incident.solved ? (incident.reward > 0 ? `處理好了 🪙 ${incident.reward}` : '處理好了') : '沒處理到']] as [string, string][]) : []),
     ...(cupGoals.map((g) => [`${bean.icon} ${bean.name}煮滿 ${g.cups} 杯`, `🎁 🪙 ${g.reward}`]) as [string, string][]),
@@ -2395,8 +2411,9 @@ function answerParty(yes: boolean): void {
 
 function musicCards(): HTMLElement[] {
   const tracks = TRACK_IDS.map((id) => {
-    const { name, icon, about, price } = TRACKS[id];
+    const { name, icon, about, price, live }: Track = TRACKS[id];
     const owned = save.tracks.includes(id);
+    if (live && !owned) return bookCard('❔', '還沒聽過的曲子', ['每隔幾天會有樂手來門口現場演奏，聽完就送唱片'], { className: 'unknown' });
     const on = save.track === id;
     const buttons = owned ? [bookButton(on ? '播放中 ♪' : '播放這首', () => chooseTrack(id), on)] : [bookButton('試聽', () => setMusic(id)), bookButton(`買下 🪙${price}`, () => buyTrack(id), save.coins < price)];
     return bookCard(icon, name, [about, owned ? (on ? '店裡正在放' : '已經有了') : '還沒買'], { className: on ? 'got' : '', buttons });
@@ -3580,12 +3597,19 @@ function alertFor(text: string): void {
 
 /** 打烊後的提示：前幾天教怎麼備料 */
 function eveningText(): string {
-  // 第一次坐下來之前，提醒一下可以坐
-  if (me().tasks.length === 0 && save.day > 4 && !sat) return '🪑 點一張椅子，可以坐下來看看自己的店';
-  if (me().tasks.length === 0 && save.day > 2 && spinToday()) return '🥚 今天還可以免費轉一次扭蛋，在手帳裡';
-  if (me().tasks.length === 0 && COOP !== 'guest' && canDream(save.dream, save.day) && (save.theme || save.day % 2)) return '💤 今晚好睏……找張椅子坐下來，可以打個盹';
-  if (me().tasks.length === 0 && save.day > 4 && !save.theme) return '🎭 手帳的「變裝日」可以選主題，讓大家一起打扮';
-  if (me().tasks.length > 0 || save.day > 4) return '';
+  if (me().tasks.length > 0) return '';
+  const show = showTomorrow();
+  // 有好幾則時每隔幾秒換一則
+  const hints = [
+    ...(show ? [`${PERFORMERS[show].icon} 明天有現場演奏：${fullName(show)}的${PERFORMERS[show].instrument}`] : []),
+    // 第一次坐下來之前，提醒一下可以坐
+    ...(save.day > 4 && !sat ? ['🪑 點一張椅子，可以坐下來看看自己的店'] : []),
+    ...(save.day > 2 && spinToday() ? ['🥚 今天還可以免費轉一次扭蛋，在手帳裡'] : []),
+    ...(COOP !== 'guest' && canDream(save.dream, save.day) && (save.theme || save.day % 2) ? ['💤 今晚好睏……找張椅子坐下來，可以打個盹'] : []),
+    ...(save.day > 4 && !save.theme ? ['🎭 手帳的「變裝日」可以選主題，讓大家一起打扮'] : []),
+  ];
+  if (hints.length > 0) return hints[Math.floor(performance.now() / 6000) % hints.length]!;
+  if (save.day > 4) return '';
   if (rawsOn(save.day).some((id) => have(state.pantry, id) === 0)) return '有原料用完了，到「食材進貨」補貨';
   return '打烊後可以點後面廚房的機器慢慢備料，明天就不用急';
 }
@@ -3601,6 +3625,7 @@ function newsText(): string | null {
   const news = [
     dayInfo(state.day).news,
     ...(state.theme ? [`${theme(state.theme).icon} 今天是${theme(state.theme).name}！${theme(state.theme).text}`] : []),
+    ...(state.show ? [`${PERFORMERS[state.show].icon} 今天有現場演奏！${fullName(state.show)}帶著${PERFORMERS[state.show].instrument}來了，${PERFORMERS[state.show].about}`] : []),
     ...(party ? [`${party.name}包場！把 ${linesText(party.lines)} 放進垃圾桶旁的箱子`] : []),
     ...(order ? [`🛵 今天有外送單：${order.from}要 ${MENU[order.item].icon}${MENU[order.item].name}×${order.count}，做好放進垃圾桶旁的外送箱`] : []),
     ...(state.cake ? [`${state.cake.order.icon} ${state.cake.order.host}今天會來拿蛋糕，就擺在甜點櫃上`] : []),
@@ -3679,6 +3704,23 @@ let pending = 0;
 let dockFor = '';
 let dockShop: GameState['shop'] | null = null;
 
+/** 正在播的那一首；換首、休息或離開畫面就停 */
+let liveSong = '';
+function updateLive(): void {
+  const id = screen === 'playing' && state.phase === 'open' && !help.isOpen && !portrait.matches ? state.show : null;
+  const now = id && showNow(id, DAY_SECONDS - state.timeLeft);
+  const song = now?.playing ? `${state.day}-${id}-${now.round}` : '';
+  if (song === liveSong) return;
+  if (song) {
+    if (!playLive(id!, now!.at)) return;
+  } else {
+    stopLive();
+    // 演奏完，大家鼓掌
+    if (now) playEffect('clap');
+  }
+  liveSong = song;
+}
+
 function frame(now: number): void {
   // 剛開始的那一格，瀏覽器給的時間可能比 last 還早。
   const dt = Math.min(Math.max(0, now - last) / 1000, 0.1);
@@ -3722,6 +3764,7 @@ function frame(now: number): void {
     view.clearOf($(bar).getBoundingClientRect());
   }
   dockFor = size;
+  updateLive();
   requestAnimationFrame(frame);
 }
 

@@ -7,6 +7,8 @@ import { MACHINE_SCALE, STEAMY, type Motion } from './scene/machines.ts';
 import { machineModel } from './scene/gear.ts';
 import type { GearId } from './gear.ts';
 import type { WareId } from './ware.ts';
+import { performer, showNow, type PerformerId } from './shows.ts';
+import { STAGE_TOP, bandStage } from './scene/performers.ts';
 import { CASES, type MiniId } from './capsules.ts';
 import { setMinis } from './scene/minis.ts';
 import { KINDS, SHOP_SCALE, type ItemKind, type PlayKind } from './furniture.ts';
@@ -817,7 +819,7 @@ export class View {
   }
 
   private isMusicOn(): boolean {
-    return this.shows.some(({ kind }) => kind === 'piano' || kind === 'jukebox' || kind === 'musicBox');
+    return this.band?.playing === true || this.shows.some(({ kind }) => kind === 'piano' || kind === 'jukebox' || kind === 'musicBox');
   }
 
   /** 叫寵物過來；回傳是哪一隻。 */
@@ -854,6 +856,55 @@ export class View {
     this.shows = this.shows.filter((s) => s.age < SHOWS[s.kind].seconds);
   }
 
+  /** 店外的小舞台和正在演奏的樂手 */
+  private band: { id: PerformerId; root: THREE.Group; person: Person; playing: boolean; since: number; icon: number } | null = null;
+
+  /** 現場演奏：台上有人彈，客人跟著搖；一首結束就鞠躬、大家鼓掌 */
+  private updateBand(state: GameState, dt: number): void {
+    const id = state.phase === 'open' && !this.arranging && !this.dreaming ? state.show : null;
+    if (this.band && this.band.id !== id) {
+      this.scene.remove(this.band.root);
+      this.band.root.traverse((o) => o instanceof THREE.Mesh && o.parent === this.band!.root && o.geometry.dispose());
+      this.band.person.dispose();
+      this.band = null;
+    }
+    if (!id) return;
+    const { face, hair, hairColor, play } = performer(id);
+    if (!this.band) {
+      const { solid: wood, lit } = bandStage(id);
+      const person = shopPerson({ face, hair, body: 'vivi', costume: id, ...(hairColor && { hairColor }) });
+      const root = new THREE.Group();
+      root.add(wood.mesh(), new THREE.Mesh(lit.geometry(), BULBS), person);
+      person.position.set(0, STAGE_TOP, -0.12);
+      this.scene.add(root);
+      this.band = { id, root, person, playing: false, since: this.time, icon: 0 };
+    }
+    const { band } = this;
+    band.root.position.set(...bandAt(this.stage.layout));
+    band.root.rotation.y = -0.35;
+    band.root.scale.setScalar(0.92);
+    const now = showNow(id, DAY_SECONDS - state.timeLeft);
+    if (now.playing !== band.playing) {
+      band.playing = now.playing;
+      band.since = this.time;
+      // 一首結束：坐著的客人和旁邊的店員鼓掌
+      if (!now.playing && now.round >= 0) {
+        for (const c of state.customers) {
+          const actor = this.people.get(`c${state.day}-${c.id}`);
+          if (actor && c.seat !== null && !c.angry && c.patience > 0.4) this.act(actor, 'clap', false, Math.random() * 0.7);
+        }
+        for (const icon of ['👏', '💗', '👏']) this.overlay.emote({ x: band.root.position.x + (Math.random() - 0.5), y: band.root.position.z }, 1.9 + Math.random() * 0.5, icon);
+      }
+    }
+    if (now.playing && (band.icon -= dt) <= 0) {
+      band.icon = 0.75;
+      this.overlay.emote({ x: band.root.position.x + (Math.random() - 0.5) * 1.1, y: band.root.position.z }, 1.7 + Math.random() * 0.4, Math.random() < 0.6 ? '🎵' : '🎶');
+    }
+    const bowing = !now.playing && now.round >= 0 && this.time - band.since < 2;
+    const greeting = !now.playing && !bowing && Math.sin(this.time * 0.8) > 0.3;
+    band.person.animate(this.time, now.playing ? { act: play, mood: Math.sin(this.time * 0.7) > 0 ? 'happy' : 'smile', sway: true } : { act: bowing ? 'bow' : greeting ? 'wave' : undefined, mood: 'smile', talk: greeting, since: this.time - band.since });
+  }
+
   /** 打烊時先把開店會用到的畫面程式（客人、水攤、外送箱）準備好，開店那一下才不會卡 */
   warm(): void {
     this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
@@ -888,7 +939,7 @@ export class View {
     const calm = this.arranging || this.dreaming !== null;
     this.stage.place.root.visible = !this.dreamland;
     this.dreamland?.update(this.time);
-    this.weather.set(calm ? 'sunny' : today.weather, calm ? null : today.festival, this.stage.layout, this.arranging ? null : state.theme);
+    this.weather.set(calm ? 'sunny' : today.weather, calm ? null : today.festival, this.stage.layout, this.arranging ? null : state.theme, state.phase === 'open' && state.show !== null);
     const open = state.phase === 'open' && !this.arranging;
     const { theatre } = this;
     if (theatre) this.lighting(theatre.light !== 'day', 'sunny', theatre.light === 'day' ? 0.2 : null, theatre.light === 'dark');
@@ -898,6 +949,7 @@ export class View {
     if (live && !this.arranging) {
       this.crew.update(state, dt, this.time);
       this.updateShows(dt);
+      this.updateBand(state, dt);
       this.weather.update(dt, this.time);
     }
     if (state.theme !== this.theme) {
@@ -1992,6 +2044,10 @@ function moveShow(root: THREE.Group, { x, y, flip }: Item, kind: PlayKind, k: nu
 }
 
 /** 店裡的人和家具一樣縮小一點；試衣間和演故事時維持原來的大小 */
+/** 演奏的小舞台放哪裡，每種手機都看得到：平常在右邊人行道；有露台的店放在露台後面那塊空地 */
+const bandAt = ({ width, outer, terrace }: Layout): [number, number, number] => (terrace ? [width + 2.3, -0.3, 2.2] : [outer + 0.86, -0.3, 7.1]);
+const BULBS = new THREE.MeshBasicMaterial({ vertexColors: true });
+
 function shopPerson(look: Look): Person {
   const person = new Person(look, 'shop');
   person.scale.setScalar(SHOP_SCALE);
