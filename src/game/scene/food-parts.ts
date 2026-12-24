@@ -28,14 +28,14 @@ export const turn = (s: Shape, profile: Profile, color: string, at: Vec = O): Sh
 export function petals(color: string, rim: string, r = 0.2, count = 10): Shape {
   const s = new Shape().tube(r * 0.86, r * 0.6, 0.022, color, {}, 20);
   around(count, (a) => s.ball(r * 0.2, 0.012, r * 0.2, rim, { at: [Math.sin(a) * r * 0.86, 0.018, Math.cos(a) * r * 0.86] }, 8));
-  return s;
+  return s.ware();
 }
 
 /** 高腳蛋糕架；h 是檯面高度 */
 export function stand(color: string, rim: string, h = 0.1, r = 0.19): Shape {
   const s = turn(new Shape(), [[r * 0.58, 0], [r * 0.53, 0.014], [0.035, 0.03], [0.026, h * 0.55], [0.045, h - 0.02], [r, h - 0.012], [r, h], [0.001, h]], color);
   around(14, (a) => s.ball(r * 0.095, 0.022, r * 0.095, rim, { at: [Math.sin(a) * r, h - 0.012, Math.cos(a) * r] }, 6));
-  return s;
+  return s.ware();
 }
 
 /** 兩邊有把手的托盤 */
@@ -43,7 +43,7 @@ export function tray(w: number, d: number, color = WOOD): Shape {
   const edge = '#a86f3b';
   const s = new Shape().box(w, 0.02, d, color, {}, 0.008).box(w, 0.018, 0.014, edge, { at: [0, 0.014, d / 2 - 0.007] }, 0).box(w, 0.018, 0.014, edge, { at: [0, 0.014, 0.007 - d / 2] }, 0);
   for (const side of [-1, 1]) s.ring(0.032, 0.008, edge, { at: [side * (w / 2), 0.02, 0], rot: [0, Math.PI / 2, 0] }, Math.PI);
-  return s;
+  return s.ware();
 }
 
 export function berry(s: Shape, x: number, y: number, z: number, size = 1): Shape {
@@ -61,10 +61,10 @@ export function swirl(s: Shape, y: number, r: number, h: number, color = WHITE, 
 
 export function spoon(s: Shape, at: Vec, turnBy: number, color = GOLD): Shape {
   const one = new Shape().box(0.012, 0.008, 0.13, color, { at: [0, 0, -0.05] }, 0).ball(0.02, 0.008, 0.03, color, { at: [0, 0.005, 0.03] }, 8);
-  return s.put(one, { at, rot: [0, turnBy, 0] });
+  return s.put(one.ware(), { at, rot: [0, turnBy, 0] });
 }
 
-export const straw = (s: Shape, color: string, at: Vec, h = 0.2, lean = -0.2, r = 0.014): Shape => s.tube(r, r, h, color, { at, rot: [0, 0, lean] }, 8);
+export const straw = (s: Shape, color: string, at: Vec, h = 0.2, lean = -0.2, r = 0.014): Shape => s.tube(r, r, h, color, { at, rot: [0, 0, lean] }, 8).mark(0);
 
 /** 水果切片 */
 export const slice = (s: Shape, skin: string, inside: string, at: Vec, rot: Vec = [Math.PI / 2, 0, 0.3], r = 0.062): Shape =>

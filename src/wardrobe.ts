@@ -26,6 +26,7 @@ import {
   type Slot,
 } from './game/outfits.ts';
 import type { View } from './game/view.ts';
+import { ask } from './dialog.ts';
 
 type Tab = 'body' | 'hair' | 'face' | 'build' | Slot;
 const TABS: Record<Tab, string> = { body: '👗 服裝', hair: '💇 髮型', face: '😊 臉', build: '🧍 身材膚色', hat: '🎀 頭飾', glasses: '👓 眼鏡', back: '🪽 背飾' };
@@ -55,7 +56,7 @@ export class Wardrobe {
   constructor(host: WardrobeHost) {
     this.host = host;
     this.look = host.looks().me;
-    $('wardrobe-buy').addEventListener('click', () => this.buy());
+    $('wardrobe-buy').addEventListener('click', () => void this.buy());
   }
 
   open(): void {
@@ -101,11 +102,12 @@ export class Wardrobe {
     return this.host.save(price, { looks: { ...this.host.looks(), [this.role]: this.look }, owned });
   }
 
-  private buy(): void {
+  private async buy(): Promise<void> {
     const items = this.unpaid();
     const price = this.cost();
     if (items.length === 0 || price > this.host.coins()) return;
-    if (!confirm(`要花 ${price} 金幣買「${items.map(nameOf).join('、')}」嗎？買過一次，店裡每個人都能穿。`)) return;
+    const sure = await ask(`買「${items.map(nameOf).join('、')}」嗎？`, { icon: '👗', yes: `🪙 ${price} 買下`, note: `買過一次，店裡每個人都能穿｜買完還剩 🪙 ${this.host.coins() - price}` });
+    if (!sure || price > this.host.coins()) return;
     this.keep(price, items);
     this.show();
   }

@@ -309,7 +309,7 @@ export function setWare(next: WareId): boolean {
 }
 
 export function classicPlate(): Shape {
-  return new Shape().tube(0.19, 0.12, 0.03, WHITE).tube(0.15, 0.15, 0.032, '#ffd9e2');
+  return new Shape().tube(0.19, 0.12, 0.03, WHITE).tube(0.15, 0.15, 0.032, '#ffd9e2').ware();
 }
 
 /** 甜點的盤子 */
@@ -317,18 +317,21 @@ export function warePlate(id: WareId = ware): Shape {
   if (id === 'classic') return classicPlate();
   const s = new Shape();
   SETS[id].plate(s);
-  return s;
+  return s.ware();
 }
 
 /** 一杯熱飲：杯墊、杯子和裡面的飲料；color 是白瓷組的杯子顏色 */
 export function wareCup(color: string, drink: string, id: WareId = ware): Shape {
-  if (id === 'classic') return new Shape().tube(0.2, 0.13, 0.025, WHITE).tube(0.125, 0.085, 0.17, color, { at: [0, 0.025, 0] }).tube(0.11, 0.11, 0.006, drink, { at: [0, 0.192, 0] }).ring(0.05, 0.016, color, { at: [0.14, 0.11, 0] });
+  if (id === 'classic') return new Shape().tube(0.2, 0.13, 0.025, WHITE).tube(0.125, 0.085, 0.17, color, { at: [0, 0.025, 0] }).ware().tube(0.11, 0.11, 0.006, drink, { at: [0, 0.192, 0] }).mark(3).ring(0.05, 0.016, color, { at: [0.14, 0.11, 0] }).mark(0);
   const s = new Shape();
   SETS[id].mat(s);
+  s.ware();
   const mug = new Shape();
   SETS[id].mug(mug);
+  mug.ware();
   if (id === 'brick') mug.box(0.168, 0.004, 0.168, drink, { at: [0, 0.17, 0] }, 0);
   else mug.tube(0.094, 0.094, 0.004, drink, { at: [0, 0.171, 0] }, id === 'star' ? 5 : 20);
+  mug.mark(3);
   return s.put(mug, { at: [0, MAT_TOP, 0], rot: [0, FACES[id] ?? 0, 0] });
 }
 
@@ -337,6 +340,7 @@ export function onMat(dish: Shape, id: WareId = ware): Shape {
   if (id === 'classic') return dish;
   const s = new Shape();
   SETS[id].mat(s);
+  s.ware();
   return s.put(dish, { at: [0, MAT_TOP, 0] });
 }
 

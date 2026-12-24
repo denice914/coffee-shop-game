@@ -22,6 +22,7 @@ import { builder } from './builds.ts';
 import { FACE_RECIPES, IRIS_CELL, reshape, repaint } from './faces.ts';
 import { WIG_STYLES, hairMap, wigGeometry } from './wigs.ts';
 import { FoodSpot } from './food.ts';
+import { smooth, type Bite } from './meal.ts';
 import type { ItemId } from '../menu.ts';
 import { fabricOf } from './fabrics.ts';
 import { personMaterial, type Fabric, type Finish } from './finish.ts';
@@ -69,6 +70,9 @@ const IDLE_FACES: Mood[] = ['smile', 'calm', 'wink', 'calm', 'smile', 'wow', 'ca
 const ALL = AVATARS;
 /** 自製服裝照這個人的身體尺寸做 */
 const MODEL: AvatarName = 'vivi';
+
+/** 嘴巴離頭的關節多高、多前面 */
+const MOUTH: [number, number, number] = [0, 0.08, 0.2];
 
 /** 沙發坐墊的高度 */
 const SEAT_HEIGHT = 0.5;
@@ -838,6 +842,28 @@ export interface Pose {
   headTurn?: number;
   /** 動作開始了幾秒；鞠躬、轉圈這種有頭有尾的動作要用 */
   since?: number;
+  /** 正在吃的這一口 */
+  meal?: Bite | null;
+}
+
+/** 叉子和叉起來的那一口；大家共用模型 */
+let forkModel: THREE.BufferGeometry | null = null;
+let biteModel: THREE.BufferGeometry | null = null;
+function fork(): { group: THREE.Group; bite: THREE.Mesh } {
+  forkModel ??= new Shape()
+    .box(0.03, 0.02, 0.11, '#ff7f9f', { at: [0, 0, 0.07] }, 0.009)
+    .box(0.018, 0.014, 0.07, '#ffd45e', { at: [0, 0, -0.015] }, 0.004)
+    .box(0.056, 0.014, 0.03, '#ffd45e', { at: [0, 0, -0.065] }, 0.004)
+    .box(0.013, 0.012, 0.05, '#ffd45e', { at: [-0.021, 0, -0.1] }, 0)
+    .box(0.013, 0.012, 0.05, '#ffd45e', { at: [0, 0, -0.1] }, 0)
+    .box(0.013, 0.012, 0.05, '#ffd45e', { at: [0.021, 0, -0.1] }, 0)
+    .geometry();
+  biteModel ??= new Shape().box(0.075, 0.05, 0.065, '#ffd88a', { at: [0, 0.005, -0.1] }, 0.018).ball(0.032, 0.02, 0.03, '#fff6ea', { at: [0, 0.06, -0.1] }, 8).geometry();
+  const group = new THREE.Group();
+  const bite = new THREE.Mesh(biteModel, solid);
+  group.add(new THREE.Mesh(forkModel, solid), bite);
+  group.scale.setScalar(1.25);
+  return { group, bite };
 }
 
 export class Person extends THREE.Group {
@@ -1111,7 +1137,76 @@ export class Person extends THREE.Group {
     this.tray.scale.set(1.12, 1.12, two ? 1.75 : 1.12);
   }
 
+  private fork: ReturnType<typeof fork> | null = null;
+  /** 正在端杯子喝；喝完要把手上的杯子收掉 */
+  private drinking = false;
+
+  /** 吃一口：手從盤子到嘴邊再放下。叉子和杯子跟著手走 */
+  private dine(meal: Bite | null): void {
+    const using = meal?.how === 'eat';
+    if (this.fork) this.fork.group.visible = using;
+    if (this.drinking && meal?.how !== 'lift') {
+      this.hands[0]!.show(null);
+      this.drinking = false;
+    }
+    if (!meal) return;
+    const { bones } = this;
+    const { how, p } = meal;
+    // 0 是手在盤子邊，1 是到嘴邊
+    const up = how === 'sip' ? smooth(0.12, 0.34, p) * (1 - smooth(0.72, 0.94, p)) : smooth(0.26, 0.5, p) * (1 - smooth(0.7, 0.93, p));
+    for (const [side, sign] of [['left', 1], ['right', -1]] as const) {
+      const arm = bones[`${side}UpperArm`]!;
+      const elbow = bones[`${side}LowerArm`]!;
+      if (how === 'sip') {
+        arm.rotation.set(-0.72 - up * 0.12, 0, -sign * 0.16);
+        elbow.rotation.set(-0.62, 0, 0);
+      } else if (how === 'lift' || sign === -1) {
+        arm.rotation.set(-0.62 - up * 0.38, 0, -sign * (0.1 + up * 0.16));
+        elbow.rotation.set(-0.72 - up * 1.12, 0, 0);
+      } else {
+        arm.rotation.set(-0.6, 0, -0.06);
+        elbow.rotation.set(-0.55, 0, 0);
+      }
+    }
+    const spine = bones.spine!.rotation;
+    const head = bones.head!.rotation;
+    if (how === 'sip') {
+      spine.x += up * 0.2;
+      head.x += up * 0.16;
+    } else if (how === 'lift') head.x -= smooth(0.45, 0.6, p) * (1 - smooth(0.7, 0.85, p)) * 0.2;
+    else {
+      spine.x += (1 - up) * 0.07;
+      head.x += (1 - up) * 0.12;
+    }
+    if (how === 'sip') return;
+    // 嘴巴的位置：跟著頭走
+    const mouth = this.body.worldToLocal(bones.head!.getWorldPosition(new THREE.Vector3()));
+    const at = new THREE.Vector3(how === 'lift' ? 0 : -0.1, 0.6, 0.44).lerp(new THREE.Vector3(0, mouth.y + MOUTH[1], mouth.z + MOUTH[2] + (how === 'lift' ? 0.13 : 0.1)), up);
+    if (how === 'lift') {
+      const cup = this.hands[0]!;
+      cup.show(up > 0.02 ? meal.item : null);
+      cup.position.copy(at);
+      cup.position.y -= 0.1;
+      cup.rotation.x = -up * 0.35;
+      cup.scale.setScalar(0.95);
+      this.drinking = true;
+      return;
+    }
+    if (!this.fork) this.body.add((this.fork = fork()).group);
+    const { group, bite } = this.fork;
+    group.visible = true;
+    group.position.copy(at);
+    // 叉子頭先朝盤子，舉起來後朝嘴巴
+    group.rotation.set(0.5 + up * 0.35, Math.PI * (1 - up), 0);
+    bite.visible = p > 0.24 && p < 0.58;
+  }
+
   animate(time: number, pose: Pose): void {
+    this.pose(time, pose);
+    if (this.mesh) this.dine(pose.meal ?? null);
+  }
+
+  private pose(time: number, pose: Pose): void {
     const { mesh, bones } = this;
     if (!mesh) return;
     const t = time + this.phase;

@@ -43,6 +43,30 @@ export class Shape {
     return this;
   }
 
+  /** 到目前為止的零件都是餐具，吃不掉（food.ts 的吃東西效果用） */
+  ware(): this {
+    for (const { userData } of this.parts) userData.food ??= 0;
+    return this;
+  }
+
+  /** 最後加的 count 個零件是什麼：0 餐具、1 食物、2 裝在杯子裡的飲料、3 飲料的表面 */
+  mark(kind: 0 | 1 | 2 | 3, count = 1): this {
+    for (const { userData } of this.parts.slice(-count)) userData.food = kind;
+    return this;
+  }
+
+  /** 每個頂點屬於哪一種（mark 記下的），順序和 geometry() 一樣；沒記的當作 rest */
+  marks(rest: number): THREE.BufferAttribute {
+    const total = this.parts.reduce((sum, part) => sum + part.attributes.position!.count, 0);
+    const marks = new Float32Array(total);
+    let at = 0;
+    for (const { userData, attributes } of this.parts) {
+      const { count } = attributes.position!;
+      marks.fill((userData.food as number | undefined) ?? rest, at, (at += count));
+    }
+    return new THREE.Float32BufferAttribute(marks, 1);
+  }
+
   /** 衣服用的 Cloth 在這裡記下布邊在哪裡 */
   protected sew(_part: THREE.BufferGeometry, _from: THREE.BufferGeometry): void {}
 
@@ -132,7 +156,7 @@ export function picture(w: number, h: number, at: Vec, pw: number, ph: number, d
   return mesh;
 }
 
-export const HAND = '"PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+export const HAND = '"Cafe Sign", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif';
 
 function matrix(at: Vec, rot: Vec, scale: Vec): THREE.Matrix4 {
   return new THREE.Matrix4().compose(

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { PropId } from '../scenes.ts';
 import { stroller } from './folks.ts';
+import { drawRich } from '../icons.ts';
 import { HAND, Shape, picture, type Draw } from './shape.ts';
 
 const WOOD = '#c98a52';
@@ -35,9 +36,9 @@ function flower(s: Shape, x: number, y: number, z: number, size: number, petal: 
 const text = (ctx: CanvasRenderingContext2D, words: string, x: number, y: number, size: number, color: string) => {
   ctx.fillStyle = color;
   ctx.font = `bold ${size}px ${HAND}`;
-  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(words, x, y);
+  drawRich(ctx, words, x, y, size);
+  ctx.textAlign = 'center';
 };
 
 /** 橫幅：緞帶底、兩端剪成燕尾 */

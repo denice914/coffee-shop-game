@@ -51,21 +51,23 @@
     <div id="fade"></div>
     <div id="emotes" hidden></div>
     <div id="dock" hidden>
-      <button data-station="drink"><i>☕</i><b>飲品製作</b></button>
-      <button data-station="dessert"><i>🍰</i><b>甜點製作</b></button>
+      <button data-station="drink"><i id="dock-drink"></i><b>飲品製作</b></button>
+      <button data-station="dessert"><i id="dock-dessert"></i><b>甜點製作</b></button>
     </div>
     <div id="picker" hidden></div>
     <div id="art" hidden></div>
 
-    <div id="title" class="overlay">
-      <div class="card">
-        <h1>☕ 咖啡店</h1>
+    <div id="title">
+      <div class="side">
+        <div class="board"><small id="title-kind">咖啡店</small><h1 id="title-name"></h1></div>
         <p id="title-info"></p>
-        <button id="play" class="big"></button>
-        <button id="title-wardrobe" class="big second" hidden>人物造型 🎁</button>
+        <div class="row">
+          <button id="play" class="big"></button>
+          <button id="title-wardrobe" class="big second" hidden>👗 造型</button>
+        </div>
         <div id="coop-buttons" class="row">
-          <button id="coop-host" class="big second">👫 雙人：我開店</button>
-          <button id="coop-join" class="big second">👫 加入朋友的店</button>
+          <button id="coop-host" class="big cream">🤝 雙人：我開店</button>
+          <button id="coop-join" class="big cream">🤝 加入朋友的店</button>
         </div>
         <p class="links">
           <button id="leave-coop" class="link" hidden>回單人模式</button>
@@ -104,6 +106,20 @@
           <button id="help-next" class="big">下一頁</button>
         </div>
         <p><button id="help-skip" class="link">跳過教學</button></p>
+      </div>
+    </div>
+
+    <!-- 遊戲自己的小視窗：問要不要買、告訴玩家一件事 -->
+    <div id="dialog" class="overlay" hidden>
+      <div class="card" role="dialog" aria-labelledby="dialog-text">
+        <div id="dialog-icon"></div>
+        <p id="dialog-text"></p>
+        <input id="dialog-input" type="text" autocomplete="off" aria-labelledby="dialog-text" hidden />
+        <p id="dialog-note"></p>
+        <div class="row">
+          <button id="dialog-no" class="big plain"></button>
+          <button id="dialog-yes" class="big"></button>
+        </div>
       </div>
     </div>
 
@@ -178,13 +194,22 @@
     </div>
 
     <div id="result" class="overlay" hidden>
-      <div class="card">
-        <h2 id="result-title"></h2>
-        <table id="result-table"></table>
-        <p id="result-note"></p>
-        <div class="row">
-          <button id="to-diary" class="big second">📔 今天的日記</button>
-          <button id="to-evening" class="big">打烊收店</button>
+      <div id="result-box">
+        <div class="paper">
+          <p id="result-shop"></p>
+          <h2 id="result-title"></h2>
+          <table id="result-table"></table>
+          <p class="thanks">謝謝光臨，明天見</p>
+          <b id="result-stamp"></b>
+        </div>
+        <div class="card">
+          <div id="result-stats"></div>
+          <ul id="result-news"></ul>
+          <p id="result-note"></p>
+          <div class="row">
+            <button id="to-diary" class="big second">📔 今天的日記</button>
+            <button id="to-evening" class="big">打烊收店</button>
+          </div>
         </div>
       </div>
     </div>

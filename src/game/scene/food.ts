@@ -6,7 +6,8 @@ import type { WareId } from '../ware.ts';
 import { cupBadge } from './brand.ts';
 import { FANCY, type Badge } from './food-fancy.ts';
 import { LEARNED } from './food-learned.ts';
-import { Shape } from './shape.ts';
+import { solidMaterial, type Eaten } from './finish.ts';
+import { Shape, solid } from './shape.ts';
 import { CUP_TOP, badgeSpot, currentWare, onMat, setWare, wareCup, warePlate, wareTray, wareDirty } from './ware.ts';
 
 const plate = (): Shape => warePlate();
@@ -25,15 +26,16 @@ function glass(layers: string[], straw: string): Shape {
   const s = new Shape();
   const h = 0.25 / layers.length;
   const radius = (y: number) => 0.085 + (y / 0.25) * 0.035;
-  layers.forEach((color, i) => s.tube(radius((i + 1) * h), radius(i * h), h, color, { at: [0, i * h, 0] }));
-  return s.tube(0.128, 0.128, 0.018, '#ffffff', { at: [0, 0.25, 0] }).tube(0.014, 0.014, 0.2, straw, { at: [0.03, 0.25, 0], rot: [0, 0, -0.2] }, 8);
+  layers.forEach((color, i) => s.tube(radius((i + 1) * h), radius(i * h), h, color, { at: [0, i * h, 0] }).mark(2));
+  return s.tube(0.128, 0.128, 0.018, '#ffffff', { at: [0, 0.25, 0] }).tube(0.014, 0.014, 0.2, straw, { at: [0.03, 0.25, 0], rot: [0, 0, -0.2] }, 8).mark(0, 2);
 }
 
 /** 水果切片，立在杯緣 */
 const slice = (s: Shape, skin: string, inside: string, x = -0.11, y = 0.27): Shape =>
   s
     .tube(0.072, 0.072, 0.022, skin, { at: [x, y, 0.02], rot: [Math.PI / 2, 0, 0.3] })
-    .tube(0.056, 0.056, 0.026, inside, { at: [x, y, 0.018], rot: [Math.PI / 2, 0, 0.3] });
+    .tube(0.056, 0.056, 0.026, inside, { at: [x, y, 0.018], rot: [Math.PI / 2, 0, 0.3] })
+    .mark(0, 2);
 
 /** 拉花愛心 */
 const heart = (s: Shape, y: number): Shape =>
@@ -50,9 +52,11 @@ const MODELS: Record<ItemId, () => Shape> = {
     const s = new Shape()
       .tube(0.115, 0.08, 0.14, '#ff5a36')
       .tube(0.125, 0.115, 0.12, '#ffb52e', { at: [0, 0.14, 0] })
+      .mark(2, 2)
       .tube(0.135, 0.135, 0.02, '#ffffff', { at: [0, 0.26, 0] })
       .tube(0.014, 0.014, 0.2, '#29b6f6', { at: [0.03, 0.26, 0], rot: [0, 0, -0.2] }, 8)
-      .tube(0.07, 0.07, 0.02, '#ff9800', { at: [-0.11, 0.25, 0.03], rot: [Math.PI / 2, 0, 0.3] });
+      .tube(0.07, 0.07, 0.02, '#ff9800', { at: [-0.11, 0.25, 0.03], rot: [Math.PI / 2, 0, 0.3] })
+      .mark(0, 3);
     return s;
   },
   cookie: () => {
@@ -88,8 +92,10 @@ const MODELS: Record<ItemId, () => Shape> = {
       .tube(0.1, 0.09, 0.11, '#f3e3cc')
       .tube(0.105, 0.1, 0.06, '#c99a6e', { at: [0, 0.11, 0] })
       .tube(0.108, 0.105, 0.06, '#7a4a2a', { at: [0, 0.17, 0] })
+      .mark(2, 3)
       .tube(0.11, 0.11, 0.012, '#fff6e8', { at: [0, 0.23, 0] })
-      .ring(0.055, 0.016, '#dff3ff', { at: [0.12, 0.13, 0] });
+      .ring(0.055, 0.016, '#dff3ff', { at: [0.12, 0.13, 0] })
+      .mark(0);
     return s.ball(0.028, 0.008, 0.03, '#c98a52', { at: [-0.018, 0.243, -0.01], rot: [0, 0.6, 0] }, 8).ball(0.028, 0.008, 0.03, '#c98a52', { at: [0.018, 0.243, -0.01], rot: [0, -0.6, 0] }, 8).tube(0.001, 0.03, 0.008, '#c98a52', { at: [0, 0.239, 0.022], rot: [Math.PI, 0, 0] }, 3);
   },
   cappuccino: () => {
@@ -99,6 +105,9 @@ const MODELS: Record<ItemId, () => Shape> = {
           .tube(0.21, 0.16, 0.022, '#7fd3c8')
           .tube(0.15, 0.09, 0.12, '#7fd3c8', { at: [0, 0.022, 0] })
           .ring(0.045, 0.016, '#7fd3c8', { at: [0.16, 0.09, 0] })
+          .ware()
+          .tube(0.132, 0.132, 0.004, '#8a5633', { at: [0, 0.139, 0] })
+          .mark(3)
           .ball(0.14, 0.07, 0.14, '#fffaf0', { at: [0, 0.14, 0] })
       : cup('', '#fffaf0').ball(0.105, 0.07, 0.105, '#fffaf0', { at: [0, CUP_TOP - 0.005, 0] });
     const top = isClassic() ? 0.205 : 0.252;
@@ -107,7 +116,7 @@ const MODELS: Record<ItemId, () => Shape> = {
   },
   mocha: () => {
     // 粗馬克杯，鮮奶油擠成三層，淋巧克力醬、插一片巧克力
-    const s = (isClassic() ? new Shape().tube(0.12, 0.11, 0.2, '#8a4b2a').ring(0.06, 0.022, '#8a4b2a', { at: [0.13, 0.1, 0] }).tube(0.105, 0.105, 0.006, '#4a2412', { at: [0, 0.2, 0] }) : cup('', '#4a2412'))
+    const s = (isClassic() ? new Shape().tube(0.12, 0.11, 0.2, '#8a4b2a').ring(0.06, 0.022, '#8a4b2a', { at: [0.13, 0.1, 0] }).ware().tube(0.105, 0.105, 0.006, '#4a2412', { at: [0, 0.2, 0] }).mark(3) : cup('', '#4a2412'))
       .ball(0.1, 0.045, 0.1, '#ffffff', { at: [0, 0.225, 0] }, 12)
       .ball(0.07, 0.04, 0.07, '#ffffff', { at: [0, 0.27, 0] }, 12)
       .ball(0.035, 0.035, 0.035, '#ffffff', { at: [0, 0.31, 0] }, 10)
@@ -123,12 +132,12 @@ const MODELS: Record<ItemId, () => Shape> = {
   },
   bubbleTea: () => {
     const s = glass(['#b87a4b', '#d9a577', '#e9c39c'], '#ff6f91');
-    for (let i = 0; i < 12; i++) s.ball(0.02, 0.02, 0.02, '#2d1710', { at: [Math.cos(i * 2.4) * 0.083, 0.025 + (i % 3) * 0.028, Math.sin(i * 2.4) * 0.083] }, 7);
+    for (let i = 0; i < 12; i++) s.ball(0.02, 0.02, 0.02, '#2d1710', { at: [Math.cos(i * 2.4) * 0.083, 0.025 + (i % 3) * 0.028, Math.sin(i * 2.4) * 0.083] }, 7).mark(2);
     return s;
   },
   lemonade: () => {
     const s = slice(glass(['#fff27a', '#fff8b8', '#e4fbff'], '#3fbf8f'), '#ffd91f', '#fff6a0');
-    for (const [x, y, z] of [[0.05, 0.1, 0.085], [-0.04, 0.16, 0.1], [0.01, 0.05, 0.088]] as const) s.ball(0.013, 0.013, 0.013, '#ffffff', { at: [x, y, z] }, 6);
+    for (const [x, y, z] of [[0.05, 0.1, 0.085], [-0.04, 0.16, 0.1], [0.01, 0.05, 0.088]] as const) s.ball(0.013, 0.013, 0.013, '#ffffff', { at: [x, y, z] }, 6).mark(2);
     return s;
   },
   berryShake: () => {
@@ -154,6 +163,7 @@ const MODELS: Record<ItemId, () => Shape> = {
   cupcake: () => {
     const s = new Shape().tube(0.12, 0.085, 0.11, '#57c7e8');
     for (let i = 0; i < 10; i++) s.box(0.014, 0.11, 0.012, '#ffffff', { at: [Math.cos(i * 0.63) * 0.105, 0, Math.sin(i * 0.63) * 0.105], rot: [0, -i * 0.63, 0] }, 0);
+    s.ware();
     s.ball(0.135, 0.06, 0.135, '#ffb3cf', { at: [0, 0.13, 0] }).ball(0.1, 0.055, 0.1, '#ffc9dd', { at: [0, 0.185, 0] }).ball(0.06, 0.045, 0.06, '#ffe0eb', { at: [0, 0.23, 0] }, 10);
     return s.ball(0.032, 0.032, 0.032, '#ff2d4f', { at: [0, 0.285, 0] }, 8);
   },
@@ -162,6 +172,7 @@ const MODELS: Record<ItemId, () => Shape> = {
       .tube(0.1, 0.07, 0.02, '#bfe9ff')
       .tube(0.022, 0.03, 0.06, '#bfe9ff', { at: [0, 0.02, 0] }, 10)
       .tube(0.15, 0.06, 0.08, '#d6f2ff', { at: [0, 0.08, 0] })
+      .ware()
       .ball(0.075, 0.07, 0.075, '#ff9fc0', { at: [-0.065, 0.19, 0.02] }, 10)
       .ball(0.075, 0.07, 0.075, '#fff3cf', { at: [0.065, 0.19, 0.02] }, 10)
       .ball(0.075, 0.07, 0.075, '#8a5233', { at: [0, 0.255, -0.01] }, 10)
@@ -213,6 +224,9 @@ export function setCupStyle(cup: CupId, color: string): void {
   cache.clear();
 }
 
+/** 現在這道飲料是用有把手的杯子裝的，可以端起來喝；其他的用吸管 */
+export const isMug = (item: ItemId): boolean => HOT.includes(item) && (tiers[item] ?? 1) === 1;
+
 /** 換餐具組 */
 export function useWare(ware: WareId): void {
   if (setWare(ware)) cache.clear();
@@ -237,34 +251,91 @@ function modelOf(item: ItemId, tier: Tier = 1): Shape {
   return fancy || (MENU[item].station === 'drink' && !HOT.includes(item)) ? onMat(s) : s;
 }
 
-const cache = new Map<string, THREE.BufferGeometry>();
+interface Food {
+  geometry: THREE.BufferGeometry;
+  /** 吃得掉的部分：離中心最遠多遠、最高和最低 */
+  reach: number;
+  top: number;
+  low: number;
+}
+const cache = new Map<string, Food>();
+
+/** 合併成一個模型，順便記下哪些是吃得掉的；rest 是沒特別註明的零件當作什麼 */
+function bake(shape: Shape, rest: number): Food {
+  const geometry = shape.geometry();
+  const marks = shape.marks(rest);
+  geometry.setAttribute('food', marks);
+  const { array } = geometry.attributes.position!;
+  let [reach, top, low] = [0.05, 0, 1];
+  for (let i = 0; i < marks.count; i++) {
+    if (marks.array[i] === 0) continue;
+    const [x, y, z] = [array[i * 3]!, array[i * 3 + 1]!, array[i * 3 + 2]!];
+    reach = Math.max(reach, Math.hypot(x, z));
+    top = Math.max(top, y);
+    low = Math.min(low, y);
+  }
+  return { geometry, reach, top, low };
+}
 
 /** 一個可以放餐點的位置；內容改變時只換網格。 */
 export class FoodSpot extends THREE.Group {
   private shown = '';
   private mesh: THREE.Mesh | null = null;
+  private food: Food | null = null;
+  private drink = false;
+  private plain = true;
+  /** 正在吃的材質，每個位置一份；沒人在吃就用大家共用的 */
+  private eaten: (Eaten & { material: THREE.Material }) | null = null;
 
   show(item: ItemId | null): void {
     const tier = (item && tiers[item]) || 1;
-    this.swap(item && `${item}-${tier}-${currentWare()}`, () => modelOf(item!, tier));
+    this.drink = item !== null && MENU[item].station === 'drink';
+    this.plain = tier === 1;
+    // 精緻款的飲料沒有分開標記，整杯都當作裝著的飲料
+    this.swap(item && `${item}-${tier}-${currentWare()}`, () => bake(modelOf(item!, tier), this.drink && tier > 1 ? 2 : 1));
+  }
+
+  /** 杯子被端起來喝，桌上的先藏起來 */
+  lift(up: boolean): void {
+    if (this.mesh) this.mesh.visible = !up;
+  }
+
+  /** 吃掉幾成（0 到 1）；side 是客人坐在哪一邊：-1 左、1 右 */
+  eat(amount: number, side = -1): void {
+    const { mesh, food } = this;
+    if (!mesh || !food) return;
+    if (amount <= 0) {
+      if (mesh.material !== solid) mesh.material = solid;
+      return;
+    }
+    if (!this.eaten) {
+      const parts: Eaten = { how: { value: new THREE.Vector4() }, from: { value: new THREE.Vector3() } };
+      this.eaten = { ...parts, material: solidMaterial(parts) };
+    }
+    const { how, from, material } = this.eaten;
+    // 精緻款的杯子有很多裝飾，褪色淡一點，不然整個變白
+    how.value.set(amount, !this.drink ? 0 : this.plain ? 0.8 : 0.5, food.top, food.low);
+    // 從客人那邊、稍微偏向鏡頭的方向咬進去，畫面上才看得出來
+    from.value.set(side * 0.62, 0.78, food.reach);
+    mesh.material = material;
   }
 
   /** 端東西的托盤 */
   showTray(on: boolean): void {
-    this.swap(on && `tray-${currentWare()}`, wareTray);
+    this.swap(on && `tray-${currentWare()}`, () => bake(wareTray(), 0));
   }
 
-  private swap(next: string | false | null, make: () => Shape): void {
+  private swap(next: string | false | null, make: () => Food): void {
     const key = next || '';
     if (key === this.shown) return;
     this.shown = key;
     if (this.mesh) this.remove(this.mesh);
     this.mesh = null;
     if (!key) return;
-    let geometry = cache.get(key);
-    if (!geometry) cache.set(key, (geometry = make().geometry()));
-    this.mesh = new Shape().ball(0.01, 0.01, 0.01, '#fff').mesh();
-    this.mesh.geometry = geometry;
+    this.food = cache.get(key) ?? make();
+    cache.set(key, this.food);
+    this.mesh = new THREE.Mesh(this.food.geometry, solid);
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.add(this.mesh);
   }
 }

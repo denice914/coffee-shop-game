@@ -71,7 +71,7 @@ export class Coop {
     this.reset();
     this.note = note;
     $('link').hidden = false;
-    $('link-title').textContent = this.role === 'host' ? '👫 雙人：我開店' : '👫 加入朋友的店';
+    $('link-title').textContent = this.role === 'host' ? '🤝 雙人：我開店' : '🤝 加入朋友的店';
     $('link-retry').hidden = true;
     if (this.role === 'guest') return this.scanOffer();
     this.say('正在產生連線碼…');

@@ -37,6 +37,9 @@ npm run dev
 |---|---|
 | `src/game/sim.ts` | 遊戲規則，不碰畫面和網路；P2 由店長的手機執行 |
 | `src/game/menu.ts` | 餐點、價格、組合時間和解鎖的日子 |
+| `src/game/pictures.ts`、`icons.ts` | 餐點和原料的小圖（遊戲自己的模型拍的）、介面圖示；圖集在 `src/assets/`，換了餐點模型、用了新的圖示或新的字，就重跑 `tools/icons/food.mjs`、`tools/icons/emoji.mjs`、`tools/font/subset.mjs` |
+| `src/dialog.ts`、`receipt.ts`、`purse.ts` | 遊戲自己的小視窗（取代瀏覽器跳窗）、打烊的收據、金幣飛進錢包 |
+| `src/game/scene/meal.ts` | 客人吃東西的節奏：拿叉子、端杯子、用吸管，和每道餐點剩多少；咬掉的效果在 `scene/finish.ts` 的 `BITES` |
 | `src/game/kitchen.ts` | 原料、備料、機器和配方；每道餐點要用什麼、店員整份自動做的算法；機器模型在 `scene/machines.ts` |
 | `src/game/layout.ts` | 店內座標、各擴建等級的房間和預設擺法、家具的佔地和擺放規則（含牆面和吧台上能掛、能擺的位置） |
 | `src/game/furniture.ts` | 家具目錄（價格、佔地、舒適度、解鎖條件）和舒適度加成；新增家具或風格從這裡開始 |
@@ -113,5 +116,7 @@ npm run dev
 | 素材 | 來源 | 授權 | 用途與修改 |
 | --- | --- | --- | --- |
 | 九個人物：vivi、fumiriya、victoria、darkness、neko、boy、shibu、shino、vita | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/tree/master/vroid/beta)（VRoid 範例模型） | CC0（依各 VRM 檔內的授權欄位） | 店長、店員、客人；改成 Q 版比例、合併並縮小貼圖 |
+| 介面圖示（`src/assets/emoji.webp`） | [microsoft/fluentui-emoji](https://github.com/microsoft/fluentui-emoji) | MIT（`public/licenses/fluent-emoji.txt`） | 只取用到的 3D 圖示，縮小後拼成一張圖集 |
+| 字型（`src/assets/cafe-round.woff2`） | [justfont/open-huninn-font](https://github.com/justfont/open-huninn-font)（jf open 粉圓） | SIL OFL 1.1（`public/licenses/cafe-round-font.txt`） | 只取遊戲用到的字，依授權規定改名為 Cafe Round |
 
 重新轉檔：`node tools/avatars/convert.mjs <放 .vrm 的資料夾>`，授權欄位不是 CC0 的檔案會被拒絕。

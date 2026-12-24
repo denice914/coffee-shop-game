@@ -20,6 +20,7 @@ export const FANCY_SWEETS = {
       make: () => {
         const s = new Shape().tube(0.15, 0.14, 0.1, '#ff6f91', {}, 20).ring(0.15, 0.012, WHITE, { at: [0, 0.1, 0], rot: [Math.PI / 2, 0, 0] }).tube(0.14, 0.14, 0.004, '#c04865', { at: [0, 0.098, 0] }, 18);
         around(8, (a) => s.ball(0.016, 0.016, 0.008, WHITE, { at: [Math.sin(a) * 0.146, 0.05, Math.cos(a) * 0.146], rot: [0, a, 0] }, 7));
+        s.ware();
         star(s, [-0.07, 0.15, 0], 0.068, '#e8a04c', [-0.25, 0.25, 0.2]);
         flower(s, [0.075, 0.16, 0.01], 0.06, '#ffd2dc', [-0.25, -0.2, 0]);
         for (const side of [-1, 1]) s.ball(0.034, 0.05, 0.014, '#7a4024', { at: [side * 0.022, 0.165, 0.06], rot: [-0.2, 0, side * 0.55] }, 9);
@@ -49,6 +50,7 @@ export const FANCY_SWEETS = {
     {
       make: () => {
         const s = turn(new Shape(), [[0.075, 0], [0.07, 0.014], [0.02, 0.026], [0.02, 0.05], [0.12, 0.07], [0.165, 0.1], [0.155, 0.1], [0.001, 0.078]], '#cdeefc');
+        s.ware();
         s.tube(0.062, 0.085, 0.1, '#ffd24a', { at: [0, 0.082, 0] }).tube(0.064, 0.069, 0.024, '#a8480f', { at: [0, 0.164, 0] });
         swirl(s, 0.09, 0.036, 0.075, WHITE, [-0.105, 0.02]);
         swirl(s, 0.186, 0.024, 0.045);
@@ -136,6 +138,7 @@ export const FANCY_SWEETS = {
         for (const y of [0.018, 0.045]) s.ring(0.132 + y * 0.6, 0.01, '#e0ad72', { at: [0, y, 0], rot: [Math.PI / 2, 0, 0] });
         s.ring(0.165, 0.014, '#e0ad72', { at: [0, 0.07, 0], rot: [Math.PI / 2, 0, 0] }).ring(0.15, 0.011, '#b87a42', { at: [0, 0.065, 0], rot: [0, 0.2, 0] }, Math.PI);
         for (let i = 0; i < 5; i++) s.box(0.1, 0.006, 0.1, i % 2 ? '#ff8fa8' : WHITE, { at: [Math.cos(i * 1.26) * 0.09, 0.07, Math.sin(i * 1.26) * 0.09], rot: [0.2 * Math.sin(i * 1.26), i * 1.26, 0.3] }, 0);
+        s.ware();
         return s.put(croissant(0.95), { at: [-0.02, 0.07, 0.04], rot: [0.1, 0.5, 0] }).put(croissant(0.9), { at: [0.03, 0.12, -0.03], rot: [0, -0.5, 0.15] });
       },
     },
@@ -158,6 +161,7 @@ export const FANCY_SWEETS = {
     {
       make: () => {
         const s = new Shape().tube(0.115, 0.08, 0.1, '#b28dff');
+        s.ware();
         petalRing(s, 12, 0.108, 0.06, [0.03, 0.045, 0.012], 0.35, '#cdb5ff');
         s.ball(0.115, 0.05, 0.115, '#ff9fc0', { at: [0, 0.12, 0] }, 14);
         petalRing(s, 7, 0.07, 0.13, [0.056, 0.05, 0.014], 0.75, '#ff7fa8');
@@ -173,6 +177,7 @@ export const FANCY_SWEETS = {
         const s = petals('#fff6fb', '#ffc6e0', 0.18, 9);
         s.tube(0.115, 0.085, 0.09, '#6fc7f2', { at: [0, 0.02, 0] });
         around(9, (a) => s.box(0.014, 0.09, 0.012, GOLD, { at: [Math.sin(a) * 0.103, 0.02, Math.cos(a) * 0.103], rot: [0, a, 0] }, 0));
+        s.ware();
         s.ball(0.125, 0.045, 0.125, '#ffd0e4', { at: [0, 0.125, 0] }, 14);
         for (const [x, z, r, h, roof] of [[0, -0.02, 0.042, 0.13, '#ff5c9a'], [-0.068, 0.02, 0.028, 0.085, '#8f7bff'], [0.068, 0.02, 0.028, 0.085, '#8f7bff']] as const) {
           s.tube(r, r, h, WHITE, { at: [x, 0.14, z] }, 12).ring(r, 0.007, '#ffd9ec', { at: [x, 0.14 + h, z], rot: [Math.PI / 2, 0, 0] }).tube(0.002, r * 1.35, h * 0.55, roof, { at: [x, 0.14 + h, z] }, 12);
@@ -190,6 +195,7 @@ export const FANCY_SWEETS = {
       make: () => {
         const s = new Shape().tube(0.07, 0.085, 0.02, '#bfe9ff', {}, 14).tube(0.02, 0.028, 0.03, '#bfe9ff', { at: [0, 0.02, 0] }, 10);
         s.ball(0.21, 0.045, 0.085, '#d6f2ff', { at: [0, 0.075, 0] }, 16);
+        s.ware();
         for (const side of [-1, 1]) for (let i = -3; i <= 3; i++) s.ball(0.034, 0.028, 0.024, Math.abs(i) === 3 ? '#8a6a2a' : '#ffe27a', { at: [i * 0.056, 0.1 + i * i * 0.005, side * 0.062] }, 7);
         (['#ff9fc0', '#fff3cf', '#8a5233'] as const).forEach((c, i) => {
           const x = (i - 1) * 0.105;
@@ -204,6 +210,7 @@ export const FANCY_SWEETS = {
       make: () => {
         const s = new Shape();
         turn(s, [[0.09, 0], [0.085, 0.014], [0.022, 0.026], [0.022, 0.045], [0.058, 0.064]], '#d6f2ff');
+        s.ware();
         ([['#ff4f7c', 0.062, 0.03, 0.062], [WHITE, 0.092, 0.03, 0.075], ['#e8a04c', 0.122, 0.026, 0.087], ['#ff9fc0', 0.148, 0.034, 0.097], [WHITE, 0.182, 0.03, 0.11]] as const).forEach(([c, y, h, r]) => s.tube(r, r - 0.012, h, c, { at: [0, y, 0] }, 16));
         s.ring(0.112, 0.008, '#d6f2ff', { at: [0, 0.213, 0], rot: [Math.PI / 2, 0, 0] });
         for (const [x, z, c] of [[-0.05, 0.03, '#ff9fc0'], [0.05, 0.03, '#9fe0c0'], [0, -0.04, '#fff3cf']] as const) s.ball(0.055, 0.052, 0.055, c, { at: [x, 0.245, z] }, 11);
@@ -232,6 +239,7 @@ export const FANCY_SWEETS = {
     {
       make: () => {
         const s = new Shape().tube(0.2, 0.2, 0.022, '#a8703c', {}, 22).ring(0.2, 0.01, '#7a4a24', { at: [0, 0.012, 0], rot: [Math.PI / 2, 0, 0] });
+        s.ware();
         s.tube(0.165, 0.135, 0.07, '#d98f45', { at: [0, 0.022, 0] }, 20);
         around(15, (a) => s.ball(0.024, 0.02, 0.022, '#efb062', { at: [Math.sin(a) * 0.158, 0.094, Math.cos(a) * 0.158] }, 7));
         petalRing(s, 11, 0.105, 0.088, [0.038, 0.034, 0.008], 0.9, '#ff8a6b');

@@ -787,12 +787,15 @@ function payCake(state: GameState, cake: CakeVisit, events: GameEvent[]): void {
   events.push({ kind: 'cake', amount, x: cake.x, y: cake.y });
 }
 
+/** 這位客人一共要吃幾秒 */
+export const eatingTime = ({ special }: Customer): number => EAT_SECONDS * (special ? SPECIALS[special].eat : 1);
+
 /** 餐點都到齊了就開動 */
 function startEating(state: GameState, customer: Customer, events: GameEvent[]): void {
   if (!customer.order.every((line) => line.served)) return;
   if (isWishing(customer, 'sweet')) grantWish(state, customer, events);
   nextStage(customer, 'eating');
-  customer.eating = EAT_SECONDS * (customer.special ? SPECIALS[customer.special].eat : 1);
+  customer.eating = eatingTime(customer);
   requestSong(state, customer, events);
 }
 

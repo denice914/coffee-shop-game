@@ -18,7 +18,8 @@ import { CASES, type MiniId } from './capsules.ts';
 import { setMinis } from './scene/minis.ts';
 import { KINDS, SHOP_SCALE, type ItemKind, type PlayKind } from './furniture.ts';
 import { shelved, type GoodsId } from './goods.ts';
-import type { ItemId, StationId } from './menu.ts';
+import { MENU, type ItemId, type StationId } from './menu.ts';
+import { drawRich } from './icons.ts';
 import { isReachable } from './nav.ts';
 import type { PetId, PetTreat } from './pets.ts';
 import type { PetOutfit } from './petwear.ts';
@@ -26,6 +27,7 @@ import { dayInfo, dayRandom, type Weather } from './calendar.ts';
 import { GUEST_IDS, REGULARS, SPECIALS } from './guests.ts';
 import { WeatherView } from './scene/weather.ts';
 import { Crew, type StaffId } from './scene/crew.ts';
+import { chewing, isLifted, mealOf } from './scene/meal.ts';
 import { FoodSpot, dirtyDishes, setCupStyle, setFoodTiers, useWare } from './scene/food.ts';
 import { ShelfGoods } from './scene/goods.ts';
 import { Overlay, bubbleAt, incidentAt } from './scene/overlay.ts';
@@ -211,9 +213,8 @@ function showcaseCart(): { group: THREE.Group; spots: FoodSpot[] } {
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.font = `bold 34px ${HAND}`;
-      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('🍰 今日甜點', w / 2, h / 2 + 2);
+      drawRich(ctx, `${MENU.cake.icon}今日甜點`, w / 2, h / 2 + 2, 34);
     }),
   );
   const spots = [-0.38, 0, 0.38].map((x) => {
@@ -240,9 +241,8 @@ function shipBox(): THREE.Group {
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.font = `bold 34px ${HAND}`;
-      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('🛵外送', w / 2, h / 2 + 2);
+      drawRich(ctx, '🛵外送', w / 2, h / 2 + 2, 34);
     }),
   );
   return group;
@@ -733,10 +733,33 @@ export class View {
   /** 大合照：店員和寵物都到前面來，原地的先藏起來 */
   private everyone = false;
 
-  /** 搭好舞台，等人物都準備好；cast 是要一起上台的玩家和店員 */
-  openScene(programme: Programme, state: GameState): Promise<unknown> {
+  /** 標題畫面：大家站在自己店裡揮手。舞台往右讓，左邊留給招牌和按鈕 */
+  private welcoming: { next: number; turn: number } | null = null;
+
+  /** 開始或收掉標題畫面的歡迎隊伍；friends 是一起站出來的熟客 */
+  welcome(state: GameState | null, friends: GuestId[] = []): void {
     this.closeScene();
-    const scene = sceneOf(programme);
+    this.welcoming = null;
+    if (!state) return;
+    if (this.stage.shop !== state.shop) this.setShop(state.shop);
+    void this.openScene({ kind: 'photo', icon: '☕', title: '', text: '', crowd: friends }, state, 'day');
+    this.welcoming = { next: 0, turn: 0 };
+  }
+
+  /** 每隔幾秒換一個動作：揮手、站著、比心…… */
+  private greetTitle(theatre: Theatre): void {
+    const w = this.welcoming!;
+    if (this.time < w.next) return;
+    const turns = ['wave', null, 'heart', null, 'wave', null, 'peace', null, 'jump', null] as const;
+    const crowd = turns[w.turn++ % turns.length]!;
+    theatre.cue({ text: '', seconds: 3, ...(crowd && { crowd, photo: true }) }, this.time);
+    w.next = this.time + (crowd ? EMOTES[crowd].seconds + 0.4 : 3.2);
+  }
+
+  /** 搭好舞台，等人物都準備好；cast 是要一起上台的玩家和店員 */
+  openScene(programme: Programme, state: GameState, light?: 'day'): Promise<unknown> {
+    this.closeScene();
+    const scene = { ...sceneOf(programme), ...(light && { light }) };
     const stars = starsOf(programme);
     const looks = (ids: GuestId[]) => ids.map((id) => REGULARS[id].look);
     const players = scene.audience ? state.players.map((p) => this.playerLook(p.id)) : [];
@@ -791,7 +814,9 @@ export class View {
     theatre.update(dt, this.time);
     const { items, tables } = this.stage.layout;
     items.forEach((item, i) => {
-      if (blocks(item, theatre.center.x)) this.stage.furniture[i]!.root.visible = false;
+      // 標題畫面看得到比較前面，盆栽這種擋在大家前面的也先收起來
+      const front = this.welcoming !== null && !KINDS[item.kind].flat && !KINDS[item.kind].mount && Math.abs(item.x - theatre.center.x) < 3.4 && item.y > theatre.center.y && item.y < theatre.center.y + 4.5;
+      if (front || blocks(item, theatre.center.x)) this.stage.furniture[i]!.root.visible = false;
     });
     // 收起來的座位，桌上的餐點和坐著的客人也一起收
     const cleared = tables.map((t) => blocks(t, theatre.center.x));
@@ -808,15 +833,19 @@ export class View {
       if (actor) actor.person.visible = !(c.guest && this.onStage.has(c.guest)) && (actor.free ? !theatre.covers(c) : !cleared[c.seat!]);
     }
     this.crew.mask(this.everyone ? () => true : (at) => theatre.covers(at));
-    this.aimScene(0, 1);
+    if (this.welcoming) {
+      this.greetTitle(theatre);
+      this.aimScene(0.12, 1.28, this.camera.aspect < 2.05 ? 0.42 : 0.37);
+    } else this.aimScene(0, 1);
   }
 
-  /** 演出的鏡頭：對著舞台；up 往上抬多少，back 退後幾倍 */
-  private aimScene(up: number, back: number): void {
+  /** 演出的鏡頭：對著舞台；up 往上抬多少，back 退後幾倍，aside 是舞台往右讓半個畫面的幾成 */
+  private aimScene(up: number, back: number, aside = 0): void {
     const { x, y, z, distance } = this.theatre!.shot(this.camera.aspect, Math.tan((FOV * Math.PI) / 360));
     const far = distance * back;
-    this.camera.position.set(x, y + up + Math.sin(SCENE_PITCH) * far, z + Math.cos(SCENE_PITCH) * far);
-    this.camera.lookAt(new THREE.Vector3(x, y + up, z));
+    const left = x - aside * far * Math.tan((FOV * Math.PI) / 360) * this.camera.aspect;
+    this.camera.position.set(left, y + up + Math.sin(SCENE_PITCH) * far, z + Math.cos(SCENE_PITCH) * far);
+    this.camera.lookAt(new THREE.Vector3(left, y + up, z));
     this.camera.updateMatrixWorld(true);
   }
 
@@ -1792,10 +1821,14 @@ export class View {
         if (!busy && Math.random() < 0.3) this.act(actor, 'nod');
       } else if (c.state === 'eating') {
         emote(pick(['😋', '💕', '🎵']));
-        if (!busy && Math.random() < 0.35) this.act(actor, pick(['clap', 'peace', 'shy', 'nod'] as const));
+        // 嘴裡有東西就不做大動作，只換表情
       } else if (c.state === 'queue' && c.patience < 0.8 && !busy && Math.random() < 0.4) this.act(actor, pick(['stretch', 'think'] as const));
     }
     const flash = actor.flash && actor.flash.until > time && (actor.flash.from ?? 0) <= time ? actor.flash : null;
+    const eating = (): Pose => {
+      const { me: meal } = mealOf(c);
+      return { mood: Math.sin(time * 0.9 + c.id) > 0 ? 'happy' : 'smile', talk: meal !== null && chewing(meal), sway: music, meal };
+    };
     if (c.angry) return { mood: 'angry', act: walking ? undefined : 'stomp' };
     if (flash) return { mood: flash.mood, act: walking ? undefined : flash.act, since: flash.from !== undefined ? time - flash.from : undefined };
     if (impatient && c.patience < 0.25) return { mood: 'angry', act: c.state === 'ready' ? 'wave' : undefined };
@@ -1804,7 +1837,7 @@ export class View {
       case 'ready':
         return { mood: 'smile', act: 'wave', talk: Math.sin(time * 1.5) > 0 };
       case 'eating':
-        return { mood: Math.sin(time * 0.9 + c.id) > 0 ? 'happy' : 'smile', act: 'work', talk: true, sway: music };
+        return eating();
       case 'shopping':
         return { mood: 'smile', act: walking ? undefined : 'think' };
       default:
@@ -1980,10 +2013,16 @@ export class View {
       goods[i]!.show(KINDS[layout.items[shelf.index]!.kind].racks!, stocks);
     });
     layout.tables.forEach((_, seat) => {
-      const served = customerAt(state, seat)?.order.filter((line) => line.served) ?? [];
+      const guest = customerAt(state, seat);
+      const served = guest?.order.filter((line) => line.served) ?? [];
+      const meal = guest?.state === 'eating' ? mealOf(guest) : null;
       // 坐下來的人面前也有一份
       const own = this.seat?.index === seat ? this.seat.treat : null;
-      plates[seat]!.forEach((spot, i) => spot.show(served[i]?.item ?? (i === 0 ? own : null)));
+      plates[seat]!.forEach((spot, i) => {
+        spot.show(served[i]?.item ?? (i === 0 ? own : null));
+        spot.eat(meal?.eaten[i] ?? 0, this.stage.layout.tables[seat]!.flip ? 1 : -1);
+        spot.lift(meal?.me?.line === i && isLifted(meal.me));
+      });
       dishes[seat]!.visible = state.dirty[seat]!;
     });
   }

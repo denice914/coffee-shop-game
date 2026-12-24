@@ -7,6 +7,7 @@ import { PAIRS, type PairId } from '../pairs.ts';
 import type { Look } from '../outfits.ts';
 import type { Customer } from '../sim.ts';
 import { Person, type Act, type Mood, type Pose } from './people.ts';
+import { chewing, mealOf } from './meal.ts';
 import { Shape } from './shape.ts';
 
 /** 對面那張椅子（seats.ts 的 stool 和 diningSet） */
@@ -226,7 +227,7 @@ export class Mates {
     const { kind } = m;
     if (c.angry) return { mood: kind === 'family' ? 'cry' : 'pout', act: walking ? undefined : kind === 'family' ? 'cry' : 'shrug' };
     // 雙胞胎：做一樣的事
-    if (kind === 'twins') return { mood: lead.mood ?? 'smile', act: walking ? undefined : lead.act, talk: lead.talk ?? false, sway: lead.sway ?? false };
+    if (kind === 'twins') return { mood: lead.mood ?? 'smile', act: walking ? undefined : lead.act, talk: lead.talk ?? false, sway: lead.sway ?? false, meal: lead.meal ?? null };
     const waiting = c.state === 'queue' || c.state === 'ready' || c.state === 'waiting';
     if (waiting && c.patience < 0.25) return { mood: kind === 'family' ? 'sad' : 'worried' };
     if (walking) return { mood: 'smile' };
@@ -237,7 +238,10 @@ export class Mates {
     }
     // 輪流說話
     const talk = Math.sin(time * 1.1 + c.id) <= 0;
-    if (c.state === 'eating') return { mood: 'happy', act: talk ? undefined : 'work', talk: true };
+    if (c.state === 'eating') {
+      const { mate: meal } = mealOf(c);
+      return { mood: 'happy', talk: meal === null ? talk : chewing(meal), meal };
+    }
     return { mood: 'smile', talk: m.sitting && talk };
   }
 }

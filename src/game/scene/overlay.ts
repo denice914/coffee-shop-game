@@ -12,6 +12,7 @@ import { HELPER, cookSeconds, isBurnt, isSmoking, needsFix, type Action, type Cu
 import { finest } from '../sharp.ts';
 import { WISHES } from '../wishes.ts';
 import { INCIDENTS } from '../incidents.ts';
+import { drawRich, iconsLoaded, richWidth } from '../icons.ts';
 
 interface Floater extends Point {
   text: string;
@@ -61,7 +62,7 @@ const LINE_SPOTS = [0, -22, -44, -66, -88, 22].flatMap((dy) => [0, -40, 40, -80,
 const ICON_SPOTS = [[0, 0], [-24, 0], [24, 0], [0, -26], [-24, -26], [24, -26], [0, -60]] as const;
 /** 每挪開一個像素，相當於蓋到泡泡幾平方像素；字會離說話的人近一點 */
 const FAR_COST = 4;
-const FONT = 'system-ui, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+const FONT = '"Cafe Sign", system-ui, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
 
 export class Overlay {
   private readonly ctx: CanvasRenderingContext2D;
@@ -78,6 +79,7 @@ export class Overlay {
   private readonly project: Project;
   private ratio = 1;
   private readonly sprites = new Map<string, Sprite>();
+  private pictured = false;
   private readonly widths = new Map<string, number>();
   /** 新手教學：指著要點的那台機器 */
   guide: MachineId | null = null;
@@ -360,9 +362,8 @@ export class Overlay {
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.font = `12px ${FONT}`;
-      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(icon, 11, 12);
+      drawRich(ctx, icon, 11, 11.5, 12);
     });
     this.blit(s, x - 11, y - 11);
   }
@@ -440,7 +441,7 @@ export class Overlay {
   }
 
   private floaterWidth(f: Floater): number {
-    return this.widthOf(f.text, `bold ${f.size}px ${FONT}`);
+    return this.widthOf(f.text, `bold ${f.size}px ${FONT}`, f.size);
   }
 
   private areaOf(f: Floater, age: number): Area {
@@ -489,6 +490,11 @@ export class Overlay {
   // 文字、泡泡先畫在小畫布上記住，之後每格只要貼上去：每格重畫 emoji、描邊和陰影很花時間。
 
   private sprite(key: string, w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void): Sprite {
+    // 圖集下載好之前畫的，之後要重畫
+    if (!this.pictured && iconsLoaded()) {
+      this.pictured = true;
+      this.sprites.clear();
+    }
     const known = this.sprites.get(key);
     if (known) return known;
     if (this.sprites.size > 600) this.sprites.clear();
@@ -510,13 +516,13 @@ export class Overlay {
     else this.ctx.drawImage(image, Math.round(x * r) / r, Math.round(y * r) / r, w, h);
   }
 
-  private widthOf(text: string, font: string): number {
+  private widthOf(text: string, font: string, size: number): number {
     const key = font + '|' + text;
     let width = this.widths.get(key);
     if (width === undefined) {
       if (this.widths.size > 1000) this.widths.clear();
       this.ctx.font = font;
-      width = this.ctx.measureText(text).width;
+      width = richWidth(this.ctx, text, size);
       this.widths.set(key, width);
     }
     return width;
@@ -553,7 +559,7 @@ export class Overlay {
 
   private tag(text: string, { x, y }: Point, fill = 'rgba(58, 30, 48, .78)', size = 12): void {
     const font = `bold ${size}px ${FONT}`;
-    const w = Math.ceil(this.widthOf(text, font) + size + 4);
+    const w = Math.ceil(this.widthOf(text, font, size) + size + 4);
     const h = size + 8;
     const s = this.sprite(`g|${size}|${fill}|${text}`, w, h, (ctx) => {
       ctx.fillStyle = fill;
@@ -561,10 +567,9 @@ export class Overlay {
       ctx.roundRect(0, 0, w, h, h / 2);
       ctx.fill();
       ctx.font = font;
-      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fff';
-      ctx.fillText(text, w / 2, h / 2 + 0.5);
+      drawRich(ctx, text, w / 2, h / 2 + 0.5, size);
     });
     this.blit(s, x - w / 2, y - h / 2);
     this.marks.push([x - w / 2, y - h / 2, x + w / 2, y + h / 2]);
@@ -588,20 +593,18 @@ export class Overlay {
     const px = Math.round(size);
     const font = `${bold ? 'bold ' : ''}${px}px ${FONT}`;
     const pad = outline / 2 + 2;
-    const w = Math.ceil(this.widthOf(text, font) + pad * 2);
+    const w = Math.ceil(this.widthOf(text, font, px) + pad * 2);
     const h = Math.ceil(px * 1.5 + pad * 2);
     const s = this.sprite(`t|${font}|${color}|${outline}|${text}`, w, h, (ctx) => {
       ctx.font = font;
-      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       if (outline) {
         ctx.lineWidth = outline;
         ctx.lineJoin = 'round';
         ctx.strokeStyle = '#fff';
-        ctx.strokeText(text, w / 2, h / 2);
       }
       ctx.fillStyle = color;
-      ctx.fillText(text, w / 2, h / 2);
+      drawRich(ctx, text, w / 2, h / 2, px, outline > 0);
     });
     this.blit(s, x - (w / 2) * scale, y - (h / 2) * scale, scale);
   }

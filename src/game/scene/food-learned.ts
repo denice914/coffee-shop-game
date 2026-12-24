@@ -178,6 +178,7 @@ export const LEARNED_FANCY: Record<TaughtId, [Dish, Dish]> = {
     {
       make: () => {
         const s = turn(new Shape(), [[0.085, 0], [0.08, 0.012], [0.018, 0.028], [0.016, 0.07], [0.05, 0.085]], '#d6f2ff');
+        s.ware();
         const layers: [string, number][] = [['#b9783c', 0.036], [CREAM, 0.034], ['#7a4524', 0.03], [CREAM, 0.034], [COCOA, 0.012]];
         let y = 0.082;
         layers.forEach(([color, h], i) => {
@@ -214,6 +215,7 @@ export const LEARNED_FANCY: Record<TaughtId, [Dish, Dish]> = {
     {
       make: () => {
         const s = new Shape().tube(0.2, 0.2, 0.018, WOOD, { scale: [1.15, 1, 0.9] }, 26).tube(0.196, 0.196, 0.006, '#e3b27c', { at: [0, 0.016, 0], scale: [1.15, 1, 0.9] }, 26);
+        s.ware();
         s.tube(0.035, 0.035, 0.004, '#7a4a2a', { at: [0.13, 0.021, 0.075] }, 14);
         RAINBOW.forEach((color, i) => {
           const a = 1.75 + i * 0.86;
@@ -264,6 +266,7 @@ export const LEARNED_FANCY: Record<TaughtId, [Dish, Dish]> = {
         const s = turn(new Shape(), [[0.095, 0], [0.095, 0.03], [0.055, 0.042], [0.024, 0.06], [0.024, 0.1], [0.075, 0.125], [0.12, 0.17]], GOLD);
         for (const side of SIDES) s.ring(0.042, 0.01, GOLD, { at: [side * 0.115, 0.13, 0], rot: [0, 0, side > 0 ? -HALF * 1.1 : HALF * 0.9] }, Math.PI * 1.15);
         star(s, [0, 0.128, 0.098], 0.03, '#fff3b0', [-0.6, 0, 0]);
+        s.ware();
         s.put(crust(0.15, 0.055), { at: [0, 0.165, 0] });
         around(7, (a, i) => {
           const at: Vec = [Math.sin(a) * 0.105, 0.231, Math.cos(a) * 0.105];
@@ -287,6 +290,7 @@ export const LEARNED_FANCY: Record<TaughtId, [Dish, Dish]> = {
         const s = new Shape().box(0.44, 0.018, 0.29, '#8a4b3a', {}, 0.008);
         for (const side of SIDES) s.box(0.2, 0.02, 0.26, '#fff6e0', { at: [side * 0.102, 0.014, 0], rot: [0, 0, side * -0.06] }, 0.008).box(0.19, 0.012, 0.25, '#fffdf4', { at: [side * 0.1, 0.03, 0], rot: [0, 0, side * -0.06] }, 0.004);
         for (let i = 0; i < 4; i++) s.box(0.1, 0.003, 0.006, '#c9b8a6', { at: [0.125, 0.041, 0.07 + i * 0.014], rot: [0, 0, -0.06] }, 0);
+        s.ware();
         s.put(filled(), { at: [-0.1, 0.045, 0.01], rot: [0, 0.5, 0] }).put(filled(), { at: [0.09, 0.042, -0.03], rot: [0, -0.4, 0] });
         s.box(0.022, 0.004, 0.16, '#ff5c85', { at: [0, 0.046, 0.1] }, 0).tube(0.001, 0.012, 0.13, '#eef4ff', { at: [-0.17, 0.05, 0.1], rot: [0, 0.4, -HALF + 0.1] }, 6);
         return berry(s, 0.0, 0.085, -0.08, 0.7);
@@ -299,6 +303,7 @@ export const LEARNED_FANCY: Record<TaughtId, [Dish, Dish]> = {
           s.tube(r, r * 0.8, 0.014, '#fff6fb', { at: [0, y, 0] }, 22);
           around(14, (a) => s.ball(r * 0.13, 0.008, r * 0.13, '#ffc1d6', { at: [Math.sin(a) * r * 0.98, y + 0.013, Math.cos(a) * r * 0.98] }, 6));
         }
+        s.ware();
         around(4, (a) => s.put(scone(0.05, 0.056), { at: [Math.sin(a + 0.4) * 0.108, 0.036, Math.cos(a + 0.4) * 0.108] }));
         around(4, (a, i) => {
           const [x, z] = [Math.sin(a) * 0.08, Math.cos(a) * 0.08];
@@ -352,6 +357,7 @@ export const LEARNED_FANCY: Record<TaughtId, [Dish, Dish]> = {
       make: () => {
         const s = new Shape().box(0.31, 0.06, 0.31, '#ffd0de', {}, 0.01).box(0.28, 0.01, 0.28, '#fff6fb', { at: [0, 0.056, 0] }, 0);
         s.put(new Shape().box(0.32, 0.022, 0.3, '#ff9db5', {}, 0.01), { at: [0, 0.055, -0.17], rot: [-1.15, 0, 0] });
+        s.ware();
         const tops: ((x: number, z: number) => void)[] = [
           (x, z) => void swirl(s, 0.168, 0.028, 0.05, WHITE, [x, z]),
           (x, z) => void berry(s, x, 0.19, z, 0.6),
@@ -404,6 +410,7 @@ export const LEARNED_FANCY: Record<TaughtId, [Dish, Dish]> = {
       make: () => {
         const s = turn(new Shape(), [[0.17, 0], [0.185, 0.012], [0.185, 0.04], [0.165, 0.052], [0.001, 0.052]], '#2b2a5e');
         around(12, (a) => s.ball(0.012, 0.012, 0.012, GOLD, { at: [Math.sin(a) * 0.185, 0.026, Math.cos(a) * 0.185] }, 6));
+        s.ware();
         s.ball(0.095, 0.095, 0.095, '#4a3fb0', { at: [0, 0.17, 0] }, 20).ball(0.096, 0.03, 0.096, '#ff7fbf', { at: [0, 0.155, 0] }, 20).ball(0.09, 0.018, 0.09, '#6fd8ff', { at: [0, 0.208, 0] }, 20);
         s.tube(0.03, 0.06, 0.03, '#d99a4c', { at: [0, 0.052, 0] }, 14);
         specks(s, [0, 0.17, 0], [0.097, 0.097, 0.097], 18);
@@ -421,6 +428,7 @@ export const LEARNED_FANCY: Record<TaughtId, [Dish, Dish]> = {
     {
       make: () => {
         const s = new Shape().tube(0.215, 0.19, 0.018, '#eaf6ff', {}, 26).tube(0.19, 0.19, 0.005, '#8fdcf0', { at: [0, 0.016, 0] }, 24).ring(0.12, 0.004, '#d6f6ff', { at: [0, 0.021, 0], rot: FLAT });
+        s.ware();
         s.put(swan(1.15), { at: [-0.035, 0.012, -0.045], rot: [0, 0.35, 0] }).put(swan(0.85), { at: [0.03, 0.012, 0.09], rot: [0, 2.8, 0] });
         for (const [x, z] of [[0.15, -0.02], [-0.14, 0.09]] as const) {
           s.tube(0.03, 0.03, 0.004, LEAF, { at: [x, 0.021, z] }, 12);

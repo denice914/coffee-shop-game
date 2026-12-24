@@ -50,6 +50,10 @@ import { isTraderDay, stallOn } from './game/merchant.ts';
 import { LESSONS, LESSON_HEARTS, lessonTitle, lessonToday, teacherOf } from './game/recipes.ts';
 import { Coop } from './coop.ts';
 import { Help } from './help.ts';
+import { dressPage, lookReady } from './game/icons.ts';
+import { ask, askText, dismiss, notice } from './dialog.ts';
+import { emptyPurse, flyCoins, rolling } from './purse.ts';
+import { lastReceipt, playReceipt, readReceipt, writeReceipt, type Line } from './receipt.ts';
 import type { Message } from './net/protocol.ts';
 import type { Shop } from './game/shop.ts';
 import { LOCALS, LOCAL_FIRST, localsOf } from './game/locals.ts';
@@ -151,6 +155,11 @@ function readCoopLook(): Look | null {
     return null;
   }
 }
+// 圖示和字型先備好：店裡的黑板和招牌是一開始就畫好的
+dressPage();
+await lookReady(6000);
+$('dock-drink').textContent = MENU.latte.icon;
+$('dock-dessert').textContent = MENU.cake.icon;
 const help = new Help();
 const view = createView();
 let state: GameState = newDay();
@@ -269,6 +278,7 @@ function createView(): View {
 // ---------- 畫面切換 ----------
 
 function go(next: Screen): void {
+  if (next !== screen) dismiss();
   screen = next;
   if (next !== 'scene') stageplay.stop();
   if (next !== 'evening' && next !== 'result' && next !== 'book') diaryBook.close();
@@ -307,7 +317,9 @@ function go(next: Screen): void {
   coopScreen(next);
   $('dock').hidden = next !== 'playing';
   closePicker();
+  if (next === 'result') playReceipt();
   if (next === 'title') showTitle();
+  else view.welcome(null);
 }
 
 // ---------- 右上角收起來的按鈕 ----------
@@ -351,14 +363,23 @@ for (const id of PLAYER_EMOTES) {
 }
 $('emote-pill').addEventListener('click', () => showEmotes($('emotes').hidden === true));
 
+/** 標題畫面上一起揮手的熟客：最熟的兩位 */
+const titleFriends = (): GuestId[] =>
+  GUEST_IDS.filter((id) => heartsOf(save.friends[id] ?? 0) > 0)
+    .sort((a, b) => save.friends[b]! - save.friends[a]!)
+    .slice(0, 2);
+
 function showTitle(): void {
   const started = save.day > 1;
+  $('title-name').textContent = brandNow().name;
+  $('title-kind').textContent = `${MENU.latte.icon} 咖啡店 ${MENU.cake.icon}`;
   $('title-info').textContent = started
-    ? `單人的店｜${PLACES[save.shop.place].name} ${LEVELS[save.shop.level]!.name}｜第 ${save.day} 天｜🪙 ${save.coins}`
+    ? `${PLACES[save.shop.place].name} ${LEVELS[save.shop.level]!.name}｜第 ${save.day} 天｜🪙 ${save.coins}`
     : '單人模式：接單、製作、送餐、收桌，開店一天 4 分鐘';
   $('play').textContent = started ? '繼續經營' : '開店';
   $('reset').hidden = !started;
   $('title-wardrobe').hidden = !ready;
+  if (ready) view.welcome(state, titleFriends());
   $('coop-buttons').hidden = COOP !== null;
   $('leave-coop').hidden = COOP === null;
   if (!COOP) return;
@@ -536,15 +557,7 @@ function guestReceive(message: Message): void {
       break;
     }
     case 'result':
-      $('result-title').textContent = message.title;
-      $('result-table').replaceChildren(
-        ...message.rows.map((cells) => {
-          const row = document.createElement('tr');
-          row.append(...cells.map((text) => Object.assign(document.createElement('td'), { textContent: text })));
-          return row;
-        }),
-      );
-      $('result-note').textContent = message.note;
+      writeReceipt(readReceipt(message.receipt));
       go('result');
       break;
     case 'scene':
@@ -668,10 +681,9 @@ function coopScreen(next: Screen): void {
     $('pause-note').textContent = guest ? '店長按了暫停，等店長回來' : '朋友斷線了。按「重新連線朋友」再互掃一次 QR 碼，就能接著玩。';
   }
   if (COOP === 'host' && next === 'result' && coop?.connected) {
-    const rows = [...$('result-table').querySelectorAll('tr')].map((tr) => [...tr.cells].map((td) => td.textContent ?? ''));
     // 先送存檔，朋友一按「今天的日記」就看得到
     sendSnap(performance.now());
-    coop.send({ t: 'result', title: $('result-title').textContent ?? '', rows, note: $('result-note').textContent ?? '' });
+    coop.send({ t: 'result', receipt: lastReceipt() });
   }
 }
 
@@ -910,40 +922,39 @@ function finishDay(): void {
   const average = said.length > 0 ? Math.round((said.reduce((sum, r) => sum + r.stars, 0) / said.length) * 10) / 10 : 0;
   const bean = BEANS[state.bean];
 
-  $('result-title').textContent = `第 ${state.day} 天打烊`;
-  const rows: [string, string][] = [
-    ['餐點收入', `🪙 ${sales}`],
-    ['小費', `🪙 ${tips}`],
-    ...(state.goods.length > 0 ? ([[`貨架商品（賣出 ${sold} 件）`, `🪙 ${goodsSales}`]] as [string, string][]) : []),
-    ...(shipped > 0 ? ([[`🛵 外送單（${state.order!.from}）`, `🪙 ${orders}`]] as [string, string][]) : []),
-    ...(bonus > 0 ? ([['📝 評論家的好評獎金', `🪙 ${bonus}`]] as [string, string][]) : []),
-    ...(state.party ? ([[state.party.name, state.party.finished ? `🪙 ${partyIncome}` : '餐點沒送齊 😢']] as [string, string][]) : []),
-    ...(state.cake ? ([[`${state.cake.order.icon} ${cakeTitle(state.cake.order)}（願望 ${wishesMet(state.cake.order, state.cake.design)}/${state.cake.order.wishes.length}）`, `🪙 ${cakeIncome}`]] as [string, string][]) : []),
-    ...(requests > 0 ? ([['🎵 客人點歌（小費已算進去）', `${requests} 首`]] as [string, string][]) : []),
-    ...themeRows,
-    ...showRows,
-    ...storyRows,
-    ...(incident ? ([[`${INCIDENTS[incident.id].icon} 小事件：${INCIDENTS[incident.id].name}`, incident.solved ? (incident.reward > 0 ? `處理好了 🪙 ${incident.reward}` : '處理好了') : '沒處理到']] as [string, string][]) : []),
-    ...(cupGoals.map((g) => [`${bean.icon} ${bean.name}煮滿 ${g.cups} 杯`, `🎁 🪙 ${g.reward}`]) as [string, string][]),
-    ['今天營收', `🪙 ${income}`],
-    ['服務客人', `${served} 位${regulars > 0 ? `（熟客 ${regulars} 位）` : ''}`],
-    ['等太久離開', `${lost} 位`],
-    ...(coffee > 0 ? ([[`${bean.icon} ${bean.name}的咖啡`, `${coffee} 杯${fans > 0 ? `（${fans} 位咖啡控滿意）` : ''}`]] as [string, string][]) : []),
-    ...(newFollowers > 0 ? ([['🤳 網紅發文，新追蹤', `+${newFollowers} 人`]] as [string, string][]) : []),
-    ...(wishes > 0 ? ([['💭 實現客人的小願望', `${wishes} 次`]] as [string, string][]) : []),
-    ...(said.length > 0 ? ([['⭐ 今天的評論', `${said.length} 則，平均 ${average} 顆星`]] as [string, string][]) : []),
-    ...(picked.map((r) => [`${isGood(r) ? '👍' : '👎'} ${r.who}`, `「${r.text}」`]) as [string, string][]),
-    ...hearts,
-    ...upgrades,
-    ...grown,
+  const news = (rows: [string, string][]): Line[] => rows.map(([label, value]) => ['news', label, value]);
+  const money = (label: string, amount: number): Line[] => (amount > 0 ? [['money', label, `🪙 ${amount}`]] : []);
+  const lines: Line[] = [
+    // 收據：每一筆加起來正好是今天營收
+    ['money', '餐點收入', `🪙 ${sales}`],
+    ...money(requests > 0 ? `小費（含點歌 ${requests} 首）` : '小費', tips),
+    ...money(`貨架商品 ${sold} 件`, goodsSales),
+    ...money(`🛵 外送單${shipped > 0 ? `（${state.order!.from}）` : ''}`, orders),
+    ...money('📝 評論家的好評獎金', bonus),
+    ...money(state.party?.name ?? '', partyIncome),
+    ...money(state.cake ? `${state.cake.order.icon} ${cakeTitle(state.cake.order)}（願望 ${wishesMet(state.cake.order, state.cake.design)}/${state.cake.order.wishes.length}）` : '', cakeIncome),
+    ...money('💞 大日子的謝禮', storyIncome),
+    ...money(incident ? `${INCIDENTS[incident.id].icon} ${INCIDENTS[incident.id].name}處理好了` : '', incidentIncome),
+    ['total', '今天營收', `🪙 ${income}`],
+    ['stat', regulars > 0 ? `客人（熟客 ${regulars} 位）` : '服務客人', `${served} 位`],
+    ['stat', '等太久離開', `${lost} 位`],
+    ...(said.length > 0 ? ([['stat', `${said.length} 則評論`, `⭐ ${average}`]] as Line[]) : []),
+    ...news([
+      ...themeRows,
+      ...showRows,
+      ...storyRows,
+      ...hearts,
+      ...upgrades,
+      ...grown,
+      ...cupGoals.map((g): [string, string] => [`${bean.icon} ${bean.name}煮滿 ${g.cups} 杯`, `🎁 🪙 ${g.reward}`]),
+      ...(state.party && !state.party.finished ? ([[state.party.name, '餐點沒送齊 😢']] as [string, string][]) : []),
+      ...(incident && incidentIncome === 0 ? ([[`${INCIDENTS[incident.id].icon} ${INCIDENTS[incident.id].name}`, incident.solved ? '處理好了' : '沒處理到']] as [string, string][]) : []),
+      ...(newFollowers > 0 ? ([['🤳 網紅發文，新追蹤', `+${newFollowers} 人`]] as [string, string][]) : []),
+      ...(wishes > 0 ? ([['💭 實現客人的小願望', `${wishes} 次`]] as [string, string][]) : []),
+      ...(coffee > 0 ? ([[`${bean.icon} ${bean.name}的咖啡`, `${coffee} 杯${fans > 0 ? `（${fans} 位咖啡控滿意）` : ''}`]] as [string, string][]) : []),
+    ]),
+    ...picked.map((r): Line => [isGood(r) ? 'good' : 'bad', `${isGood(r) ? '👍' : '👎'} ${r.who}`, r.text]),
   ];
-  $('result-table').replaceChildren(
-    ...rows.map((cells) => {
-      const row = document.createElement('tr');
-      row.append(...cells.map((text) => Object.assign(document.createElement('td'), { textContent: text })));
-      return row;
-    }),
-  );
   const fresh = newItems(save.day).map((id) => `${MENU[id].icon} ${MENU[id].name}`);
   const wait = daysToNewItem(save.day);
   const menuNote = fresh.length > 0 ? `🎉 明天的新菜單：${fresh.join('、')}` : wait === null ? '' : `再營業 ${wait} 天就有新菜單`;
@@ -951,7 +962,14 @@ function finishDay(): void {
   const gardenNote = ripe ? '🌱 菜園有東西成熟了' : '';
   const upgradeNote = upgraded.length > 0 ? '🌟 有餐點升級了，到「📒 手帳」的圖鑑看新的樣子' : '';
   const contestNote = contestOpen() ? `🏅 今晚有${CONTESTS[contestKind(state.day)].name}！收店後點上面的「🏅 比賽」報名` : '';
-  $('result-note').textContent = saved ? [contestNote, ...storyNotes, upgradeNote, menuNote, heartNote, gardenNote].filter(Boolean).join('｜') : '⚠️ 這支手機不能存檔（可能是無痕模式），關掉後進度會消失';
+  const stamp = income > r.best && state.day > 1 ? '新紀錄' : lost === 0 && served >= 8 ? '完美的一天' : '謝謝光臨';
+  writeReceipt({
+    shop: brandNow().name,
+    title: `第 ${state.day} 天打烊`,
+    lines,
+    notes: saved ? [contestNote, ...storyNotes, upgradeNote, menuNote, heartNote, gardenNote].filter(Boolean) : ['⚠️ 這支手機不能存檔（可能是無痕模式），關掉後進度會消失'],
+    stamp,
+  });
   if (programmes.length === 0) return go('result');
   go('scene');
   stageplay.play(programmes, () => go('result'));
@@ -1197,12 +1215,16 @@ let turning: number | null = null;
 
 /** 付錢並存檔；存不進去就還原，免得扣了錢卻沒留下。 */
 function pay(price: number, change: Partial<Save>): boolean {
+  if (price > save.coins) {
+    void notice('金幣不夠了', '🪙');
+    return false;
+  }
   if (COOP === 'guest') return guestPay(price, change);
   const before = save;
   save = { ...save, ...change, coins: save.coins - price };
   if (!writeSave(save)) {
     save = before;
-    alert('這支手機不能存檔（可能是無痕模式），所以沒有扣款');
+    void notice('這支手機不能存檔（可能是無痕模式），所以沒有扣款', '⚠️');
     return false;
   }
   if (state.phase === 'closed') {
@@ -1211,6 +1233,16 @@ function pay(price: number, change: Partial<Save>): boolean {
     if (save.theme !== before.theme) state.theme = themeOn(save.theme, save.day);
   }
   return true;
+}
+
+/** 要花錢的事先問一聲。問的時候朋友剛好動了店面，就請玩家看過再買，才不會蓋掉朋友的 */
+async function askPay(price: number, text: string, icon: string, note = ''): Promise<boolean> {
+  const before = JSON.stringify(save.shop);
+  const left = `買完還剩 🪙 ${save.coins - price}`;
+  if (!(await ask(text, { icon, yes: `🪙 ${price} 買下`, note: note ? `${note}｜${left}` : left }))) return false;
+  if (JSON.stringify(save.shop) === before) return true;
+  void notice('朋友剛剛動了店面，看一下再決定吧', '🤝');
+  return false;
 }
 
 /** 店員花錢：自己先改，再交給店長存；食材只送增減，才不會蓋掉店長剛備的料 */
@@ -1250,12 +1282,12 @@ function showManage(): void {
     ? card(`🔨 擴建：${next.name}`, next.perks, {
         label: '擴建',
         price: next.price,
-        run: () => {
-          if (!confirm(`要花 ${next.price} 金幣擴建成「${next.name}」嗎？`)) return;
+        run: async () => {
+          if (!(await askPay(next.price, `擴建成「${next.name}」嗎？`, '🔨'))) return;
           const bigger = expanded(shop);
           buy(next.price, { shop: bigger });
           const stored = (items?: Item[]) => items?.filter((i) => i.away).length ?? 0;
-          if (save.shop === bigger && stored(bigger.items) > stored(shop.items)) alert('有些家具在新店面擺不下，先收進倉庫了，可以到「布置店面」再擺出來');
+          if (save.shop === bigger && stored(bigger.items) > stored(shop.items)) void notice('有些家具在新店面擺不下，先收進倉庫了，可以到「布置店面」再擺出來', '📦');
         },
       })
     : card(`🏆 ${LEVELS[shop.level]!.name}`, ['已經是最大的店面了']);
@@ -1267,8 +1299,8 @@ function showManage(): void {
     : card(`⛱️ ${terraceName}`, [terraceAbout, `店右邊多一塊露台和 ${seats} 組座位`, '客人自己點餐和收桌，餐點會飛過去'], {
         label: '蓋露台',
         price: TERRACE_PRICE,
-        run: () => {
-          if (!confirm(`要花 ${TERRACE_PRICE} 金幣在店外蓋露台嗎？`)) return;
+        run: async () => {
+          if (!(await askPay(TERRACE_PRICE, '在店外蓋露台嗎？', '⛱️'))) return;
           buy(TERRACE_PRICE, { shop: withTerrace(shop) });
         },
       });
@@ -1284,8 +1316,8 @@ function showManage(): void {
     return card(title, [about, '買下後來回搬都免費，擴建等級會保留'], {
       label: '買下並搬家',
       price,
-      run: () => {
-        if (confirm(`要花 ${price} 金幣買下「${name}」並搬過去嗎？`)) buy(price, { ...movedTo(shop, save.plans, { ...shop, place: id }), places: [...places, id] });
+      run: async () => {
+        if (await askPay(price, `買下「${name}」並搬過去嗎？`, icon, '以後來回搬都免費')) buy(price, { ...movedTo(shop, save.plans, { ...shop, place: id }), places: [...places, id] });
       },
     });
   });
@@ -1319,8 +1351,8 @@ function brandCards(): HTMLElement[] {
   const name = card(`📝 店名：${brand.name}`, [`最多 ${NAME_LENGTH} 個字`, '會寫在招牌上，也是社群帳號的名字'], {
     label: '改店名',
     price: 0,
-    run: () => {
-      const text = prompt(`幫店取個名字（最多 ${NAME_LENGTH} 個字）`, brand.name);
+    run: async () => {
+      const text = await askText('幫店取個名字', brand.name, NAME_LENGTH, '📝');
       if (text !== null) setBrand({ name: cleanName(text) });
     },
   });
@@ -1425,8 +1457,8 @@ function decorCard(id: DecorId): HTMLElement {
         : card(title, [about, plan], {
             label: '買下',
             price,
-            run: () => {
-              if (confirm(`要花 ${price} 金幣把店面換成「${name}」嗎？買下後隨時可以換回來`)) buy(price, { ...withDecor(id), decors: [...save.decors, id as StyleDecorId] });
+            run: async () => {
+              if (await askPay(price, `把店面換成「${name}」嗎？`, '🎨', '買下後隨時可以換回來')) buy(price, { ...withDecor(id), decors: [...save.decors, id as StyleDecorId] });
             },
           });
   box.prepend(Object.assign(document.createElement('img'), { src: view.decorPhoto(id), alt: '' }));
@@ -1619,8 +1651,8 @@ function petCard(id: PetId): HTMLElement {
     box = card(name, full ? [about, '店裡住滿了，會先在家休息，可以換班'] : [about], {
       label: '帶回家',
       price,
-      run: () => {
-        if (!confirm(`要花 ${price} 金幣帶「${name}」回家嗎？`)) return;
+      run: async () => {
+        if (!(await askPay(price, `帶「${name}」回家嗎？`, '🐾'))) return;
         if (full) move(price, pets, [...petHome, id], `${name}到家了！店裡住滿了，按「換班」就能帶來店裡`);
         else move(price, [...pets, id], petHome, `${name}來店裡了！點牠，牠就會跑過來撒嬌`);
       },
@@ -1650,8 +1682,8 @@ function furnitureCard(kind: SaleKind): HTMLElement {
     box = card(name, notes, {
       label: '購買',
       price,
-      run: () => {
-        if (confirm(`要花 ${price} 金幣買「${name}」嗎？`)) takeHome(kind, price);
+      run: async () => {
+        if (await askPay(price, `買「${name}」嗎？`, '🛋️')) takeHome(kind, price);
       },
     });
   }
@@ -1705,18 +1737,18 @@ function showTrader(message = ''): void {
   cards.scrollLeft = scrollLeft;
 }
 
-function buyKind(kind: TraderKind): void {
+async function buyKind(kind: TraderKind): Promise<void> {
   const { name, sale } = KINDS[kind];
-  if (!confirm(`要花 ${sale!.price} 金幣買「${name}」嗎？`)) return;
+  if (!(await askPay(sale!.price, `買「${name}」嗎？`, '🐫'))) return;
   if (!pay(sale!.price, { shop: { ...save.shop, items: stored(kind) } })) return showTrader();
   bought = kind;
   playEffect('sparkle');
   showTrader(`「${name}」放進倉庫了，擺出來才會加舒適度`);
 }
 
-function buyWear(id: AccessoryId): void {
+async function buyWear(id: AccessoryId): Promise<void> {
   const { name, price } = accessory(id);
-  if (!confirm(`要花 ${price} 金幣買「${name}」嗎？買過一次，店裡每個人都能戴。`)) return;
+  if (!(await askPay(price, `買「${name}」嗎？`, '🐫', '買過一次，店裡每個人都能戴'))) return;
   if (!pay(price, { owned: [...save.owned, id] })) return showTrader();
   playEffect('sparkle');
   showTrader(`買到「${name}」了，到「人物造型」就能戴上`);
@@ -2322,7 +2354,7 @@ function giveLesson(id: StaffId): void {
   const xp = { ...save.staff.xp, [id]: (save.staff.xp[id] ?? 0) + LESSON_XP };
   if (!pay(lessonPrice(lv), { staff: { ...save.staff, xp, lesson: { ...save.staff.lesson, [id]: save.day } } })) return showBook();
   playEffect('sparkle');
-  if (staffLevel(xp[id]!) > lv) alert(`${STAFF[id].name} 升到 Lv${staffLevel(xp[id]!)} 了！`);
+  if (staffLevel(xp[id]!) > lv) void notice(`${STAFF[id].name} 升到 Lv${staffLevel(xp[id]!)} 了！`, '🎉');
   showBook();
 }
 
@@ -2583,7 +2615,7 @@ function capsuleCards(): HTMLElement[] {
     return card;
   };
   const machine = photo(
-    bookCard('🥚', '轉蛋機', [full ? `全部收齊了！之後每次轉出 🪙${FULL_COINS}` : `收集了 ${got.length} / ${MINI_IDS.length} 個`, '到家具商店的「故事、夢和扭蛋」領展示架，轉到的會自己擺上去'], {
+    bookCard('🥚', '轉蛋機', [full ? `全部收齊了！之後每次轉出 🪙${FULL_COINS}` : `收集了 ${got.length} / ${MINI_IDS.length} 個`, '展示架在家具商店免費領，轉到的會自己擺上去'], {
       className: today ? 'ready' : 'got',
       buttons: [bookButton(today ? '免費轉一次' : save.day > 1 ? '明天再來轉' : '打烊後再來', spinCapsule, !today)],
     }),
@@ -2843,12 +2875,12 @@ function autoPlace(): void {
 }
 
 /** 舊存檔第一次打開：問要不要看看新的布局。只問一次，看了不喜歡可以取消。 */
-function offerNewPlan(): void {
+async function offerNewPlan(): Promise<void> {
   if (!save.newPlan || COOP === 'guest' || screen !== 'evening') return;
   const { name } = PLANS[decorOf(save.shop)];
-  const look = confirm(`現在每個場景都有自己的布局了！要看看家具照「${name}」擺好的樣子嗎？\n（喜歡就按「完成」，按「取消」會維持原本的擺法）`);
+  const look = await ask(`現在每個場景都有自己的布局了！要看看家具照「${name}」擺好的樣子嗎？`, { icon: '🪑', yes: '看看', note: '喜歡就按「完成」；按「取消」會維持原本的擺法' });
   leaveNewPlan();
-  if (!look) return;
+  if (!look || screen !== 'evening') return;
   startArrange();
   autoPlace();
 }
@@ -2868,7 +2900,7 @@ function endArrange(keep: boolean): void {
       save = { ...save, shop: { ...save.shop, items: draft } };
       if (!writeSave(save)) {
         save = before;
-        alert('這支手機不能存檔（可能是無痕模式），這次的擺法沒有存下來');
+        void notice('這支手機不能存檔（可能是無痕模式），這次的擺法沒有存下來', '⚠️');
       }
     }
   }
@@ -3012,6 +3044,12 @@ function openPicker(station: StationId): void {
 let lastRequest = -Infinity;
 
 /** 店裡發生的事：畫面上的反應，加上互動家具的聲音。 */
+/** 收到錢：金幣從那裡飛進錢包。amount 是真的馬上加進錢包的錢，其他的打烊才算 */
+function collect(e: GameEvent): void {
+  if (e.kind === 'paid') flyCoins(view.toScreen(e, 1.3), e.amount + e.tip);
+  else if (e.kind === 'sold') flyCoins(view.toScreen(e, 1), e.amount);
+}
+
 function showEvents(events: GameEvent[]): void {
   view.addEvents(events);
   if (COOP === 'host' && coop?.connected) outbox.push(...events);
@@ -3025,6 +3063,7 @@ function showEvents(events: GameEvent[]): void {
     writeSave(save);
   }
   for (const e of events) {
+    if (screen === 'playing') collect(e);
     if (e.kind === 'rush' || (e.kind === 'incident' && e.phase === 'start')) alertFor(e.text);
     if (e.kind === 'incident' && e.phase === 'start') playEffect('boing');
     if ((e.kind === 'incident' && e.phase === 'fixed') || (e.kind === 'wish' && e.done)) playEffect('sparkle');
@@ -3280,21 +3319,20 @@ function wakeUp(id: DreamId): void {
   };
   writeSave(save);
   doze('🌅 ……嗯？原來是夢啊', () => {
-    $('result-title').textContent = '💤 夢醒了';
-    const rows: [string, string][] = [
-      ['昨晚夢到', `${icon} ${name}`],
-      ['夢裡招待了', `${served} 位`],
-      ['從夢裡帶回來', `🪙 ${sales + tips}`],
-      ...(first ? ([['枕頭邊多了一樣東西', `🎁 ${gift}`]] as [string, string][]) : []),
-    ];
-    $('result-table').replaceChildren(
-      ...rows.map((cells) => {
-        const row = document.createElement('tr');
-        row.append(...cells.map((text) => Object.assign(document.createElement('td'), { textContent: text })));
-        return row;
-      }),
-    );
-    $('result-note').textContent = [wake, first ? '🎁 到「家具商店」的「故事和夢的紀念品」免費領回家' : ''].filter(Boolean).join('｜');
+    writeReceipt({
+      shop: brandNow().name,
+      title: '💤 夢醒了',
+      lines: [
+        ['money', '夢裡的餐點', `🪙 ${sales}`],
+        ['money', '夢裡的小費', `🪙 ${tips}`],
+        ['total', '從夢裡帶回來', `🪙 ${sales + tips}`],
+        ['stat', '夢裡招待了', `${served} 位`],
+        ['stat', '昨晚夢到', `${icon} ${name}`],
+        ...(first ? ([['news', '枕頭邊多了一樣東西', `🎁 ${gift}`]] as Line[]) : []),
+      ],
+      notes: [wake, first ? '🎁 到「家具商店」的「故事和夢的紀念品」免費領回家' : ''].filter(Boolean),
+      stamp: '好夢',
+    });
     go('result');
   });
 }
@@ -3334,7 +3372,7 @@ for (const type of ['pointerup', 'pointercancel'] as const) {
 $('sit-up').addEventListener('click', showEvening);
 $('sit-nap').addEventListener('click', startDream);
 $('sit-photo').addEventListener('click', () => {
-  if (posted()) alert('今天已經發過文了，明天再拍吧！');
+  if (posted()) void notice('今天已經發過文了，明天再拍吧！', '📷');
   else takePhoto();
 });
 
@@ -3495,7 +3533,7 @@ $('help-pill').addEventListener('click', () => {
 });
 $('photo-pill').addEventListener('click', () => {
   if (posted()) {
-    alert('今天已經發過文了，明天再拍吧！');
+    void notice('今天已經發過文了，明天再拍吧！', '📷');
     return;
   }
   takePhoto();
@@ -3519,8 +3557,8 @@ $('quit').addEventListener('click', () => {
   state = newDay();
   go('title');
 });
-$('reset').addEventListener('click', () => {
-  if (!confirm('要從第 1 天重新開店嗎？目前的金幣和進度會清掉。')) return;
+$('reset').addEventListener('click', async () => {
+  if (!(await ask('要從第 1 天重新開店嗎？', { icon: '⚠️', yes: '重新開店', note: '目前的金幣和進度會清掉，回不來' }))) return;
   save = newSave();
   writeSave(save);
   photos = [];
@@ -3650,7 +3688,7 @@ async function loadBackup(code: string): Promise<void> {
     $('backup-note').textContent = '看不懂這個存檔碼，請確認有完整複製';
     return;
   }
-  if (!confirm(`要讀取這份存檔嗎？\n第 ${loaded.day} 天、🪙 ${loaded.coins}\n這支手機現在的進度（第 ${save.day} 天）會被蓋掉。`)) return;
+  if (!(await ask(`要讀取這份存檔嗎？\n第 ${loaded.day} 天、🪙 ${loaded.coins}`, { icon: '💾', yes: '讀取', note: `這支手機現在的進度（第 ${save.day} 天）會被蓋掉` }))) return;
   if (!writeSave(loaded)) {
     $('backup-note').textContent = '這支手機不能存檔（可能是無痕模式）';
     return;
@@ -3660,8 +3698,8 @@ async function loadBackup(code: string): Promise<void> {
   diaryPhotos = writeDiaryPhotos([]);
   state = newDay();
   $('backup-note').textContent = '';
-  alert(`讀取好了！從第 ${save.day} 天繼續`);
   go('title');
+  void notice(`讀取好了！從第 ${save.day} 天繼續`, '💾');
 }
 
 // 切到背景或鎖螢幕就暫停，回來再自己按繼續。
@@ -3676,11 +3714,12 @@ function setText(id: string, text: string): void {
   if (element.textContent !== text) element.textContent = text;
 }
 
-function updateHud(): void {
+function updateHud(dt: number): void {
+  if ($('hud').hidden) emptyPurse();
   const open = state.phase === 'open';
   const today = dayInfo(state.day);
   setText('day', state.dream ? `${dream(state.dream).icon} ${dream(state.dream).name}` : `第 ${state.day} 天 ${today.festival ? FESTIVALS[today.festival].icon : ''}${WEATHERS[today.weather].icon}${SEASONS[today.season].icon}${state.theme && state.phase === 'open' ? theme(state.theme).icon : ''}`);
-  setText('coins', `🪙 ${open ? save.coins + state.stats.sales + state.stats.tips + state.stats.goods : save.coins}`);
+  setText('coins', `🪙 ${rolling(open ? save.coins + state.stats.sales + state.stats.tips + state.stats.goods : save.coins, dt)}`);
   const left = Math.ceil(state.timeLeft);
   const last = open && left <= LAST_ENTRY_SECONDS;
   const progress = 1 - state.timeLeft / DAY_SECONDS;
@@ -3863,7 +3902,7 @@ function frame(now: number): void {
   if (COOP === 'host' && coop?.connected && now - snapAt >= SNAP_MS) sendSnap(now);
   art.update(screen === 'playing' && !portrait.matches ? dt : 0);
   contestArt.update(screen === 'contest' ? dt : 0);
-  updateHud();
+  updateHud(dt);
   // 前兩天，玩家閒著時指出該點的機器。
   view.guide(screen === 'playing' && state.day <= 2 && me().tasks.length === 0 ? guideMachine() : null);
   if (screen === 'sit') seatTalk(dt);

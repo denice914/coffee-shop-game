@@ -7,6 +7,7 @@ declare module 'three' {
     copy(v: Vector3): this;
     clone(): Vector3;
     lerpVectors(a: Vector3, b: Vector3, t: number): this;
+    lerp(v: Vector3, t: number): this;
     applyMatrix4(m: Matrix4): this;
     distanceTo(v: Vector3): number;
     add(v: Vector3): this;
@@ -28,7 +29,9 @@ declare module 'three' {
 
   export class BufferAttribute { constructor(a: ArrayLike<number>, size: number, normalized?: boolean); count: number; array: ArrayLike<number>; needsUpdate: boolean; getY(i: number): number }
   export class Float32BufferAttribute extends BufferAttribute { constructor(a: ArrayLike<number>, size: number) }
+  export class Vector4 { constructor(x?: number, y?: number, z?: number, w?: number); x: number; y: number; z: number; w: number; set(x: number, y: number, z: number, w: number): this }
   export class BufferGeometry {
+    userData: Record<string, unknown>;
     index: unknown;
     parameters?: unknown;
     groups?: { start: number; count: number }[];
@@ -99,6 +102,7 @@ declare module 'three' {
     remove(...o: Object3D[]): this;
     updateMatrixWorld(force?: boolean): void;
     worldToLocal(v: Vector3): Vector3;
+    getWorldPosition(v: Vector3): Vector3;
     traverse(f: (o: Object3D) => void): void;
     lookAt(v: Vector3): void;
   }

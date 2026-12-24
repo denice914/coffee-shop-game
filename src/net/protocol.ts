@@ -1,6 +1,6 @@
 // 兩支手機之間的訊息格式。改動訊息格式時把 PROTOCOL_VERSION 加 1，舊版就會看到「請更新」。
 
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
 
 export type Role = 'host' | 'guest';
 
@@ -32,7 +32,7 @@ export type Message =
   /** 店員點了演出畫面：翻下一句或跳過 */
   | { t: 'next'; skip: boolean }
   /** 當天的結算畫面 */
-  | { t: 'result'; title: string; rows: string[][]; note: string };
+  | { t: 'result'; receipt: unknown };
 
 export function parseMessage(data: unknown): Message | null {
   if (typeof data !== 'string') return null;

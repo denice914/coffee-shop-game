@@ -11,7 +11,7 @@ export interface PairType {
 }
 
 export const PAIRS = {
-  couple: { name: '情侶', icon: '💑', chat: ['💞', '🌹', '😚', '💕'], who: '來約會的情侶', reviews: ['約會選這裡就對了，氣氛好好', '兩個人分著吃，甜度加倍'] },
+  couple: { name: '情侶', icon: '💞', chat: ['💞', '🌹', '😚', '💕'], who: '來約會的情侶', reviews: ['約會選這裡就對了，氣氛好好', '兩個人分著吃，甜度加倍'] },
   family: { name: '親子', icon: '🧸', chat: ['🎈', '😆', '🍭', '❓'], who: '帶小孩來的家長', reviews: ['小孩坐得好乖，還說明天要再來', '餐點可愛，孩子整份吃光光'] },
   school: { name: '同學', icon: '🎒', chat: ['😂', '📚', '🤳', '🎮'], who: '下課的同學', reviews: ['和同學聊到忘記寫作業，哈哈', '兩個人剛好一人一份，完美'] },
   /** 故事走完的兩位熟客，以後都一起來 */

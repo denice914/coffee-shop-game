@@ -70,6 +70,7 @@ import { BAKERY_MODELS } from './bakery.ts';
 import { ROBOT_MODELS } from './robot.ts';
 import { WEST_MODELS } from './west.ts';
 import { MENU } from '../menu.ts';
+import { drawRich } from '../icons.ts';
 import { floorMarks } from './floor-marks.ts';
 import { TERRACES } from './terrace.ts';
 import { HAND, Shape, paint, picture, type Draw, type Vec } from './shape.ts';
@@ -409,13 +410,12 @@ const chalkboard: Draw = (ctx, w, h) => {
   ctx.lineWidth = 5;
   ctx.setLineDash([12, 9]);
   ctx.strokeRect(12, 12, w - 24, h - 24);
-  ['☕', '🍰', '🍵'].forEach((icon, i) => {
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '58px sans-serif';
-    ctx.fillText(icon, 90 + i * 120, 135);
+  (['americano', 'cake', 'matcha'] as const).forEach((id, i) => {
+    drawRich(ctx, MENU[id].icon, 90 + i * 120, 116, 56);
     ctx.fillStyle = ['#ffd23f', '#ff9ebb', '#8ff0c0'][i]!;
     ctx.font = `bold 28px ${HAND}`;
-    ctx.fillText(String(MENU[(['americano', 'cake', 'matcha'] as const)[i]!].price), 90 + i * 120, 180);
+    ctx.textAlign = 'center';
+    ctx.fillText(String(MENU[id].price), 90 + i * 120, 180);
   });
 };
 
@@ -426,8 +426,8 @@ const easelMenu: Draw = (ctx, w, h) => {
   ctx.fillStyle = '#ff4d6d';
   ctx.font = `bold 38px ${HAND}`;
   ctx.fillText('營業中', w / 2, 56);
-  ctx.font = '92px sans-serif';
-  ctx.fillText('☕', w / 2, 165);
+  drawRich(ctx, MENU.americano.icon, w / 2, 132, 88);
+  ctx.textAlign = 'center';
   ctx.fillStyle = '#22a595';
   ctx.font = `bold 28px ${HAND}`;
   ctx.fillText('歡迎光臨', w / 2, 220);

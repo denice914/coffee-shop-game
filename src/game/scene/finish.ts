@@ -260,13 +260,49 @@ function personFragment(source: string, part: PersonPart): string {
   return out;
 }
 
-/** 家具和店面共用的材質：木頭加木紋，朝下和貼近地面的地方暗一點，輪廓邊柔一點 */
-export function solidMaterial(): THREE.Material {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
+/** 正在吃的餐點。how：吃了幾成、是飲料的話杯子褪色多少（點心是 0）、上面多高、下面多高；from：從哪一邊開始咬（x、z）、食物的半徑 */
+export interface Eaten {
+  how: { value: THREE.Vector4 };
+  from: { value: THREE.Vector3 };
+}
+
+/** 一口一口消失：點心照咬痕切掉，看得到裡面；飲料的高度慢慢下降 */
+const BITES = `
+      float food = floor(vFood + 0.5);
+      if (food > 0.5 && uHow.x > 0.001) {
+        if (food > 2.5) {
+          // 杯子越喝越淺，看得到的那一圈就越小
+          float ring = length(vHere.xz) / uFrom.z;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.88, 0.82), smoothstep(-0.03, 0.03, ring - (1.0 - uHow.x * 0.62)));
+        } else if (food > 1.5) {
+          float level = mix(uHow.z, uHow.w, uHow.x);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.95, 0.98), uHow.y * smoothstep(-0.004, 0.004, vHere.y - level));
+        } else if (uHow.y > 0.0) {
+          // 飲料上面的奶泡和配料先吃完
+          if (vHere.y > mix(uHow.z, uHow.w, min(1.0, uHow.x * 1.5))) discard;
+        } else {
+          float far = dot(vHere.xz, uFrom.xy) / uFrom.z;
+          float across = dot(vHere.xz, vec2(-uFrom.y, uFrom.x)) / uFrom.z;
+          float scallop = abs(sin(across * 3.6 + 0.6 + vHere.y * 6.0));
+          if (uHow.x > 0.99 || far > 1.12 - uHow.x * 2.1 + scallop * 0.22 - 0.1) discard;
+          // 切面：裡面的顏色淡一點
+          if (!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.93, 0.78), 0.45);
+        }
+      }`;
+
+/** 家具和店面共用的材質：木頭加木紋，朝下和貼近地面的地方暗一點，輪廓邊柔一點。eaten 是給正在吃的餐點用的 */
+export function solidMaterial(eaten?: Eaten): THREE.Material {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, ...(eaten && { side: THREE.DoubleSide }) });
   material.onBeforeCompile = (shader: Shader) => {
     shader.uniforms.uDetail = DETAIL;
     shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'varying vec3 vWorld;\nvoid main() {\n vWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
     let out = insert(shader.fragmentShader, 'void main() {', 'uniform sampler2D uDetail;\nvarying vec3 vWorld;\nvoid main() {');
+    if (eaten) {
+      Object.assign(shader.uniforms, { uHow: eaten.how, uFrom: eaten.from });
+      shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'attribute float food;\nvarying float vFood;\nvarying vec3 vHere;\nvoid main() {\n vFood = food;\n vHere = position;');
+      out = insert(out, 'void main() {', 'uniform vec4 uHow;\nuniform vec3 uFrom;\nvarying float vFood;\nvarying vec3 vHere;\nvoid main() {');
+      out = insert(out, '#include <color_fragment>', `#include <color_fragment>${BITES}`);
+    }
     out = insert(out, '#include <opaque_fragment>', `
       vec3 worldNormal = inverseTransformDirection(normal, viewMatrix);
       vec3 c = diffuseColor.rgb;
@@ -283,6 +319,6 @@ export function solidMaterial(): THREE.Material {
       #include <opaque_fragment>`);
     shader.fragmentShader = out;
   };
-  material.customProgramCacheKey = () => 'solid';
+  material.customProgramCacheKey = () => (eaten ? 'eaten' : 'solid');
   return material;
 }

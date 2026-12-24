@@ -2,25 +2,26 @@
 // 原料晚上進貨；機器把原料做成備料（一批好幾份），客人點餐時在吧台用備料組合成餐點。
 import { machineX, type Room } from './layout.ts';
 import { MENU, menuOf, type ItemId } from './menu.ts';
+import { pictureOf } from './pictures.ts';
 
 export const RAWS = {
-  beans: { name: '咖啡生豆', icon: '🫘', cost: 30 },
-  milk: { name: '牛奶', icon: '🍼', cost: 6 },
+  beans: { name: '咖啡生豆', icon: pictureOf('raw-beans'), cost: 30 },
+  milk: { name: '牛奶', icon: pictureOf('raw-milk'), cost: 6 },
   tea: { name: '茶葉', icon: '🍃', cost: 12 },
-  matcha: { name: '抹茶粉', icon: '🍵', cost: 12 },
+  matcha: { name: '抹茶粉', icon: pictureOf('raw-matcha'), cost: 12 },
   fruit: { name: '水果', icon: '🍊', cost: 8 },
   lemon: { name: '檸檬', icon: '🍋', cost: 6 },
-  tapioca: { name: '生粉圓', icon: '⚫', cost: 12 },
+  tapioca: { name: '生粉圓', icon: pictureOf('raw-tapioca'), cost: 12 },
   berry: { name: '草莓', icon: '🍓', cost: 8 },
   choco: { name: '巧克力', icon: '🍫', cost: 8 },
-  caramel: { name: '焦糖醬', icon: '🟠', cost: 8 },
-  flour: { name: '麵粉', icon: '🌾', cost: 8 },
+  caramel: { name: '焦糖醬', icon: pictureOf('raw-caramel'), cost: 8 },
+  flour: { name: '麵粉', icon: pictureOf('raw-flour'), cost: 8 },
   egg: { name: '雞蛋', icon: '🥚', cost: 4 },
   butter: { name: '奶油', icon: '🧈', cost: 8 },
-  sugar: { name: '砂糖', icon: '🧂', cost: 3 },
-  cream: { name: '鮮奶油', icon: '🍦', cost: 8 },
+  sugar: { name: '砂糖', icon: pictureOf('raw-sugar'), cost: 3 },
+  cream: { name: '鮮奶油', icon: pictureOf('raw-cream'), cost: 8 },
   apple: { name: '蘋果', icon: '🍎', cost: 8 },
-  iceCream: { name: '冰淇淋', icon: '🍨', cost: 12 },
+  iceCream: { name: '冰淇淋', icon: pictureOf('iceCream'), cost: 12 },
 } as const;
 
 export type RawId = keyof typeof RAWS;
@@ -28,18 +29,18 @@ export const RAW_IDS = Object.keys(RAWS) as RawId[];
 
 /** 機器做出來的東西；烤好的甜點放進玻璃櫃，點餐時直接裝盤 */
 export const PREPS = {
-  roasted: { name: '熟豆', icon: '🟤' },
-  ground: { name: '咖啡粉', icon: '☕' },
+  roasted: { name: '熟豆', icon: pictureOf('roasted') },
+  ground: { name: '咖啡粉', icon: pictureOf('ground') },
   blackTea: { name: '紅茶', icon: '🫖' },
-  pearls: { name: '珍珠', icon: '🧋' },
-  dough: { name: '麵團', icon: '🥟' },
-  batter: { name: '麵糊', icon: '🥣' },
-  sponge: { name: '蛋糕體', icon: '🍞' },
-  cookies: { name: '餅乾', icon: '🍪' },
-  puddings: { name: '布丁', icon: '🍮' },
-  donuts: { name: '甜甜圈', icon: '🍩' },
-  croissants: { name: '可頌', icon: '🥐' },
-  pies: { name: '蘋果派', icon: '🥧' },
+  pearls: { name: '珍珠', icon: pictureOf('pearls') },
+  dough: { name: '麵團', icon: pictureOf('dough') },
+  batter: { name: '麵糊', icon: pictureOf('batter') },
+  sponge: { name: '蛋糕體', icon: pictureOf('sponge') },
+  cookies: { name: '餅乾', icon: pictureOf('cookie') },
+  puddings: { name: '布丁', icon: pictureOf('pudding') },
+  donuts: { name: '甜甜圈', icon: pictureOf('donut') },
+  croissants: { name: '可頌', icon: pictureOf('croissant') },
+  pies: { name: '蘋果派', icon: pictureOf('pie') },
 } as const;
 
 export type PrepId = keyof typeof PREPS;
