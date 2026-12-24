@@ -179,6 +179,9 @@ export function canCook(item: ItemId, day: number): boolean {
   return [...stuff].every((id) => used.stuff.has(id)) && [...machines].every((id) => used.machines.has(id));
 }
 
+/** 做這道餐點一路上會用到的機器 */
+export const machinesFor = (item: ItemId): MachineId[] => [...chainOf(NEEDS[item]).machines];
+
 /** 跟著菜單出現的機器 */
 function onDay(day: number): { machines: MachineId[]; raws: RawId[] } {
   let known = onCache.get(day);

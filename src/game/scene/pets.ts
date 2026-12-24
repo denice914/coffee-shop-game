@@ -435,6 +435,20 @@ export class Pet extends THREE.Group {
     this.animate(0, 'stand');
   }
 
+  private looking = 0;
+  /** 轉頭看那一點（店裡的座標）；null 就看自己的 */
+  watch(at: { x: number; y: number } | null, dt: number): void {
+    const { position, rotation } = this;
+    const turn = at ? Math.atan2(at.x - position.x, at.y - position.z) - rotation.y : 0;
+    const near = Math.atan2(Math.sin(turn), Math.cos(turn));
+    this.staring = at !== null && Math.abs(near) < 2;
+    if (this.staring) this.looking += (Math.max(-1, Math.min(1, near)) - this.looking) * Math.min(1, dt * 7);
+    this.keen += ((this.staring ? 1 : 0) - this.keen) * Math.min(1, dt * 5);
+  }
+  private staring = false;
+  /** 看得多專心（0 是看自己的） */
+  private keen = 0;
+
   animate(time: number, mood: PetMood): void {
     const t = time + this.phase;
     const { body, head, tail, legs } = this;
@@ -444,7 +458,8 @@ export class Pet extends THREE.Group {
     this.closed.visible = shut;
     body.rotation.set(0, 0, 0);
     body.position.set(0, 0, 0);
-    head.rotation.set(0, mood === 'stand' || mood === 'sit' ? Math.sin(t * 0.9) * 0.35 : 0, Math.sin(t * 1.1) * 0.06);
+    const idle = mood === 'stand' || mood === 'sit' ? Math.sin(t * 0.9) * 0.35 : 0;
+    head.rotation.set(0, mood === 'walk' ? 0 : idle + (this.looking - idle) * this.keen, Math.sin(t * 1.1) * 0.06);
     tail.rotation.set(0, 0, Math.sin(t * (mood === 'happy' ? 16 : this.cat ? 2 : 7)) * (mood === 'sleep' ? 0.05 : 0.45));
     legs.forEach((leg, i) => {
       const back = i > 1;

@@ -1,7 +1,7 @@
 // 結伴來的同伴：只在畫面上出現，不影響規則。跟著一起來的人走，坐在桌子對面的椅子，聊天、分著吃。
 // 雙胞胎的動作一模一樣；小孩個子小、手上抱著小熊；情侶牽著愛心氣球。
 import * as THREE from 'three';
-import { SHOP_SCALE } from '../furniture.ts';
+import { EYE_HEIGHT, SHOP_SCALE } from '../furniture.ts';
 import type { Item, Layout, Point } from '../layout.ts';
 import { PAIRS, type PairId } from '../pairs.ts';
 import type { Look } from '../outfits.ts';
@@ -162,7 +162,7 @@ export class Mates {
     m.person.turn(walking ? m.heading : rest, dt);
     m.person.position.set(m.x, m.sitting ? HIP * (1 - m.size) + 0.015 : 0.03, m.y);
     if (m.prop) m.prop.visible = !m.sitting || kind === 'couple';
-    m.person.animate(time, { ...this.pose(m, c, pose, walking, time), walking, sitting: m.sitting, headTurn: m.sitting ? (table!.flip ? -0.35 : 0.35) : 0 });
+    m.person.animate(time, { ...this.pose(m, c, pose, walking, time), walking, sitting: m.sitting, headTurn: m.sitting ? (table!.flip ? -0.35 : 0.35) : 0, look: walking ? null : (pose.look ?? { x: c.x, y: EYE_HEIGHT, z: c.y }) });
     if (!walking && time > m.icon && !c.angry) {
       m.icon = time + 6 + Math.random() * 6;
       this.emote(m, (m.sitting ? 1.5 : 1.75) * m.size + 0.35, pick(PAIRS[kind].chat));

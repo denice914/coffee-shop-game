@@ -1,15 +1,16 @@
 // 店裡會自己走動的角色：咖啡師、甜點師（沒訂單時走出吧台）、打烊後的店員，還有寵物。
 // 只影響畫面，不影響規則，所以用一般的亂數就好。
 import type * as THREE from 'three';
-import { KINDS, SHOP_SCALE } from '../furniture.ts';
+import { EYE_HEIGHT, KINDS, SHOP_SCALE } from '../furniture.ts';
 import { COUNTER_Y, DOOR, KITCHEN, START, atMachine, boxOf, chair, type Layout, type Point } from '../layout.ts';
-import { machineAt, machinesOn, type MachineId } from '../kitchen.ts';
+import { machineAt, machinesFor, machinesOn, recipesOn, type MachineId } from '../kitchen.ts';
 import type { StationId } from '../menu.ts';
 import { findPath, reachableCells } from '../nav.ts';
 import { PETS, type GuestPetId, type PetId, type PetTreat } from '../pets.ts';
 import type { PetOutfits } from '../petwear.ts';
 import { LEVELS, layoutOf } from '../shop.ts';
 import type { GameState, Slot } from '../sim.ts';
+import { SIDE_ANGLE, SIDE_STEP, collectChore, counterChore, startChore, type ChoreId } from './chores.ts';
 import { Person, type Act, type Mood } from './people.ts';
 import { EMOTES, REPLY_RANGE, pickReply, type EmoteId } from '../emotes.ts';
 import { Pet, type PetMood } from './pets.ts';
@@ -39,10 +40,12 @@ interface Staff extends Body {
   walking: boolean;
   /** 動作開始了幾秒 */
   since: number;
+  /** 正在做的事，和做了幾秒 */
+  chore: { id: ChoreId; t: number } | null;
   /** 回應玩家的表情：還要做幾秒、晚多久開始 */
   emote: { id: EmoteId; left: number; delay: number; face: Point } | null;
   /** 自動製作時去廚房的機器備料：去程、做事、回程 */
-  trip: { at: Point; work: number; back: boolean } | null;
+  trip: { at: Point; chore: ChoreId; work: number; back: boolean } | null;
 }
 
 /** 咖啡師和甜點師各自用哪些機器 */
@@ -147,7 +150,7 @@ export class Crew {
     this.scene = scene;
     this.events = events;
     const make = (id: StaffId, person: Person | null): Staff => ({
-      id, person, x: 0, y: 0, path: [], wait: random(3, 8), angle: CAMERA_ANGLE, home: null, gap: 0, out: false, act: undefined, mood: 'calm', hello: 0, walking: false, trip: null, since: 0, emote: null,
+      id, person, x: 0, y: 0, path: [], wait: random(3, 8), angle: CAMERA_ANGLE, home: null, gap: 0, out: false, act: undefined, mood: 'calm', hello: 0, walking: false, trip: null, since: 0, chore: null, emote: null,
     });
     this.staff = [make('drink', people.drink), make('dessert', people.dessert), make('helper', null)];
   }
@@ -441,6 +444,7 @@ export class Crew {
       g.pet.position.set(g.x, 0.02, g.y);
       const turn = Math.atan2(Math.sin(g.angle - g.pet.rotation.y), Math.cos(g.angle - g.pet.rotation.y));
       g.pet.rotation.y += turn * Math.min(1, dt * 10);
+      g.pet.watch(g.mood === 'sleep' || g.mood === 'walk' ? null : (this.someoneNear(g, state, time, 2.4) ?? c), dt);
       g.pet.animate(time, g.mood);
     }
     for (const [key, g] of [...this.guestPets]) {
@@ -461,11 +465,17 @@ export class Crew {
     if (!s.trip && !s.out && LEVELS[state.shop.level]!.auto.includes(id)) {
       const fresh = state.stations[id].filter((slot): slot is Slot => slot !== null && slot.left > 0 && !this.started.has(slot));
       for (const slot of fresh) this.started.add(slot);
-      const tools = TOOLS[id].filter((m) => machinesOn(state.menuDay).includes(m));
-      if (fresh.length > 0 && tools.length > 0) {
-        const at = atMachine(machineAt(this.layout, pick(tools)));
-        s.trip = { at, work: random(1.2, 2), back: false };
-        s.path = findPath(this.layout.nav, s, [{ x: at.x + random(-0.25, 0.25), y: at.y }]);
+      const all = TOOLS[id].filter((m) => machinesOn(state.menuDay).includes(m));
+      if (fresh.length > 0 && all.length > 0) {
+        // 做這道餐點真的會用到的機器優先
+        const right = all.filter((m) => fresh.some((slot) => machinesFor(slot.item).includes(m)));
+        const tools = right.length > 0 ? right : all;
+        const tool = pick(tools);
+        const { x, y } = atMachine(machineAt(this.layout, tool));
+        const at = { x: x + SIDE_STEP, y };
+        const recipe = pick(recipesOn(tool, state.menuDay));
+        s.trip = { at, chore: Math.random() < 0.5 ? startChore(tool) : collectChore(tool, recipe), work: random(1.6, 2.4), back: false };
+        s.path = findPath(this.layout.nav, s, [at]);
       }
     }
     const trip = s.trip;
@@ -477,8 +487,8 @@ export class Crew {
       return true;
     }
     if (!trip.back) {
-      s.act = 'work';
-      s.angle = Math.PI;
+      s.act = undefined;
+      s.angle = SIDE_ANGLE;
       trip.work -= dt;
       if (trip.work <= 0) {
         trip.back = true;
@@ -614,12 +624,32 @@ export class Crew {
     return far(choice.at, s) > 0.2 ? choice : null;
   }
 
+  /** 附近的店長；看一陣子就看看別的地方 */
+  private someoneNear(at: Point, state: GameState, time: number, range: number): Point | null {
+    if ((time * 0.13 + at.x * 0.07) % 1 > 0.7) return null;
+    let [found, best]: [Point | null, number] = [null, range];
+    for (const p of state.players) if (p.id !== 'helper' && far(p, at) < best) [found, best] = [p, far(p, at)];
+    return found;
+  }
+
+  /** 手上在忙什麼：廚房的機器、吧台上正在做的餐點、整理貨架 */
+  private doing(s: Staff, state: GameState): ChoreId | null {
+    if (s.walking) return null;
+    if (s.trip) return s.trip.back ? null : s.trip.chore;
+    if (s.act !== 'work') return null;
+    if (s.out || s.id === 'helper') return 'tidy';
+    const slot = state.stations[s.id].find((one) => one && one.left > 0);
+    return slot ? counterChore(slot.item) : null;
+  }
+
   private draw(s: Staff, dt: number, time: number, state: GameState): void {
     const { person } = s;
     if (!person) return;
     // 吧台後面那條走道有墊高；廚房裡站地板上。
     const inside = s.y < COUNTER_Y - 0.3 && s.y > COUNTER_Y - 1.2;
-    person.position.set(s.x, person.position.y + ((inside ? 0.12 : 0.03) - person.position.y) * Math.min(1, dt * 10), s.y);
+    // 在吧台做餐點時站上小凳子，手才不會被檯面上的東西擋住。
+    const step = inside && s.chore ? 0.34 : inside ? 0.12 : 0.03;
+    person.position.set(s.x, person.position.y + (step - person.position.y) * Math.min(1, dt * 10), s.y);
     person.turn(s.angle, dt);
     const hello = s.hello > 0;
     s.since += dt;
@@ -628,8 +658,13 @@ export class Crew {
       person.animate(time, { act: emote.act, mood: emote.mood, since: emote.seconds - s.emote!.left });
       return;
     }
-    const dance = this.events.isMusicOn() && !s.walking && !s.act;
+    const doing = hello ? null : this.doing(s, state);
+    s.chore = doing ? { id: doing, t: s.chore?.id === doing ? s.chore.t + dt : 0 } : null;
+    const dance = this.events.isMusicOn() && !s.walking && !s.act && !doing;
+    const near = s.walking || doing ? null : this.someoneNear(s, state, time, 4.5);
     person.animate(time, {
+      chore: s.chore,
+      look: near && { x: near.x, y: EYE_HEIGHT, z: near.y },
       walking: s.walking,
       act: hello ? 'wave' : dance ? 'dance' : s.act,
       talk: hello || s.act === 'wave',
@@ -685,6 +720,7 @@ export class Crew {
     p.pet.position.set(p.x, 0.02 + (p.bed?.on ? p.bed.h : 0), p.y);
     const turn = Math.atan2(Math.sin(p.angle - p.pet.rotation.y), Math.cos(p.angle - p.pet.rotation.y));
     p.pet.rotation.y += turn * Math.min(1, dt * 10);
+    p.pet.watch(p.mood === 'sleep' ? null : this.someoneNear(p, state, time, 3.2), dt);
     p.pet.animate(time, p.mood);
   }
 

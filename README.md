@@ -40,6 +40,8 @@ npm run dev
 | `src/game/pictures.ts`、`icons.ts` | 餐點和原料的小圖（遊戲自己的模型拍的）、介面圖示；圖集在 `src/assets/`，換了餐點模型、用了新的圖示或新的字，就重跑 `tools/icons/food.mjs`、`tools/icons/emoji.mjs`、`tools/font/subset.mjs` |
 | `src/dialog.ts`、`receipt.ts`、`purse.ts` | 遊戲自己的小視窗（取代瀏覽器跳窗）、打烊的收據、金幣飛進錢包 |
 | `src/game/scene/meal.ts` | 客人吃東西的節奏：拿叉子、端杯子、用吸管，和每道餐點剩多少；咬掉的效果在 `scene/finish.ts` 的 `BITES` |
+| `src/game/scene/chores.ts`、`toolbelt.ts` | 做事的動作：每台機器、每種餐點的手勢和工具（`chores.ts` 說手和工具在哪裡，`toolbelt.ts` 算手臂怎麼彎） |
+| `src/game/routine.ts` | 打烊後「一鍵打理」：收菜園、澆水、進貨、補貨架要做什麼、花多少 |
 | `src/game/kitchen.ts` | 原料、備料、機器和配方；每道餐點要用什麼、店員整份自動做的算法；機器模型在 `scene/machines.ts` |
 | `src/game/layout.ts` | 店內座標、各擴建等級的房間和預設擺法、家具的佔地和擺放規則（含牆面和吧台上能掛、能擺的位置） |
 | `src/game/furniture.ts` | 家具目錄（價格、佔地、舒適度、解鎖條件）和舒適度加成；新增家具或風格從這裡開始 |

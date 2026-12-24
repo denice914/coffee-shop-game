@@ -1,6 +1,7 @@
 import './style.css';
 import { BASE_IDS, ITEM_IDS, MENU, TAUGHT_IDS, daysToNewItem, itemsFor, menuOf, newItems, type ItemId, type StationId } from './game/menu.ts';
 import { CROPS, CROP_IDS, MOST_PLOTS, MOST_WATER_BONUS, daysLeft, growDay, harvestOf, isRipe, plotPrice, stageIcon, type CropId, type Plot } from './game/garden.ts';
+import { planRoutine, type Routine } from './game/routine.ts';
 import { KEEP_REVIEWS, RATING_DAYS, fameArrival, fameOfRatings, fameText, isGood, pickReviews, reviewOf, starText } from './game/reviews.ts';
 import { BEANS, BEAN_IDS, CUP_GOALS, FAN_TIP, goalsPassed, type BeanId } from './game/beans.ts';
 import { ALL_CHAPTERS, CHAPTERS, STORIES, STORY_IDS, chapterText, heartsFor, type StoryId } from './game/stories.ts';
@@ -293,6 +294,7 @@ function go(next: Screen): void {
   $('cake-pill').textContent = save.cake?.design ? '🎂 明天來拿' : '🎂 做蛋糕';
   $('cake-pill').classList.toggle('done', !!save.cake?.design);
   $('clock').classList.toggle('shut', next === 'evening');
+  $('routine').hidden = next !== 'evening' || routinePlan() === null;
   $('contest-pill').hidden = next !== 'evening' || !contestOpen();
   $('trader-pill').hidden = next !== 'evening' || !stallOpen();
   if (next !== 'contest') contestArt.cancel();
@@ -1116,6 +1118,35 @@ function showEvening(): void {
   if (save.newPlan) setTimeout(offerNewPlan, 700);
 }
 
+/** 打烊後的例行事：收菜園、澆水、進貨、補貨架 */
+function routinePlan(): Routine | null {
+  const raws = rawsOn(save.day);
+  const shelf = shelfStock().slice(0, shelfRoom(layoutOf(save.shop)));
+  return planRoutine({ coins: save.coins, garden: save.garden, pantry: save.pantry, raws, shelf, refill: REFILL });
+}
+
+async function doRoutine(): Promise<void> {
+  keepPantry();
+  const plan = routinePlan();
+  if (!plan) return showEvening();
+  const before = JSON.stringify([save.garden, save.goods]);
+  const note = [...plan.lines, plan.short ? `金幣不夠全部補滿，先補這些｜做完剩 🪙 ${save.coins - plan.cost}` : `做完還剩 🪙 ${save.coins - plan.cost}`].join('\n');
+  if (!(await ask('打烊後的事，一次做完？', { icon: '🧹', yes: plan.cost > 0 ? `🪙 ${plan.cost} 一次做完` : '一次做完', note }))) return;
+  // 問的時候朋友可能剛好收了菜園或補了貨，食材也可能變了：重算一次，內容不同就再問
+  keepPantry();
+  const now = routinePlan();
+  if (!now) return showEvening();
+  if (JSON.stringify([save.garden, save.goods]) !== before || now.cost > plan.cost) return doRoutine();
+  const goods = { ...save.goods };
+  for (const [id, count] of Object.entries(now.goods) as [GoodsId, number][]) goods[id] = { ...ownedGoods(id), count };
+  if (!pay(now.cost, { garden: now.garden, pantry: now.pantry, goods })) return;
+  state.pantry = { ...now.pantry };
+  playEffect('sparkle');
+  showEvening();
+  tell('🧹 都打理好了，明天可以安心開店！');
+}
+$('routine').addEventListener('click', () => void doRoutine());
+
 /** 看明天有沒有人想包場；同一天只問一次 */
 function ensureParty(): void {
   if (save.party && save.party.offer.day >= save.day) return;
@@ -1289,7 +1320,7 @@ function showManage(): void {
           const stored = (items?: Item[]) => items?.filter((i) => i.away).length ?? 0;
           if (save.shop === bigger && stored(bigger.items) > stored(shop.items)) void notice('有些家具在新店面擺不下，先收進倉庫了，可以到「布置店面」再擺出來', '📦');
         },
-      })
+      }, { label: '先看看', run: () => tryRoom({ shop: expanded(shop) }, next.price, next.name) })
     : card(`🏆 ${LEVELS[shop.level]!.name}`, ['已經是最大的店面了']);
   const style = decorOf(shop);
   const { name: terraceName, about: terraceAbout } = TERRACE_INFO[style];
@@ -1303,7 +1334,7 @@ function showManage(): void {
           if (!(await askPay(TERRACE_PRICE, '在店外蓋露台嗎？', '⛱️'))) return;
           buy(TERRACE_PRICE, { shop: withTerrace(shop) });
         },
-      });
+      }, { label: '先看看', run: () => tryRoom({ shop: withTerrace(shop) }, TERRACE_PRICE, terraceName) });
   if (managing === 'room') terrace.prepend(Object.assign(document.createElement('img'), { src: view.terracePhoto(style), alt: '' }));
 
   const moves = PLACE_IDS.map((id) => {
@@ -1313,13 +1344,14 @@ function showManage(): void {
     if (places.includes(id)) {
       return card(title, [about, '已經買下，隨時可以搬'], { label: '搬過去', price: 0, run: () => buy(0, movedTo(shop, save.plans, { ...shop, place: id })) });
     }
+    const trying = { label: '先看看', run: () => tryRoom(movedTo(shop, save.plans, { ...shop, place: id }), price, name, { places: [...places, id] }) };
     return card(title, [about, '買下後來回搬都免費，擴建等級會保留'], {
-      label: '買下並搬家',
+      label: '買',
       price,
       run: async () => {
         if (await askPay(price, `買下「${name}」並搬過去嗎？`, icon, '以後來回搬都免費')) buy(price, { ...movedTo(shop, save.plans, { ...shop, place: id }), places: [...places, id] });
       },
-    });
+    }, trying);
   });
   setText('manage-coins', `🪙 ${save.coins}`);
   $('manage-tabs').replaceChildren(
@@ -1454,22 +1486,29 @@ function decorCard(id: DecorId): HTMLElement {
       ? card(title, [about, plan], { label: '換上', price: 0, run: use })
       : price === 0
         ? card(title, [about, plan, `買下「${PLACES[id as keyof typeof PLACES].name}」這個地點就送`])
-        : card(title, [about, plan], {
-            label: '買下',
-            price,
-            run: async () => {
-              if (await askPay(price, `把店面換成「${name}」嗎？`, '🎨', '買下後隨時可以換回來')) buy(price, { ...withDecor(id), decors: [...save.decors, id as StyleDecorId] });
+        : card(
+            title,
+            [about, plan],
+            {
+              label: '買',
+              price,
+              run: async () => {
+                if (await askPay(price, `把店面換成「${name}」嗎？`, '🎨', '買下後隨時可以換回來')) buy(price, { ...withDecor(id), decors: [...save.decors, id as StyleDecorId] });
+              },
             },
-          });
+            { label: '先看看', run: () => tryRoom(withDecor(id), price, name, { decors: [...save.decors, id as StyleDecorId] }) },
+          );
   box.prepend(Object.assign(document.createElement('img'), { src: view.decorPhoto(id), alt: '' }));
   if (now) box.className = 'on';
   return box;
 }
 
-function card(title: string, lines: string[], action?: { label: string; price: number; blocked?: boolean; run: () => void }): HTMLElement {
+function card(title: string, lines: string[], action?: { label: string; price: number; blocked?: boolean; run: () => void }, trying?: { label: string; run: () => void }): HTMLElement {
   const box = document.createElement('section');
   const list = document.createElement('ul');
-  list.append(...lines.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
+  // 有「試擺」的卡片按鈕比較窄，還差多少寫在上面
+  const lack = trying && action && action.price > save.coins ? [`還差 🪙 ${action.price - save.coins}`] : [];
+  list.append(...[...lines, ...lack].map((text) => Object.assign(document.createElement('li'), { textContent: text })));
   box.append(Object.assign(document.createElement('h3'), { textContent: title }), list);
   if (action) {
     const { label, price, blocked = false, run } = action;
@@ -1477,10 +1516,16 @@ function card(title: string, lines: string[], action?: { label: string; price: n
     const button = Object.assign(document.createElement('button'), {
       className: 'buy',
       disabled: blocked || short > 0,
-      textContent: short > 0 ? `🪙 ${price}（還差 ${short}）` : price > 0 ? `${label} 🪙 ${price}` : label,
+      textContent: short > 0 && !trying ? `🪙 ${price}（還差 ${short}）` : price > 0 ? `${label} 🪙 ${price}` : label,
     });
     button.addEventListener('click', run);
-    box.append(button);
+    if (trying) {
+      const look = Object.assign(document.createElement('button'), { className: 'buy try', textContent: trying.label });
+      look.addEventListener('click', trying.run);
+      const row = Object.assign(document.createElement('div'), { className: 'pair' });
+      row.append(look, button);
+      box.append(row);
+    } else box.append(button);
   }
   return box;
 }
@@ -1676,16 +1721,13 @@ function furnitureCard(kind: SaleKind): HTMLElement {
     box = card(name, [...notes, GOAL_TEXT.trader(1)], { label: '🐫 等商人來', price: 0, blocked: true, run: () => {} });
   } else if (goal) {
     notes.push(`${GOAL_TEXT[goal.kind](goal.count, goal.story, goal.dream)}（${Math.min(progressOf(goal), goal.count)}/${goal.count}）`);
-    box = card(name, notes, { label: canClaim(kind) ? '🎁 免費領取' : '🔒 還沒達成', price: 0, blocked: !canClaim(kind), run: () => takeHome(kind, 0) });
+    box = card(name, notes, { label: canClaim(kind) ? '🎁 免費領取' : '🔒 還沒達成', price: 0, blocked: !canClaim(kind), run: () => takeHome(kind, 0) }, canClaim(kind) ? { label: '試擺', run: () => tryItemOut(kind, 0, showStore) } : undefined);
   } else {
     if (owned >= COMFORT_REPEAT) notes.push('再買不會加更多舒適度');
-    box = card(name, notes, {
-      label: '購買',
-      price,
-      run: async () => {
-        if (await askPay(price, `買「${name}」嗎？`, '🛋️')) takeHome(kind, price);
-      },
-    });
+    const run = async () => {
+      if (await askPay(price, `買「${name}」嗎？`, '🛋️')) takeHome(kind, price);
+    };
+    box = card(name, notes, { label: '買', price, run }, { label: '試擺', run: () => tryItemOut(kind, price, showStore) });
   }
   box.prepend(Object.assign(document.createElement('img'), { src: view.photo(kind), alt: '' }));
   return box;
@@ -1721,7 +1763,7 @@ function showTrader(message = ''): void {
     ...kinds.map((kind) => {
       const { name, comfort, sale } = KINDS[kind];
       const lines = [`舒適度 +${comfort}`, `${CATEGORIES[sale!.category]}`];
-      const box = ownedOf(kind).length > 0 ? sold(name, lines) : card(name, lines, { label: '購買', price: sale!.price, run: () => buyKind(kind) });
+      const box = ownedOf(kind).length > 0 ? sold(name, lines) : card(name, lines, { label: '買', price: sale!.price, run: () => buyKind(kind) }, { label: '試擺', run: () => tryItemOut(kind, sale!.price, showTrader) });
       box.prepend(Object.assign(document.createElement('img'), { src: view.photo(kind), alt: '' }));
       return box;
     }),
@@ -2815,9 +2857,116 @@ function startArrange(): void {
   showArrange('按住家具拖曳，會對齊格子；紅色是走道，要留空');
 }
 
+// ---------- 買之前先試擺 ----------
+
+/** 還沒付錢、先擺出來看看的店 */
+interface Trial {
+  shop: Shop;
+  /** 一開始的擺法；沒動過就照店面原本的 */
+  start: string;
+  price: number;
+  /** 開始試的時候真的店長什麼樣子；朋友中途動了店面就要重看一次 */
+  before: string;
+  /** 決定要買時，付錢並存檔 */
+  take: (shop: Shop) => boolean;
+  /** 回到原本的商店畫面 */
+  back: (message?: string) => void;
+  /** 買好之後的話 */
+  done: () => string | undefined;
+}
+let trial: Trial | null = null;
+/** 正在布置的是哪一間：真的店，或試擺中的 */
+const plot = (): Shop => trial?.shop ?? save.shop;
+
+function startTrial(next: Omit<Trial, 'before' | 'start'>, message: string, grid: boolean): void {
+  leaveNewPlan();
+  state = closedShop();
+  draft = layoutOf(next.shop).items.map((item) => ({ ...item }));
+  trial = { ...next, before: JSON.stringify(save.shop), start: JSON.stringify(draft) };
+  selected = null;
+  drag = null;
+  go('arrange');
+  view.startArranging(true, next.shop, grid);
+  showArrange(message);
+}
+
+/** 家具：先擺進店裡看看，喜歡才付錢 */
+function tryItemOut(kind: SaleKind, price: number, back: (message?: string) => void): void {
+  const { scrollLeft } = $(screen === 'trader' ? 'trader-cards' : 'store-cards');
+  const cards = $(screen === 'trader' ? 'trader-cards' : 'store-cards');
+  const { name } = KINDS[kind];
+  startTrial(
+    {
+      shop: { ...save.shop, items: stored(kind) },
+      price,
+      take: (shop) => pay(price, { shop }),
+      back: (message) => {
+        bought = null;
+        back(message);
+        cards.scrollLeft = scrollLeft;
+      },
+      done: () => (draft.at(-1)!.away ? `「${name}」放進倉庫了，擺出來才會加舒適度` : `「${name}」買好也擺好了！`),
+    },
+    '',
+    true,
+  );
+  // 座位擺滿了：舒適度最低的那組先讓位
+  const seats = draft.slice(0, -1).filter((i) => KINDS[i.kind].seat && !i.away);
+  const swap = KINDS[kind].seat && seats.length >= seatLimit(baseOf(plot())) ? seats.reduce((a, b) => (KINDS[b.kind].comfort < KINDS[a.kind].comfort ? b : a)) : null;
+  if (swap) swap.away = true;
+  bringOut(draft.length - 1);
+  if (selected === null) return;
+  showArrange(swap ? `試擺「${name}」，還沒有花錢；座位滿了，先收起一組「${KINDS[swap.kind].name}」` : `試擺「${name}」：拖到喜歡的地方看看，還沒有花錢`);
+}
+
+/** 換裝潢、搬家、擴建、露台：先走進去看看 */
+function tryRoom(next: Pick<Save, 'shop'> & Partial<Save>, price: number, name: string, extra: Partial<Save> = {}): void {
+  const { scrollLeft } = $('manage-cards');
+  startTrial(
+    {
+      shop: next.shop,
+      price,
+      take: (shop) => pay(price, { ...next, ...extra, shop }),
+      back: () => {
+        showManage();
+        $('manage-cards').scrollLeft = scrollLeft;
+      },
+      done: () => undefined,
+    },
+    `先看看「${name}」，還沒有花錢；家具也能搬搬看`,
+    false,
+  );
+}
+
+function endTrial(buying: boolean): void {
+  const { shop, start, before, take, back, done } = trial!;
+  if (buying && JSON.stringify(save.shop) !== before) {
+    void notice('朋友剛剛動了店面，看一下再決定吧', '🤝');
+    buying = false;
+  } else if (buying && !take(JSON.stringify(draft) === start ? shop : { ...shop, items: draft })) return;
+  const message = buying ? done() : undefined;
+  trial = null;
+  state = closedShop();
+  view.startArranging(false, save.shop);
+  view.showItems(layoutOf(save.shop).items, null, true);
+  if (buying) playEffect('sparkle');
+  back(message);
+}
+
+/** 試擺時下面的按鈕換成「買下來」和「先不買」 */
+function arrangeButtons(): void {
+  const lack = trial ? trial.price - save.coins : 0;
+  $('arrange-auto').hidden = $('arrange-reset').hidden = trial !== null;
+  $('arrange-cancel').textContent = trial ? '先不買' : '取消';
+  const done = $<HTMLButtonElement>('arrange-done');
+  done.disabled = lack > 0;
+  done.textContent = !trial ? '完成' : lack > 0 ? `還差 🪙 ${lack}` : trial.price > 0 ? `買下來 🪙 ${trial.price}` : '🎁 免費領取';
+}
+
 function showArrange(message?: string): void {
+  arrangeButtons();
   const item = selected === null ? null : draft[selected]!;
-  const trouble = item && !item.away ? problem(baseOf(save.shop), draft) : null;
+  const trouble = item && !item.away ? problem(baseOf(plot()), draft) : null;
   view.showItems(draft, selected, trouble === null);
   if (message !== undefined) $('arrange-info').textContent = message;
   $('arrange-info').classList.toggle('bad', drag !== null && trouble !== null);
@@ -2841,19 +2990,19 @@ function showArrange(message?: string): void {
 
 /** 擺好之後的提示；貨架擺在客人走不到的地方要提醒。 */
 const placedText = (text: string) =>
-  selected !== null && isShelfBlocked(baseOf(save.shop), draft, selected) ? '⚠️ 客人走不到這座貨架，商品會賣不掉；旁邊留一點空位' : text;
+  selected !== null && isShelfBlocked(baseOf(plot()), draft, selected) ? '⚠️ 客人走不到這座貨架，商品會賣不掉；旁邊留一點空位' : text;
 
 /** 改一件家具；不能這樣放就還原。 */
 function tryItem(index: number, change: Partial<Item>, done: string): void {
   const before = draft[index]!;
   draft[index] = { ...before, ...change };
-  const trouble = problem(baseOf(save.shop), draft);
+  const trouble = problem(baseOf(plot()), draft);
   if (trouble) draft[index] = before;
   showArrange(trouble ?? placedText(done));
 }
 
 function bringOut(index: number): void {
-  const base = baseOf(save.shop);
+  const base = baseOf(plot());
   const isSeat = KINDS[draft[index]!.kind].seat;
   if (isSeat && draft.filter((i) => KINDS[i.kind].seat && !i.away).length >= seatLimit(base)) {
     return showArrange(`這個店面最多擺 ${seatLimit(base)} 組座位，先點一組舊的「收起來」`);
@@ -2893,6 +3042,7 @@ function leaveNewPlan(): void {
 }
 
 function endArrange(keep: boolean): void {
+  if (trial) return endTrial(keep);
   if (keep) {
     if (COOP === 'guest') pay(0, { shop: { ...save.shop, items: draft } });
     else {
@@ -2924,7 +3074,7 @@ function dragStart(event: PointerEvent): void {
 function dragMove(event: PointerEvent): void {
   if (drag?.pointer !== event.pointerId || selected === null) return;
   const at = view.floorAt(event.clientX, event.clientY);
-  const { outer, depth } = baseOf(save.shop);
+  const { outer, depth } = baseOf(plot());
   const snap = (value: number, max: number) => Math.round(Math.max(0, Math.min(max, value)) * 10) / 10;
   const mount = KINDS[drag.from.kind].mount;
   // 牆面裝飾只能沿著左牆移動，吧台小物只能沿著吧台移動；其他的對齊地板的格子。
@@ -2937,7 +3087,7 @@ function dragEnd(event: PointerEvent): void {
   if (drag?.pointer !== event.pointerId || selected === null) return;
   const { from } = drag;
   // 系統中斷觸控（例如來電）就當作沒拖。
-  const trouble = event.type === 'pointercancel' ? '已取消這次移動' : problem(baseOf(save.shop), draft);
+  const trouble = event.type === 'pointercancel' ? '已取消這次移動' : problem(baseOf(plot()), draft);
   if (trouble) draft[selected] = from;
   drag = null;
   showArrange(trouble ? `${trouble}，已放回原位` : placedText('擺好了；可以翻轉，或繼續搬別的'));
@@ -3907,7 +4057,8 @@ function frame(now: number): void {
   view.guide(screen === 'playing' && state.day <= 2 && me().tasks.length === 0 ? guideMachine() : null);
   if (screen === 'sit') seatTalk(dt);
   stageplay.update(portrait.matches ? 0 : dt);
-  view.draw(state, dt, screen !== 'paused' && screen !== 'photo' && !(screen === 'scene' && portrait.matches));
+  // 試擺中的店只有自己看得到，不寫進 state，才不會送到朋友那邊
+  view.draw(trial ? { ...state, shop: trial.shop } : state, dt, screen !== 'paused' && screen !== 'photo' && !(screen === 'scene' && portrait.matches));
   // 按鈕要不要讓位，和螢幕大小、桌子位置有關；有變才重算。
   const bar = screen === 'playing' ? 'dock' : screen === 'evening' ? 'evening' : '';
   const size = bar && `${bar} ${innerWidth}x${innerHeight}`;

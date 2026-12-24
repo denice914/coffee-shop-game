@@ -15,12 +15,15 @@ declare module 'three' {
     setScalar(s: number): this;
     multiplyScalar(s: number): this;
     normalize(): this;
+    sub(v: Vector3): this;
+    length(): number;
+    applyAxisAngle(axis: Vector3, angle: number): this;
     crossVectors(a: Vector3, b: Vector3): this;
     project(camera: Camera): this;
   }
   export class Vector2 { constructor(x?: number, y?: number); x: number; y: number; set(x: number, y: number): this }
   export class Euler { constructor(x?: number, y?: number, z?: number); x: number; y: number; z: number; set(x: number, y: number, z: number): this }
-  export class Quaternion { setFromEuler(e: Euler): this }
+  export class Quaternion { setFromEuler(e: Euler): this; setFromAxisAngle(axis: Vector3, angle: number): this; setFromUnitVectors(from: Vector3, to: Vector3): this; premultiply(q: Quaternion): this }
   export class Matrix4 { copy(m: Matrix4): this; invert(): this; multiplyMatrices(a: Matrix4, b: Matrix4): this; makeTranslation(x: number, y: number, z: number): this; compose(p: Vector3, q: Quaternion, s: Vector3): this; scale(s: Vector3): this }
   export class Color { constructor(c?: string | number); r: number; g: number; b: number; set(c: string | number): this; lerp(c: Color, t: number): this; getHex(): number }
   export class Box3 { constructor(min?: Vector3, max?: Vector3) }
@@ -96,7 +99,7 @@ declare module 'three' {
     parent: Object3D | null;
     removeFromParent(): this;
     clear(): this;
-    position: Vector3; rotation: Euler; scale: Vector3; visible: boolean; matrixWorld: Matrix4; children: Object3D[];
+    position: Vector3; rotation: Euler; quaternion: Quaternion; scale: Vector3; visible: boolean; matrixWorld: Matrix4; children: Object3D[];
     castShadow: boolean; receiveShadow: boolean; frustumCulled: boolean; renderOrder: number;
     add(...o: Object3D[]): this;
     remove(...o: Object3D[]): this;

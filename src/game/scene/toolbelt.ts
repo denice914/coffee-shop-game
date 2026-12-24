@@ -1,0 +1,107 @@
+// 讓人物照 chores.ts 說的位置做事：算出手臂要怎麼彎，手上的工具跟著擺好。
+import * as THREE from 'three';
+import { choreFrame, toolShape, type ChoreId, type ToolId } from './chores.ts';
+import { solid } from './shape.ts';
+
+type Bones = Record<string, THREE.Bone>;
+
+/** 手掌站直時的位置（身體座標） */
+const HAND = [0.185, 0.52, 0.03] as const;
+const X = new THREE.Vector3(1, 0, 0);
+const shapes = new Map<ToolId, THREE.BufferGeometry>();
+
+interface Arm {
+  sign: number;
+  upper: THREE.Bone;
+  lower: THREE.Bone;
+  /** 手肘在上臂裡的位置、手掌在前臂裡的位置 */
+  elbow: THREE.Vector3;
+  hand: THREE.Vector3;
+}
+
+export class Toolbelt {
+  private readonly tools = new THREE.Group();
+  private readonly pool = new Map<ToolId, THREE.Mesh[]>();
+  private readonly arms: Arm[];
+  private readonly origin: THREE.Vector3;
+  private shown = false;
+
+  constructor(
+    private readonly bones: Bones,
+    rest: { name: string; at: readonly number[] }[],
+  ) {
+    const at = (name: string) => rest.find((b) => b.name === name)!.at;
+    const spine = at('spine');
+    this.origin = new THREE.Vector3(spine[0], spine[1], spine[2]);
+    this.arms = (['left', 'right'] as const).map((side) => {
+      const sign = side === 'left' ? 1 : -1;
+      const lower = at(`${side}LowerArm`);
+      return {
+        sign,
+        upper: bones[`${side}UpperArm`]!,
+        lower: bones[`${side}LowerArm`]!,
+        elbow: bones[`${side}LowerArm`]!.position,
+        hand: new THREE.Vector3(HAND[0] * sign - lower[0]!, HAND[1] - lower[1]!, HAND[2] - lower[2]!),
+      };
+    });
+    bones.spine!.add(this.tools);
+  }
+
+  hide(): void {
+    if (!this.shown) return;
+    this.shown = false;
+    this.tools.visible = false;
+  }
+
+  /** 做到第 t 秒的樣子 */
+  work(id: ChoreId, t: number): void {
+    const { left, right, lean = 0, nod = 0, things } = choreFrame(id, t);
+    this.bones.spine!.rotation.set(lean, 0, 0);
+    this.bones.head!.rotation.set(nod - lean * 0.5, this.bones.head!.rotation.y, 0);
+    this.reach(this.arms[0]!, left);
+    this.reach(this.arms[1]!, right);
+
+    this.shown = true;
+    this.tools.visible = true;
+    const used = new Map<ToolId, number>();
+    for (const { id: tool, at, rot, scale = 1 } of things) {
+      const list = this.pool.get(tool) ?? [];
+      const n = used.get(tool) ?? 0;
+      used.set(tool, n + 1);
+      let mesh = list[n];
+      if (!mesh) {
+        if (!shapes.has(tool)) shapes.set(tool, toolShape(tool).geometry());
+        mesh = new THREE.Mesh(shapes.get(tool)!, solid);
+        list.push(mesh);
+        this.pool.set(tool, list);
+        this.tools.add(mesh);
+      }
+      mesh.visible = true;
+      mesh.position.set(at[0], at[1], at[2]).sub(this.origin);
+      mesh.rotation.set(rot?.[0] ?? 0, rot?.[1] ?? 0, rot?.[2] ?? 0);
+      if (typeof scale === 'number') mesh.scale.setScalar(scale);
+      else mesh.scale.set(scale[0], scale[1], scale[2]);
+    }
+    for (const [tool, list] of this.pool) for (let i = used.get(tool) ?? 0; i < list.length; i++) list[i]!.visible = false;
+  }
+
+  /** 手伸到 to：手肘先彎到剛好的長度，再把整隻手轉過去；太遠就伸直朝那邊 */
+  private reach({ sign, upper, lower, elbow, hand }: Arm, to: readonly [number, number, number]): void {
+    const goal = new THREE.Vector3(to[0], to[1], to[2]).sub(this.origin).sub(upper.position);
+    const far = goal.length();
+    const bent = new THREE.Vector3();
+    const span = (bend: number) => bent.copy(hand).applyAxisAngle(X, -bend).add(elbow).length();
+    let [from, until] = [0, 2.6];
+    for (let i = 0; i < 9; i++) {
+      const middle = (from + until) / 2;
+      if (span(middle) > far) from = middle;
+      else until = middle;
+    }
+    const bend = (from + until) / 2;
+    span(bend);
+    lower.rotation.set(-bend, 0, 0);
+    const way = goal.normalize();
+    // 手肘稍微往外張，才不會夾進身體裡
+    upper.quaternion.setFromUnitVectors(bent.normalize(), way).premultiply(new THREE.Quaternion().setFromAxisAngle(way, sign * 0.5));
+  }
+}

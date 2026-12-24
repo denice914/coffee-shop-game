@@ -1602,6 +1602,8 @@ const FULL_SIZE: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SE
 
 /** 店裡的人、寵物和落地家具一起縮小一點，座位之間才有空隙。吧台、機器、牆面和吧台上的東西維持原來的大小 */
 export const SHOP_SCALE = 0.91;
+/** 站著的人眼睛的高度 */
+export const EYE_HEIGHT = 1.02 * SHOP_SCALE;
 
 const shrunk = (box: Box): Box => box.map((v) => v * SHOP_SCALE) as Box;
 

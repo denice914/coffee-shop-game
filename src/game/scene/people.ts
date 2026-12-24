@@ -23,6 +23,8 @@ import { FACE_RECIPES, IRIS_CELL, reshape, repaint } from './faces.ts';
 import { WIG_STYLES, hairMap, wigGeometry } from './wigs.ts';
 import { FoodSpot } from './food.ts';
 import { smooth, type Bite } from './meal.ts';
+import type { ChoreId } from './chores.ts';
+import { Toolbelt } from './toolbelt.ts';
 import type { ItemId } from '../menu.ts';
 import { fabricOf } from './fabrics.ts';
 import { personMaterial, type Fabric, type Finish } from './finish.ts';
@@ -191,6 +193,7 @@ async function fetchAvatar(name: AvatarName): Promise<Avatar> {
   roundFace(name, geometry);
   const small = name === 'vivi' || name === 'boy' ? { positions: positions.slice(), morphs: geometry.morphAttributes.position.map((m) => (m.array as Float32Array).slice()) } : null;
   bigEyes(name, geometry);
+  geometry.morphAttributes.position.push(...gazeMorphs(positions, geometry.attributes.uv!.array, CELLS[name].eyes));
   const parts = split(name, geometry);
   geometry.computeBoundingSphere();
   const sphere = geometry.boundingSphere!.clone();
@@ -325,6 +328,19 @@ function bigEyes(name: AvatarName, { attributes, morphAttributes }: THREE.Buffer
   }
 }
 
+/** 眼珠往左、往上轉的兩個「表情」：只推眼珠那一小塊，負的就是往右、往下 */
+function gazeMorphs(at: ArrayLike<number>, uv: ArrayLike<number>, cells: Cell[]): THREE.BufferAttribute[] {
+  const [across, up] = [new Float32Array(at.length), new Float32Array(at.length)];
+  const depth = (x: number) => Math.sqrt(Math.max(0.01, 0.0784 - x * x));
+  for (let i = 0; i < at.length / 3; i++) {
+    if (!cells.some(inCell((uv[i * 2]! / 65535) * ATLAS, (uv[i * 2 + 1]! / 65535) * ATLAS))) continue;
+    const x = at[i * 3]!;
+    across.set([GAZE_X, 0, depth(x + GAZE_X) - depth(x)], i * 3);
+    up[i * 3 + 1] = GAZE_Y;
+  }
+  return [new THREE.BufferAttribute(across, 3), new THREE.BufferAttribute(up, 3)];
+}
+
 /** 依貼圖位置和骨頭，把三角形分成臉、頭髮、身體；頂點資料共用，只是索引不同。 */
 function split(name: AvatarName, whole: THREE.BufferGeometry): Avatar['parts'] {
   const uv = whole.attributes.uv!.array;
@@ -378,6 +394,11 @@ function measure({ face, hair }: Avatar['parts'], [, neck, middle]: [number, num
 
 /** 所有人物的眼睛都在這個高度 */
 const EYES = 1.02;
+/** 眼珠最多轉多遠 */
+const GAZE_X = 0.013;
+const GAZE_Y = 0.009;
+/** 這些動作自己會轉頭，就不去看別人 */
+const ABSORBED: readonly Act[] = ['bow', 'cry', 'think', 'stretch', 'kneel', 'spin', 'shy'];
 
 /** 換過色的貼圖，同一種顏色大家共用 */
 const tinted = new Map<string, { map: THREE.Texture; users: number }>();
@@ -500,7 +521,7 @@ function makeFace(id: FaceNewId, base: Avatar): Avatar {
     skinIndex: new THREE.BufferAttribute(pick(attributes.skinIndex!.array, 4, new Uint8Array(n * 4)), 4),
     skinWeight: new THREE.BufferAttribute(pick(attributes.skinWeight!.array, 4, new Uint8Array(n * 4)), 4, true),
   };
-  const moves = morphs.map((m) => new THREE.BufferAttribute(m, 3));
+  const moves = [...morphs.map((m) => new THREE.BufferAttribute(m, 3)), ...gazeMorphs(positions, uv, [IRIS_CELL])];
   const cut = (from: ArrayLike<number>): THREE.BufferGeometry => {
     const g = new THREE.BufferGeometry();
     for (const [key, attribute] of Object.entries(shared)) g.setAttribute(key, attribute);
@@ -830,6 +851,12 @@ const ease = (k: number) => {
   return c * c * (3 - 2 * c);
 };
 
+export interface Sight {
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface Pose {
   walking?: boolean;
   sitting?: boolean;
@@ -844,6 +871,10 @@ export interface Pose {
   since?: number;
   /** 正在吃的這一口 */
   meal?: Bite | null;
+  /** 正在看的地方（店裡的座標，y 是高度）；頭和眼珠會轉過去 */
+  look?: Sight | null;
+  /** 正在做的事（磨豆、打蛋、端烤盤……）和做了幾秒 */
+  chore?: { id: ChoreId; t: number } | null;
 }
 
 /** 叉子和叉起來的那一口；大家共用模型 */
@@ -900,6 +931,10 @@ export class Person extends THREE.Group {
   across: THREE.Object3D | null = null;
   private resting: THREE.Object3D | null = null;
   private pushing = false;
+  private belt: Toolbelt | null = null;
+  /** 頭轉了多少（弧度）、眼珠轉了多少（-1 到 1） */
+  private readonly eyes = { yaw: 0, pitch: 0, x: 0, y: 0 };
+  private joints: Header['bones'] = [];
   private cheeks: THREE.Group | null = null;
   private readonly tears: THREE.Mesh[] = [];
   /** 人物檔案下載好、組裝完成 */
@@ -968,6 +1003,7 @@ export class Person extends THREE.Group {
       if (parent >= 0) list[parent]!.add(list[i]!);
     });
     this.hipHeight = bones[0]!.at[1];
+    this.joints = bones;
     // 每一塊都用自己原本的關節位置綁到同一副骨架上，不同人的頭和身體才接得起來。
     const bind = (geometry: THREE.BufferGeometry, material: THREE.Material, from: Pick<Avatar, 'bones' | 'sphere'>, size = 1): THREE.SkinnedMesh => {
       // size 以頭的關節為中心縮放
@@ -1203,7 +1239,10 @@ export class Person extends THREE.Group {
 
   animate(time: number, pose: Pose): void {
     this.pose(time, pose);
-    if (this.mesh) this.dine(pose.meal ?? null);
+    if (!this.mesh) return;
+    this.dine(pose.meal ?? null);
+    if (pose.chore && !pose.walking && !pose.sitting) (this.belt ??= new Toolbelt(this.bones, this.joints)).work(pose.chore.id, pose.chore.t);
+    else this.belt?.hide();
   }
 
   private pose(time: number, pose: Pose): void {
@@ -1428,6 +1467,7 @@ export class Person extends THREE.Group {
     const turnNo = Math.floor(t / 3.4);
     const idle = (pose.mood ?? 'calm') === 'calm' && !act && t % 3.4 < 1.7;
     const glance = idle && !pose.walking ? Math.sin(turnNo * 12.9) * 0.4 : 0;
+    this.watch(pose, act, glance, Math.min(0.1, Math.max(0, time - this.last)));
     const nodBy: Partial<Record<Act, number>> = {
       kneel: -0.22, think: 0.12, bow: 0.3 * bow, cry: 0.3, shy: 0.22, nod: 0.26 * Math.max(0, Math.sin(t * 8)), stretch: -0.28, gasp: -0.12, proud: -0.14, stomp: 0.12, heart: 0.04,
     };
@@ -1437,11 +1477,41 @@ export class Person extends THREE.Group {
     };
     const roll = pose.sway ? beat * 0.14 : ((act && rollBy[act]) ?? Math.sin(t * 1.3) * 0.04);
     const shake = act === 'stomp' ? Math.sin(t * 14) * 0.12 : act === 'shrug' ? Math.sin(t * 2.4) * 0.12 : 0;
-    bones.head!.rotation.set(nod - stoop * 0.85, (pose.headTurn ?? 0) + glance + shake, roll);
+    bones.head!.rotation.set(nod - stoop * 0.85 + this.eyes.pitch, this.eyes.yaw + shake, roll);
     // 伸懶腰時打個大呵欠
     const mouth = act === 'stretch' ? ease((since - 0.2) / 0.4) * (1 - ease((since - 1.5) / 0.4)) * 0.95 : undefined;
     this.setFace(mesh, idle ? IDLE_FACES[turnNo % IDLE_FACES.length]! : (pose.mood ?? 'calm'), pose.talk === true, t, Math.min(0.1, Math.max(0, time - this.last)), mouth);
     this.last = time;
+  }
+
+  /** 看過去：眼珠先轉，頭再慢慢跟上；背後的東西不回頭看 */
+  private watch(pose: Pose, act: Act | undefined, glance: number, dt: number): void {
+    const { eyes } = this;
+    const limit = (v: number, most: number) => Math.max(-most, Math.min(most, v));
+    let [yaw, pitch, x, y] = [(pose.headTurn ?? 0) + glance, 0, glance * 2.2, 0];
+    // 吃的時候看著盤子，嚼的時候才看別人
+    const busy = pose.meal ? pose.meal.p < 0.72 : act !== undefined && ABSORBED.includes(act);
+    const at = busy ? null : pose.look;
+    if (pose.chore && !at) [yaw, x, y] = [0, 0, -0.9];
+    else if (pose.meal) y = -0.6;
+    if (at) {
+      const [dx, dz] = [at.x - this.position.x, at.z - this.position.z];
+      const from = this.rotation.y;
+      const turn = Math.atan2(Math.sin(Math.atan2(dx, dz) - from), Math.cos(Math.atan2(dx, dz) - from));
+      if (Math.abs(turn) < 2.1) {
+        const height = this.position.y + this.body.position.y + EYES * this.scale.y;
+        const rise = Math.atan2(at.y - height, Math.max(0.4, Math.hypot(dx, dz)));
+        yaw = limit(turn * 0.8, 0.95);
+        pitch = limit(rise * -0.6, 0.32);
+        x = limit((turn - eyes.yaw) * 1.8, 1);
+        y = limit((rise + eyes.pitch) * 2, 1);
+      }
+    }
+    const [slow, quick] = [Math.min(1, dt * 5), Math.min(1, dt * 15)];
+    eyes.yaw += (yaw - eyes.yaw) * slow;
+    eyes.pitch += (pitch - eyes.pitch) * slow;
+    eyes.x += (x - eyes.x) * quick;
+    eyes.y += (y - eyes.y) * quick;
   }
 
   /** 表情慢慢變過去，不會一下子跳掉。 */
@@ -1460,6 +1530,8 @@ export class Person extends THREE.Group {
       this.face[i]! += (goal - this.face[i]!) * (name === 'talk' ? Math.min(1, dt * 25) : k);
       face[i] = this.face[i]!;
     });
+    face[MORPHS.length] = this.eyes.x;
+    face[MORPHS.length + 1] = this.eyes.y;
     // 眼睛本來就瞇著的表情不用眨眼。
     if (!NO_BLINK.includes(mood) && t % 3.7 < 0.13) face[MORPHS.indexOf('blink')] = 1;
 
