@@ -63,7 +63,9 @@ npm run dev
 | `src/game/petwear.ts` | 寵物服裝的價格；外形在 `scene/pet-wear.ts` |
 | `src/game/contest.ts` | 每週比賽：哪天比、比什麼、口味主題、三位評審怎麼打分、名次和獎盃的加成 |
 | `src/backup.ts` | 存檔備份：存檔壓縮成存檔碼、讀回來時照存檔的檢查規則（`save.ts` 的 `parseSave`）檢查 |
-| `src/game/stories.ts` | 熟客之間的故事：哪兩位、每章的文字、升章條件和最後大日子的報酬 |
+| `src/game/stories.ts` | 熟客之間的故事：哪兩位、每章的文字、升章條件、最後大日子的報酬，和大日子之後的三段生活（兩人以後一起來、樣子也會變） |
+| `src/game/folks.ts` | 各種年紀和體型的客人：爺爺奶奶、高個子、圓滾滾的大叔、帶寶寶的家長、小學生…… |
+| `src/game/gear.ts` | 廚房機器的造型：8 種機器各 3 款，只換外形 |
 | `src/game/beans.ts` | 咖啡豆的產地、價格和加成，指定豆子的客人（咖啡控）的規則 |
 | `src/game/brand.ts`、`scene/brand.ts` | 店名、招牌、杯子圖案和品牌色的目錄；招牌和杯子圖案的模型 |
 | `src/game/social.ts` | 社群：照片分數、按讚、新追蹤、追蹤對來客的影響、網紅出現的門檻 |
