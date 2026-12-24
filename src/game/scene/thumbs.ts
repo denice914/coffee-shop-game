@@ -9,9 +9,9 @@ import type { MachineId } from '../kitchen.ts';
 import type { GearId } from '../gear.ts';
 import { machineModel } from './gear.ts';
 import { FOLKS, isFolk, type Folk, type FolkId } from '../folks.ts';
-import { LOCAL_IDS, LONG_HAIR, type LocalId } from '../locals.ts';
+import { LOCAL_IDS, LONG_HAIR, SHORT_HAIRS, type LocalId } from '../locals.ts';
 import { Pet } from './pets.ts';
-import type { AccessoryId, AvatarName, Look } from '../outfits.ts';
+import type { AccessoryId, HairId, Look } from '../outfits.ts';
 import { accessoryShape } from './accessories.ts';
 import { Person } from './people.ts';
 import type { Theme } from './place.ts';
@@ -170,23 +170,26 @@ export function photoOfCup(cup: CupId, color: number): string {
   return photo;
 }
 
-/** 臉和髮型拍大頭照，衣服拍全身；人物要等組好才能拍。 */
-export async function photoOfLook(look: Look, part: 'face' | 'hair' | 'body'): Promise<string> {
+export type LookPart = 'face' | 'hair' | 'body' | 'build';
+
+/** 臉和髮型拍大頭照，衣服和身材拍全身；人物要等組好才能拍。 */
+export async function photoOfLook(look: Look, part: LookPart): Promise<string> {
   const key = `${part}-${look[part]}`;
   let photo = photos.get(key);
   if (photo) return photo;
   const person = new Person(look);
   await person.ready;
   person.animate(0.5, { mood: 'smile', act: part === 'body' ? 'wave' : undefined });
-  photo = part === 'body' ? shoot(person, [0, look.hat ? 0.93 : 0.82, 0], look.hat ? 1.1 : 0.98, 0.12) : shoot(person, [0, 1.24, 0], part === 'face' ? 0.4 : 0.56, 0.08);
+  if (part === 'build') photo = shoot(person, [0, 0.86, 0], 0.9, 0.45);
+  else photo = part === 'body' ? shoot(person, [0, look.hat ? 0.93 : 0.82, 0], look.hat ? 1.1 : 0.98, 0.12) : shoot(person, [0, 1.24, 0], part === 'face' ? 0.4 : 0.56, 0.08);
   photos.set(key, photo);
   return photo;
 }
 
-const photoHair = (id: LocalId): AvatarName => {
+const photoHair = (id: LocalId): HairId => {
   const long = LONG_HAIR.includes(id);
   const list = LOCAL_IDS.filter((other) => LONG_HAIR.includes(other) === long);
-  const hairs: AvatarName[] = long ? ['fumiriya', 'boy', 'victoria', 'shino', 'neko', 'vita'] : ['shibu', 'darkness'];
+  const hairs: HairId[] = long ? ['fumiriya', 'boy', 'victoria', 'shino', 'neko', 'vita'] : [...SHORT_HAIRS];
   return hairs[list.indexOf(id) % hairs.length]!;
 };
 

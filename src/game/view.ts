@@ -24,16 +24,16 @@ import { Crew, type StaffId } from './scene/crew.ts';
 import { FoodSpot, dirtyDishes, setCupStyle, setFoodTiers, useWare } from './scene/food.ts';
 import { ShelfGoods } from './scene/goods.ts';
 import { Overlay, bubbleAt, incidentAt } from './scene/overlay.ts';
-import { AVATARS, ROLE_IDS, accessory, type AccessoryId, type AvatarName, type Look, type Looks, type Role } from './outfits.ts';
+import { AVATARS, ROLE_IDS, accessory, isNewFace, type AccessoryId, type FaceId, type Look, type Looks, type Role } from './outfits.ts';
 import { DressingRoom } from './scene/dressing.ts';
 import { CakeStudio } from './scene/cake-studio.ts';
 import { CakeModel, CakeStand, Flights } from './scene/cake-stand.ts';
 import type { Cake } from './cakes.ts';
-import { pairLooks, passerby, schoolStyle, stylesOf } from './passersby.ts';
+import { buildOf, facesOf, pairLooks, passerby, schoolStyle, shaped, stylesOf, wigsOf } from './passersby.ts';
 import { elderOf, folkOf, folksOf, FOLKS, type Folk, type FolkId } from './folks.ts';
 import { LOCALS, LONG_HAIR, SHORT_HAIRS, localsOf, type LocalId } from './locals.ts';
 import { Mates, STOOL_HEIGHT, stoolOf } from './scene/mates.ts';
-import { Person, isLoaded, prepareCostume, prepareOutfit, type Act, type Mood, type Pose } from './scene/people.ts';
+import { Person, isLoaded, prepareBody, prepareCostume, prepareFace, prepareOutfit, prepareWig, type Act, type Mood, type Pose } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildTerrace } from './scene/terrace.ts';
 import { buildRoom, caseSpots, floorGrid, itemObject, wallEnd, type ItemObject, type Room } from './scene/room.ts';
@@ -41,7 +41,7 @@ import { HAND, Shape, picture, solid } from './scene/shape.ts';
 import { SIGN_SIZE, SIGN_TURN, brandSign } from './scene/brand.ts';
 import { BRAND_COLORS, DEFAULT_BRAND } from './brand.ts';
 import type { Tier } from './tiers.ts';
-import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLocal, photoOfLook, photoOfMachine, photoOfSign, photoOfCup, photoOfWare, photoOfMini, photoOfCapsules, forgetCases, photoOfFood, photoOfTerrace, photoOfCake, photoOfCakePart, type CakePart } from './scene/thumbs.ts';
+import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLocal, photoOfLook, photoOfMachine, photoOfSign, photoOfCup, photoOfWare, photoOfMini, photoOfCapsules, forgetCases, photoOfFood, photoOfTerrace, photoOfCake, photoOfCakePart, type CakePart, type LookPart } from './scene/thumbs.ts';
 import type { Brand, CupId } from './brand.ts';
 import type { GuestPetId } from './pets.ts';
 import type { DecorId } from './decors.ts';
@@ -250,8 +250,6 @@ interface Puff {
   drift: THREE.Vector3;
 }
 
-/** 店裡的人沒用到的臉，留給客人 */
-const guestsFor = (looks: Looks): AvatarName[] => AVATARS.filter((name) => (Object.keys(looks) as Role[]).every((role) => looks[role].face !== name));
 
 /** 整體色調（見 grades.ts）；換色調要重新載入，著色器才會重做 */
 const GRADE_ID = savedGrade();
@@ -270,7 +268,8 @@ export class View {
   private readonly overlay: Overlay;
   private readonly people = new Map<string, Actor>();
   private looks: Looks;
-  private guests: AvatarName[] = [];
+  /** 今天的客人用的臉；店裡的人在用的不會出現 */
+  private faces: { day: number; list: FaceId[] } = { day: -1, list: [] };
   private dressing: DressingRoom | null = null;
   private bakery: CakeStudio | null = null;
   private isBaking = false;
@@ -279,6 +278,7 @@ export class View {
   private readonly heldCake = new CakeModel();
   private readonly flights = new Flights();
   private isDressing = false;
+  private sample: THREE.Group | null = null;
   private readonly ray = new THREE.Raycaster();
   private readonly canvas: HTMLCanvasElement;
   private time = 0;
@@ -316,7 +316,6 @@ export class View {
     this.canvas = canvas;
     this.watcher.observe(canvas);
     this.looks = looks;
-    this.guests = guestsFor(looks);
     this.overlay = new Overlay(overlay, (point, height) => this.toScreen(point, height));
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
@@ -443,7 +442,7 @@ export class View {
         for (const key of [...this.people.keys()]) if (key.startsWith('p-') && (key === `p-${HELPER}`) === (role === 'helper')) this.removeActor(key);
       }
     }
-    this.guests = guestsFor(looks);
+    this.faces.day = -1;
   }
 
   /** 打開試衣間並穿上這套；null 就關掉，回到店裡。 */
@@ -484,7 +483,7 @@ export class View {
     return photoOfLocal(id);
   }
 
-  lookPhoto(look: Look, part: 'face' | 'hair' | 'body'): Promise<string> {
+  lookPhoto(look: Look, part: LookPart): Promise<string> {
     return photoOfLook(look, part);
   }
 
@@ -908,6 +907,15 @@ export class View {
   /** 打烊時先把開店會用到的畫面程式（客人、水攤、外送箱）準備好，開店那一下才不會卡 */
   warm(): void {
     this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
+    if (this.sample) return;
+    // 膚色和自製髮型各有自己的畫法：留一個看不見的人用著，程式才不會被丟掉
+    const sample = new THREE.Group();
+    this.sample = sample;
+    for (const look of [{ face: 'vivi', hair: 'braids', body: 'farmer', skin: 'wheat' }, { face: 'vivi', hair: 'vivi', body: 'vivi', skin: 'wheat' }] satisfies Look[]) {
+      const person = new Person(look, 'shop');
+      sample.add(person);
+      void person.ready.then(() => this.renderer.compileAsync(sample, this.camera, this.scene)).catch(() => {});
+    }
   }
 
   /** 店內座標加高度，換成螢幕座標（CSS 像素）。 */
@@ -1572,7 +1580,7 @@ export class View {
     const today = `${day}|${id}|${dreaming}`;
     if (styles.day !== today && dreaming) this.styles = { day: today, todo: dream(dreaming).guests.map((who) => () => prepareCostume(who)), wait: 0 };
     else if (styles.day !== today) {
-      const todo = [...[...(id ? themeStyles(id) : stylesOf(day)), schoolStyle(day)].map(({ body, color }) => () => prepareOutfit(body, color)), ...[...localsOf(decorOf(this.stage.shop)), ...folksOf(day)].map((id) => () => prepareCostume(id))];
+      const todo = [...this.facesOn(day).flatMap((face) => (isNewFace(face) ? [() => prepareFace(face)] : [])), ...[...wigsOf(day, false), ...wigsOf(day, true)].map((wig) => () => prepareWig(wig)), ...[...(id ? themeStyles(id) : stylesOf(day)), schoolStyle(day)].map(({ body, color }) => () => prepareOutfit(body, color, buildOf(day, body))), ...AVATARS.map((name) => () => prepareBody(name, buildOf(day, name))), ...[...localsOf(decorOf(this.stage.shop)), ...folksOf(day)].map((id) => () => prepareCostume(id))];
       this.styles = { day: today, todo, wait: 1 };
     } else if (styles.todo.length > 0 && (styles.wait -= dt) <= 0) {
       styles.wait = 0.4;
@@ -1608,26 +1616,34 @@ export class View {
     const roll = (who: number) => (salt: number) => dayRandom(day * 1000 + id + who, 900 + salt);
     // 情侶和雙胞胎戴一樣的
     const other = mate === 'couple' || mate === 'twins' ? 0 : 5000;
-    return { lead: themeLook(theme, looks.lead, roll(0), how(looks.lead)), mate: themeLook(theme, looks.mate, roll(other), how(looks.mate)), size: looks.size };
+    const changed = (look: Look, who: number) => shaped(themeLook(theme, look, roll(who), how(look)), day);
+    return { lead: changed(looks.lead, 0), mate: changed(looks.mate, other), size: looks.size };
+  }
+
+  private facesOn(day: number): FaceId[] {
+    if (this.faces.day !== day) this.faces = { day, list: facesOf(day, Object.values(this.looks).map((look) => look.face)) };
+    return this.faces.list;
   }
 
   private plainLooks({ id, look, special, local, mate }: Customer, day: number): { lead: Look; mate: Look; size: number } {
     // 人物檔在背景下載；還沒下載好的長相先不用，客人才不會晚一步才出現。
-    const ready = this.guests.filter(isLoaded);
-    const guests = ready.length > 0 ? ready : this.guests;
+    const all = this.facesOn(day);
+    const ready = all.filter(isLoaded);
+    const guests = ready.length > 0 ? ready : all;
     const face = guests[look % guests.length]!;
     const models = AVATARS.filter(isLoaded);
     const dressed = passerby(day, id, face, models);
+    const head: Omit<Look, 'body'> = { face, hair: dressed.hair, hairColor: dressed.hairColor, skin: dressed.skin };
     // 各種年紀和體型的客人；帶小孩來的有時是爺爺奶奶
     const folk = special || local ? null : mate === 'family' ? elderOf(day, id) : mate ? null : folkOf(day, id);
     const folkLook = (who: FolkId): Look => {
       const { hair, hairColor }: Folk = FOLKS[who];
-      return { face, hair: isLoaded(hair) ? hair : dressed.hair, ...(hairColor && { hairColor }), body: 'vivi', costume: who };
+      return { face, hair: isLoaded(hair) ? hair : dressed.hair, ...(hairColor && { hairColor }), skin: dressed.skin, body: 'vivi', costume: who };
     };
     if (folk && !mate) return { lead: folkLook(folk), mate: dressed, size: 1 };
     if (mate) return pairLooks(mate, day, id, folk ? folkLook(folk) : dressed, guests[(look + 1 + (id % Math.max(1, guests.length - 1))) % guests.length]!, models);
     // 特別客人和場景專屬客人穿戴固定的衣服和配件，一眼就認得出來。
-    const lead: Look = special ? { face, hair: dressed.hair, ...SPECIALS[special].look } : local ? { face, hair: LONG_HAIR.includes(local) ? dressed.hair : (SHORT_HAIRS.filter(isLoaded)[id % 2] ?? 'vivi'), body: 'vivi', costume: local } : dressed;
+    const lead: Look = special ? { ...head, ...SPECIALS[special].look } : local ? { ...head, ...(!LONG_HAIR.includes(local) && { hair: SHORT_HAIRS.filter(isLoaded)[id % 2] ?? 'vivi' }), body: 'vivi', costume: local } : dressed;
     return { lead, mate: lead, size: 1 };
   }
 

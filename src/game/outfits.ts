@@ -21,6 +21,66 @@ export const AVATAR_NAMES: Record<AvatarName, { face: string; hair: string; body
   boy: { face: '小翔', hair: '黑色碎髮', body: '休閒帽T' },
 };
 
+/** 自製的髮型；模型在 scene/wigs.ts，color 是原本的髮色。boy 是男生留的，any 是男生女生都留；都只影響客人怎麼搭 */
+export const WIGS = {
+  twintails: { name: '高雙馬尾', color: '#f79ab8' },
+  braids: { name: '兩條麻花辮', color: '#c9793f' },
+  waves: { name: '蜜茶大波浪', color: '#a67a62' },
+  ponytail: { name: '高馬尾', color: '#dcb56a' },
+  drills: { name: '公主捲', color: '#ecd394' },
+  mushroom: { name: '蘑菇頭', color: '#735648', any: true },
+  afro: { name: '爆炸頭', color: '#5a4038', any: true },
+  curly: { name: '小捲毛', color: '#9a6a4e', any: true },
+  pompadour: { name: '飛機頭', color: '#3a3140', boy: true },
+  topknot: { name: '武士髻', color: '#34303f', boy: true },
+  mohawk: { name: '雞冠頭', color: '#e2573f', boy: true },
+} satisfies Record<string, { name: string; color: string; boy?: boolean; any?: boolean }>;
+export type WigId = keyof typeof WIGS;
+/** 緋紅中長髮原本和深藍短髮剪得一樣，改用自製的；其他自製髮型用自己的名字 */
+export type WigStyle = WigId | 'scarlet';
+export const SCARLET = '#c2404c';
+export const WIG_IDS = Object.keys(WIGS) as WigId[];
+export type HairId = AvatarName | WigId;
+export const isWig = (id: string): id is WigId => Object.hasOwn(WIGS, id);
+
+/** 自製的臉；做法在 scene/faces.ts */
+export const NEW_FACES = {
+  bean: { name: '豆豆眼小圓' },
+  cat: { name: '貓眼米亞' },
+  round: { name: '圓圓眼桃桃' },
+  mole: { name: '淚痣雨瞳' },
+  freckle: { name: '雀斑小夏' },
+  star: { name: '星星眼露露' },
+  smiley: { name: '瞇瞇眼阿笑', boy: true },
+  bold: { name: '濃眉大川', boy: true },
+  sleepy: { name: '半睡眼阿睏', boy: true },
+} satisfies Record<string, { name: string; boy?: boolean }>;
+export type FaceNewId = keyof typeof NEW_FACES;
+export const NEW_FACE_IDS = Object.keys(NEW_FACES) as FaceNewId[];
+export type FaceId = AvatarName | FaceNewId;
+export const isNewFace = (id: string): id is FaceNewId => Object.hasOwn(NEW_FACES, id);
+
+/** 膚色：原本的顏色乘上 tone；沒選就是原本的。dot 是選單上的顏色 */
+export const SKINS = {
+  snow: { name: '雪白', dot: '#fff1ea', tone: [1.06, 1.16, 1.24] },
+  peach: { name: '蜜桃', dot: '#fbcdb4', tone: [1, 0.86, 0.82] },
+  wheat: { name: '小麥', dot: '#e9bb93', tone: [0.82, 0.7, 0.6] },
+  caramel: { name: '焦糖', dot: '#c68f6c', tone: [0.54, 0.415, 0.345] },
+  cocoa: { name: '可可', dot: '#93614a', tone: [0.3, 0.21, 0.175] },
+} as const satisfies Record<string, { name: string; dot: string; tone: readonly [number, number, number] }>;
+export type SkinId = keyof typeof SKINS;
+export const SKIN_IDS = Object.keys(SKINS) as SkinId[];
+
+/** 身材；做法在 scene/builds.ts，沒選就是標準 */
+export const BUILDS = {
+  tall: { name: '高挑', about: '腿長長的' },
+  petite: { name: '嬌小', about: '小小一隻' },
+  round: { name: '圓滾滾', about: '肚子圓圓的' },
+  strong: { name: '壯壯的', about: '肩膀寬寬的' },
+} as const;
+export type BuildId = keyof typeof BUILDS;
+export const BUILD_IDS = Object.keys(BUILDS) as BuildId[];
+
 export type Slot = 'hat' | 'glasses' | 'back';
 
 export interface Accessory {
@@ -179,9 +239,11 @@ export const COLOR_IDS = Object.keys(COLORS) as ColorId[];
 
 /** 一個人完整的造型 */
 export interface Look {
-  face: AvatarName;
-  hair: AvatarName;
+  face: FaceId;
+  hair: HairId;
   body: AvatarName | OutfitId;
+  skin?: SkinId | undefined;
+  build?: BuildId | undefined;
   eyeColor?: ColorId | undefined;
   hairColor?: ColorId | undefined;
   bodyColor?: ColorId | undefined;
@@ -241,10 +303,12 @@ export function checkLook(saved: unknown, role: Role, owned: readonly OwnedId[])
     hat: worn('hat'),
     glasses: worn('glasses'),
     back: worn('back'),
+    skin: has(SKIN_IDS, look.skin) ? look.skin : undefined,
+    build: has(BUILD_IDS, look.build) ? look.build : undefined,
   };
   return {
-    face: has(AVATARS, look.face) ? look.face : plain.face,
-    hair: has(AVATARS, look.hair) ? look.hair : plain.hair,
+    face: has(AVATARS, look.face) || has(NEW_FACE_IDS, look.face) ? look.face : plain.face,
+    hair: has(AVATARS, look.hair) || has(WIG_IDS, look.hair) ? look.hair : plain.hair,
     body: has(AVATARS, look.body) || (has(OUTFIT_IDS, look.body) && owned.includes(look.body)) ? look.body : plain.body,
     ...(Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined)) as Partial<Look>),
   };

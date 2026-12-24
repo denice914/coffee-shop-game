@@ -55,7 +55,7 @@ declare module 'three' {
   export class CapsuleGeometry extends BufferGeometry { constructor(r: number, length: number, capSeg?: number, seg?: number) }
   export class ConeGeometry extends BufferGeometry { constructor(r: number, h: number, seg?: number, hSeg?: number, open?: boolean) }
   export class TorusGeometry extends BufferGeometry { constructor(r: number, tube: number, a?: number, b?: number, arc?: number) }
-  export class CatmullRomCurve3 { constructor(points: Vector3[]) }
+  export class CatmullRomCurve3 { constructor(points: Vector3[], closed?: boolean, type?: string); getPoint(t: number): Vector3; getTangent(t: number): Vector3 }
   export class TubeGeometry extends BufferGeometry { constructor(path: CatmullRomCurve3, segments?: number, radius?: number, radial?: number) }
 
   export class LatheGeometry extends BufferGeometry { constructor(points: Vector2[], seg?: number, phiStart?: number, phiLength?: number) }
@@ -78,7 +78,7 @@ declare module 'three' {
   export class Texture { colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean; flipY: boolean; image: CanvasImageSource; repeat: Vector2; offset: Vector2; dispose(): void }
   export class TextureLoader { loadAsync(url: string): Promise<Texture> }
   export class CanvasTexture extends Texture { constructor(c: HTMLCanvasElement) }
-  export class Material { onBeforeCompile: (shader: { vertexShader: string }) => void; opacity: number; emissiveIntensity: number; map?: Texture | null; emissiveMap?: Texture | null; emissive?: Color; color?: Color; dispose(): void }
+  export class Material { onBeforeCompile: (shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, { value: unknown }> }) => void; customProgramCacheKey: () => string; opacity: number; emissiveIntensity: number; map?: Texture | null; emissiveMap?: Texture | null; emissive?: Color; color?: Color; dispose(): void }
   type Params = Record<string, unknown>;
   export class MeshBasicMaterial extends Material { constructor(p?: Params) }
   export class MeshStandardMaterial extends Material { constructor(p?: Params) }
@@ -138,7 +138,7 @@ declare module 'three' {
     setPixelRatio(r: number): void;
     setSize(w: number, h: number, style?: boolean): void;
     render(s: Scene, c: Camera): void;
-    compileAsync(s: Scene, c: Camera): Promise<unknown>;
+    compileAsync(s: Object3D, c: Camera, target?: Scene): Promise<unknown>;
   }
   export class PMREMGenerator { constructor(r: WebGLRenderer); fromScene(s: Scene, sigma?: number): { texture: Texture }; dispose(): void }
   export const SRGBColorSpace: string;

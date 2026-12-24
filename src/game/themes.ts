@@ -1,7 +1,7 @@
 // 變裝日：打烊後挑好主題，隔天客人、店員和玩家都照主題打扮，店裡也掛上主題吊飾。不用花錢，辦完休息兩天。
 // 臉和髮型都留著，才認得出誰是誰；熟客和特別客人只換頭上或背後的東西。
 import { isBoy } from './passersby.ts';
-import { isOutfit, type AccessoryId, type ColorId, type Look, type OutfitId } from './outfits.ts';
+import { isOutfit, isWig, type AccessoryId, type ColorId, type Look, type OutfitId } from './outfits.ts';
 
 /** 店裡的人各穿一套：我、咖啡師、甜點師、店員、雙人的朋友 */
 type Crew = readonly [Partial<Look>, Partial<Look>, Partial<Look>, Partial<Look>, Partial<Look>];
@@ -187,7 +187,7 @@ export function themeLook(id: ThemeId, look: Look, roll: (salt: number) => numbe
   if (how === 'hat') return { ...look, hat: pick(hats, 5), glasses: face ?? look.glasses, back: back ?? look.back };
   const body = pick(isBoy(look.face) ? bodies : [...bodies, ...dresses], 6);
   // 一部分的人穿平常的衣服，只戴主題的帽子
-  if (roll(7) < 0.35) return { ...look, body: isOutfit(look.body) ? look.hair : look.body, bodyColor: undefined, hat: pick(hats, 5), glasses: face, back };
+  if (roll(7) < 0.35) return { ...look, body: !isOutfit(look.body) ? look.body : isWig(look.hair) ? (isBoy(look.face) ? 'boy' : 'vivi') : look.hair, bodyColor: undefined, hat: pick(hats, 5), glasses: face, back };
   const color = KEEP_COLOR.includes(body) || colors.length === 0 ? undefined : pick(colors, 8);
   return { ...look, body, bodyColor: color, hat: pick(hats, 5), glasses: face, back };
 }

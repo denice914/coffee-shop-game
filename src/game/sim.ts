@@ -37,7 +37,7 @@ import { cakePay, cakeThanks, type Cake, type CakeOrder } from './cakes.ts';
 export const DAY_SECONDS = 180;
 /** 打烊前這段時間不再有新客人 */
 export const LAST_ENTRY_SECONDS = 15;
-export const LOOKS = 6;
+export const LOOKS = 9;
 /** 店員在 players 裡的編號；店員由規則自動指揮，不收玩家的操作 */
 export const HELPER = 'helper';
 

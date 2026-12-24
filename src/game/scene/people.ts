@@ -1,6 +1,9 @@
 // Q 版人物。模型來自 VRoid 的 CC0 範例，用 tools/avatars 轉成 public/avatars 裡的精簡格式。
 import * as THREE from 'three';
-import { AVATARS, COLORS, OUTFITS, isOutfit, plainLook, type AccessoryId, type AvatarName, type ColorId, type Look, type OutfitId } from '../outfits.ts';
+import {
+  AVATARS, COLORS, OUTFITS, SCARLET, SKINS, WIGS, isNewFace, isOutfit, isWig, plainLook,
+  type AccessoryId, type AvatarName, type BuildId, type ColorId, type FaceId, type FaceNewId, type HairId, type Look, type OutfitId, type SkinId, type WigStyle,
+} from '../outfits.ts';
 import { accessoryShape } from './accessories.ts';
 import CELLS from './avatar-cells.json';
 import { outfitParts } from './clothes.ts';
@@ -13,7 +16,10 @@ import { DREAMER_COSTUMES } from './dreamers.ts';
 import type { PerformerId, Play } from '../shows.ts';
 import { PERFORMER_COSTUMES } from './performers.ts';
 import { FOLK_COSTUMES, baby, babySeat, cane, stroller } from './folks.ts';
-import { Clothes, type BoneName, type Parts } from './tailor.ts';
+import { Clothes, SKIN, type BoneName, type Parts } from './tailor.ts';
+import { builder } from './builds.ts';
+import { FACE_RECIPES, IRIS_CELL, reshape, repaint } from './faces.ts';
+import { WIG_STYLES, hairMap, wigGeometry } from './wigs.ts';
 import { FoodSpot } from './food.ts';
 import type { ItemId } from '../menu.ts';
 import { Shape, paint, solid } from './shape.ts';
@@ -91,6 +97,8 @@ interface Avatar {
   /** 包住整個人的球（留了動作的空間）；給畫面判斷人在不在鏡頭裡，不用每次從骨頭去算 */
   sphere: THREE.Sphere;
   bones: Header['bones'];
+  /** 頭髮、衣服、眼珠在貼圖的哪幾格 */
+  cells: { hair: Cell[]; cloth: Cell[]; eyes: Cell[] };
   /** 頭頂高度、臉的前緣，都從脖子的關節算起 */
   headTop: number;
   faceFront: number;
@@ -121,12 +129,17 @@ function loadAvatar(name: AvatarName): Promise<Avatar> {
 
 const loaded = new Set<AvatarName>();
 
-/** 這個人物已經下載好了 */
-export const isLoaded = (name: AvatarName): boolean => loaded.has(name);
+/** 臉和髮型用到的人物檔下載好了沒 */
+export const isLoaded = (name: FaceId | HairId): boolean => loaded.has(isNewFace(name) ? baseOfFace(name) : isWig(name) ? MODEL : name);
+
+/** 自製的臉是拿哪張現成的臉改的 */
+const baseOfFace = (id: FaceId): AvatarName => (isNewFace(id) ? FACE_RECIPES[id].base : id);
+/** 這個髮型是不是自製的 */
+const wigOf = (id: HairId): WigStyle | null => (isWig(id) ? id : id === 'darkness' ? 'scarlet' : null);
 
 /** 這些造型用到哪些人物檔 */
 export function avatarsOf(looks: Look[]): AvatarName[] {
-  return [...new Set(looks.flatMap((look) => [look.face, look.hair, isOutfit(look.body) ? MODEL : look.body]))];
+  return [...new Set(looks.flatMap((look) => [baseOfFace(look.face), wigOf(look.hair) ? MODEL : (look.hair as AvatarName), isOutfit(look.body) ? MODEL : look.body]))];
 }
 
 /** 先下載現在就要用的人物（onProgress 回報完成的比例），其他的開始玩之後在背景慢慢下載；客人只用已經下載好的長相。 */
@@ -184,7 +197,7 @@ async function fetchAvatar(name: AvatarName): Promise<Avatar> {
   geometry.computeBoundingSphere();
   const sphere = geometry.boundingSphere!.clone();
   sphere.radius *= 1.35;
-  const avatar: Avatar = { name, geometry, parts, lod: null, material, plain, sphere, bones: header.bones, ...measure(parts, header.bones[HEAD]!.at) };
+  const avatar: Avatar = { name, geometry, parts, lod: null, material, plain, sphere, bones: header.bones, cells: CELLS[name], ...measure(parts, header.bones[HEAD]!.at) };
   requestLod(avatar);
   return avatar;
 }
@@ -341,7 +354,7 @@ function tint(avatar: Avatar, part: 'hair' | 'cloth' | 'eyes', color: ColorId): 
   const key = `${avatar.name}-${part}-${color}`;
   let entry = tinted.get(key);
   if (!entry) {
-    const cells: Cell[] = CELLS[avatar.name][part];
+    const cells = avatar.cells[part];
     // 頭髮都在貼圖的下半張，只留下半張比較省記憶體。
     const skip = part === 'hair' ? ATLAS / 2 : 0;
     const map = paint(ATLAS, ATLAS - skip, (ctx) => {
@@ -422,6 +435,149 @@ function recolor(data: Uint8ClampedArray, hex: number, mainOnly: boolean): void 
   }
 }
 
+// ---------- 自製的臉 ----------
+
+interface NewFace {
+  avatar: Avatar;
+  users: number;
+}
+const newFaces = new Map<FaceNewId, NewFace>();
+/** 沒人用的臉先留幾張，免得同一位客人進進出出一直重做 */
+const KEEP_FACES = 5;
+
+/** 只留臉用到的點，再推五官、重畫貼圖 */
+function makeFace(id: FaceNewId, base: Avatar): Avatar {
+  const recipe = FACE_RECIPES[id];
+  const { attributes, index, morphAttributes } = base.parts.face;
+  const list = (index as THREE.BufferAttribute).array;
+  const order = new Map<number, number>();
+  for (const v of Array.from(list)) if (!order.has(v)) order.set(v, order.size);
+  const pick = <T extends Float32Array | Uint8Array | Uint16Array>(from: ArrayLike<number>, size: number, into: T): T => {
+    for (const [old, now] of order) for (let k = 0; k < size; k++) into[now * size + k] = from[old * size + k]!;
+    return into;
+  };
+  const n = order.size;
+  const positions = pick(attributes.position!.array, 3, new Float32Array(n * 3));
+  const uv = pick(attributes.uv!.array, 2, new Uint16Array(n * 2));
+  const morphs = (morphAttributes.position ?? []).map((morph) => pick(morph.array, 3, new Float32Array(n * 3)));
+  reshape({ positions, uv, morphs }, recipe, EYES, MORPHS);
+
+  const shared = {
+    position: new THREE.BufferAttribute(positions, 3),
+    normal: new THREE.BufferAttribute(pick(attributes.normal!.array, 3, new Float32Array(n * 3)), 3),
+    uv: new THREE.BufferAttribute(uv, 2, true),
+    skinIndex: new THREE.BufferAttribute(pick(attributes.skinIndex!.array, 4, new Uint8Array(n * 4)), 4),
+    skinWeight: new THREE.BufferAttribute(pick(attributes.skinWeight!.array, 4, new Uint8Array(n * 4)), 4, true),
+  };
+  const moves = morphs.map((m) => new THREE.BufferAttribute(m, 3));
+  const cut = (from: ArrayLike<number>): THREE.BufferGeometry => {
+    const g = new THREE.BufferGeometry();
+    for (const [key, attribute] of Object.entries(shared)) g.setAttribute(key, attribute);
+    g.setIndex(new THREE.BufferAttribute(Uint16Array.from(from, (v) => order.get(v)!), 1));
+    g.morphTargetsRelative = true;
+    g.morphAttributes.position = moves;
+    return g;
+  };
+  const map = paint(ATLAS, ATLAS, (ctx) => {
+    ctx.drawImage(base.material.map!.image, 0, 0);
+    repaint(ctx, recipe);
+  });
+  map.flipY = false;
+  const parts = { ...base.parts, face: cut(list) };
+  let small: Avatar['lod'] = null;
+  return {
+    ...base,
+    name: id as unknown as AvatarName,
+    parts,
+    // 簡化版要等背景算好底下那張臉才有
+    get lod() {
+      if (!small && base.lod) small = { geometry: base.lod.geometry, parts: { ...base.lod.parts, face: cut((base.lod.parts.face.index as THREE.BufferAttribute).array) } };
+      return small;
+    },
+    material: toon({ map, alphaTest: 0.45 }),
+    cells: { ...base.cells, eyes: [IRIS_CELL] },
+  };
+}
+
+function takeFace(id: FaceNewId, base: Avatar): Avatar {
+  const entry = newFaces.get(id) ?? { avatar: makeFace(id, base), users: 0 };
+  newFaces.delete(id);
+  newFaces.set(id, entry);
+  entry.users++;
+  return entry.avatar;
+}
+
+function dropFace(id: FaceNewId): void {
+  const entry = newFaces.get(id);
+  if (entry) entry.users--;
+  const idle = [...newFaces].filter(([, e]) => e.users <= 0);
+  for (const [old, { avatar }] of idle.slice(0, Math.max(0, idle.length - KEEP_FACES))) {
+    avatar.parts.face.dispose();
+    avatar.lod?.parts.face.dispose();
+    avatar.material.map?.dispose();
+    avatar.material.dispose();
+    newFaces.delete(old);
+  }
+}
+
+// ---------- 膚色和自製髮型的材質 ----------
+
+const linear = (color: string): string => {
+  const { r, g, b } = new THREE.Color(color);
+  return `vec3(${r.toFixed(4)}, ${g.toFixed(4)}, ${b.toFixed(4)})`;
+};
+
+/** 膚色在畫的時候才乘上去，不用每種膚色多一張貼圖。貼圖上半張左邊是臉、右邊是身體；自製衣服露出來的皮膚看頂點顏色。 */
+function skinned(material: THREE.Material, skin: SkinId): THREE.Material {
+  const tone = new THREE.Vector3(...SKINS[skin].tone);
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSkin = { value: tone };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'uniform vec3 uSkin;\nvoid main() {')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        #ifdef USE_MAP
+          float isPale = diffuseColor.b / max(diffuseColor.r, 0.01);
+          // 臉那一格除了畫上去的白牙齒都是皮膚；身體那一格要避開白襪子
+          float isSkin = vMapUv.y > 0.5 ? 0.0 : vMapUv.x < 0.5 ? (1.0 - smoothstep(0.95, 0.99, isPale) * step(0.9, diffuseColor.r)) * (1.0 - smoothstep(1.1, 1.3, isPale)) : smoothstep(0.3, 0.52, diffuseColor.r) * (1.0 - smoothstep(0.7, 0.83, isPale));
+        #else
+          float isSkin = (1.0 - step(0.012, distance(vColor.rgb, ${linear(SKIN)}))) * 1.12;
+        #endif
+        diffuseColor.rgb = min(diffuseColor.rgb * mix(vec3(1.0), uSkin, isSkin), max(diffuseColor.rgb, vec3(1.0, 0.86, 0.78)));`);
+  };
+  material.customProgramCacheKey = () => 'skin';
+  return material;
+}
+
+/** 髮絲乘上髮色；髮圈那些零件（貼圖最左邊）維持原色 */
+function hairPaint(color: string): THREE.Material {
+  const material = toon({ map: hairMap, vertexColors: true, side: THREE.DoubleSide });
+  const { r, g, b } = new THREE.Color(color);
+  const dye = new THREE.Vector3(r, g, b);
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uDye = { value: dye };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'uniform vec3 uDye;\nvoid main() {')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  if (vMapUv.x > 0.05) diffuseColor.rgb *= uDye * 1.75;');
+  };
+  material.customProgramCacheKey = () => 'hair';
+  return material;
+}
+
+/** 照顏色、膚色做的材質：同一種大家共用，沒人用就丟掉；貼圖是借來的，不在這裡丟 */
+const dyed = new Map<string, Tinted>();
+function borrow(key: string, make: () => THREE.Material): THREE.Material {
+  const entry = dyed.get(key) ?? { material: make(), users: 0 };
+  dyed.set(key, entry);
+  entry.users++;
+  return entry.material;
+}
+function giveBack(key: string): void {
+  const entry = dyed.get(key);
+  if (!entry || --entry.users > 0) return;
+  entry.material.dispose();
+  dyed.delete(key);
+}
+
 const toon = (options: Record<string, unknown>) => new THREE.MeshToonMaterial({ gradientMap: gradient, side: THREE.DoubleSide, ...options });
 const clothMaterial = toon({ vertexColors: true });
 
@@ -451,16 +607,168 @@ class Shared {
   }
 }
 
-const outfits = new Shared(17);
+/** 原本的衣服裡，有裙子的 */
+const SKIRTS: readonly AvatarName[] = ['vivi', 'victoria', 'darkness', 'neko', 'shibu', 'shino'];
+const outfits = new Shared(20);
 const trinkets = new Shared(24);
+const wigs = new Shared(14);
+/** 照身材推過的衣服、身體和手 */
+const fitted = new Shared(34);
 const outfitKey = (body: string, color: ColorId | undefined) => `${body}-${color ?? ''}`;
 
 /** 先把衣服做好放著，客人進門那一下才不會卡 */
-export async function prepareOutfit(body: keyof typeof OUTFITS, color?: ColorId): Promise<void> {
+export async function prepareOutfit(body: keyof typeof OUTFITS, color?: ColorId, build?: BuildId): Promise<void> {
   const { bones } = await loadAvatar(MODEL);
   const key = outfitKey(body, color);
-  outfits.take(key, () => outfitGeometry(outfitParts(body, color ? COLORS[color] : OUTFITS[body].color), bones));
+  const geometry = outfits.take(key, () => outfitGeometry(outfitParts(body, color ? COLORS[color] : OUTFITS[body].color), bones));
+  if (build) {
+    const name = `${build}|${key}`;
+    fitted.take(name, () => refit(geometry, builder(build, bones).move));
+    fitted.drop(name);
+  }
   outfits.drop(key);
+}
+
+/** 今天會遇到的臉和髮型也先做好 */
+export async function prepareFace(id: FaceNewId): Promise<void> {
+  takeFace(id, await loadAvatar(baseOfFace(id)));
+  dropFace(id);
+}
+
+/** 原本的衣服照今天的身材推好，裙子坐下的樣子也先做好 */
+export async function prepareBody(name: AvatarName, build?: BuildId): Promise<void> {
+  if (!loaded.has(name)) return;
+  const { lod, bones: joints, cells } = await loadAvatar(name);
+  if (!lod) return;
+  const fit = build ? builder(build, joints) : null;
+  const bones = fit ? joints.map((b, i) => ({ ...b, at: fit.move(b.at, i) })) : joints;
+  const key = `${name}-body-lod`;
+  const [stand, sit] = [`${build}|${key}`, `sit|${build ?? ''}|${key}`];
+  const geometry = fit ? fitted.take(stand, () => refit(lod.parts.body, fit.move)) : lod.parts.body;
+  if (SKIRTS.includes(name)) {
+    fitted.take(sit, () => seated(geometry, cells.cloth, bones, fit?.leg ?? 1));
+    fitted.drop(sit);
+  }
+  if (fit) fitted.drop(stand);
+}
+
+export async function prepareWig(id: WigStyle): Promise<void> {
+  const { bones } = await loadAvatar(MODEL);
+  const key = `${id}-lod`;
+  wigs.take(key, () => wigGeometry(id, false, false, bones[HEAD]!.at));
+  wigs.drop(key);
+}
+
+/** 照身材把一塊身體或衣服推成新的形狀；每個點看它跟著哪幾根骨頭 */
+function refit(source: THREE.BufferGeometry, move: ReturnType<typeof builder>['move']): THREE.BufferGeometry {
+  const { position, skinIndex, skinWeight } = source.attributes;
+  const from = position!.array;
+  const to = Float32Array.from(from);
+  // 身體和臉、頭髮共用一大串頂點，只推用得到的
+  const used = source.index ? new Set(Array.from((source.index as THREE.BufferAttribute).array)) : Array.from({ length: from.length / 3 }, (_, i) => i);
+  for (const i of used) {
+    const p = [from[i * 3]!, from[i * 3 + 1]!, from[i * 3 + 2]!] as const;
+    let [x, y, z, sum] = [0, 0, 0, 0];
+    for (let k = 0; k < 4; k++) {
+      const w = skinWeight!.array[i * 4 + k]!;
+      if (w <= 0) continue;
+      const q = move(p, skinIndex!.array[i * 4 + k]!);
+      [x, y, z, sum] = [x + q[0] * w, y + q[1] * w, z + q[2] * w, sum + w];
+    }
+    if (sum > 0) to.set([x / sum, y / sum, z / sum], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [key, attribute] of Object.entries(source.attributes)) g.setAttribute(key, attribute);
+  g.setAttribute('position', new THREE.BufferAttribute(to, 3));
+  if (source.index) g.setIndex(source.index as THREE.BufferAttribute);
+  return g;
+}
+
+/** 裙子的頂點：衣服裡左右連成一片的那幾塊；襪子左右分開、鞋子碰到地，都不算 */
+function skirtOf(source: THREE.BufferGeometry, cloth: Cell[]): number[] {
+  const at = source.attributes.position!.array;
+  const uv = source.attributes.uv!.array;
+  const index = (source.index as THREE.BufferAttribute).array;
+  const isCloth = (v: number) => cloth.some(inCell((uv[v * 2]! / 65535) * ATLAS, (uv[v * 2 + 1]! / 65535) * ATLAS));
+  // 貼圖接縫兩邊的點位置一樣，先併成同一點，才看得出哪些是連在一起的
+  const same = new Map<string, number>();
+  const parent = new Map<number, number>();
+  const root = (v: number): number => {
+    let r = v;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    while (parent.get(v) !== r) [v] = [parent.get(v)!, parent.set(v, r)];
+    return r;
+  };
+  for (const v of new Set(Array.from(index))) {
+    if (!isCloth(v)) continue;
+    const key = [0, 1, 2].map((k) => Math.round(at[v * 3 + k]! * 2000)).join();
+    parent.set(v, v);
+    if (same.has(key)) parent.set(v, root(same.get(key)!));
+    else same.set(key, v);
+  }
+  for (let i = 0; i < index.length; i += 3) {
+    const [p, q, r] = [index[i]!, index[i + 1]!, index[i + 2]!];
+    if (!parent.has(p) || !parent.has(q) || !parent.has(r)) continue;
+    parent.set(root(q), root(p));
+    parent.set(root(r), root(p));
+  }
+  const spans = new Map<number, [number, number, number]>();
+  for (const v of parent.keys()) {
+    const span = spans.get(root(v)) ?? [9, -9, 9];
+    const x = at[v * 3]!;
+    spans.set(root(v), [Math.min(span[0], x), Math.max(span[1], x), Math.min(span[2], at[v * 3 + 1]!)]);
+  }
+  return [...parent.keys()].filter((v) => {
+    const [low, high, floor] = spans.get(root(v))!;
+    return low < -0.05 && high > 0.05 && floor > 0.12;
+  });
+}
+
+/** 坐下時的裙子：前面收平、貼著大腿，蓋過膝蓋再垂下來，不會整片往上翻；thick 是腿變粗幾倍 */
+function seated(source: THREE.BufferGeometry, cloth: Cell[], bones: Header['bones'], thick: number): THREE.BufferGeometry {
+  const { position, skinIndex, skinWeight } = source.attributes;
+  const from = position!.array;
+  const to = Float32Array.from(from);
+  const joints = Uint8Array.from(skinIndex!.array);
+  const weights = Uint8Array.from(skinWeight!.array);
+  const bone = (name: string) => bones.findIndex((b) => b.name === name);
+  const [hip, knee] = [bones[bone('leftUpperLeg')]!.at, bones[bone('leftLowerLeg')]!.at];
+  const legs = [bone('leftUpperLeg'), bone('rightUpperLeg')];
+  const front = hip[2] + 0.072 * thick;
+  const side = Math.abs(hip[0]) + 0.09 * thick;
+  const top = hip[1] + 0.02;
+  const list = skirtOf(source, cloth).filter((i) => from[i * 3 + 1]! < top);
+  // 正前方的裙襬到哪裡；後面常常比較長，不算
+  const hem = Math.max(0.05, ...list.filter((i) => Math.abs(from[i * 3]!) < 0.05 && from[i * 3 + 2]! > hip[2] + 0.05).map((i) => top - from[i * 3 + 1]!));
+  // 大腿多長；裙子要拉多長才能從膝蓋前面垂下來
+  const thigh = top - knee[1] + 0.045;
+  const pull = Math.max(1, (thigh + 0.12) / hem);
+  for (const i of list) {
+    const [x, y, z] = [from[i * 3]!, from[i * 3 + 1]!, from[i * 3 + 2]!];
+    const down = Math.min(1, (top - y) / 0.05);
+    const over = Math.min(1, Math.max(0, (z - hip[2] - 0.01) / 0.05));
+    const far = (top - y) * pull;
+    const drop = Math.max(0, far - thigh);
+    // 前面的點排成一片：先沿著大腿走，到膝蓋再轉下去
+    to[i * 3 + 2] = z + (front - drop + Math.max(0, z - front) * 0.06 - z) * down * over;
+    to[i * 3 + 1] = y + (top - Math.min(far, thigh + drop * 0.12) - y) * down * over;
+    if (Math.abs(x) > side) to[i * 3] = x + (Math.sign(x) * (side + (Math.abs(x) - side) * 0.3) - x) * down;
+    // 跟著大腿一起動，兩腿中間各跟一半
+    if (down * over > 0.5) {
+      const left = Math.round(255 * Math.min(1, Math.max(0, 0.5 + x / 0.08)));
+      joints.set([legs[0]!, legs[1]!, 0, 0], i * 4);
+      weights.set([left, 255 - left, 0, 0], i * 4);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [key, attribute] of Object.entries(source.attributes)) g.setAttribute(key, attribute);
+  g.setAttribute('position', new THREE.BufferAttribute(to, 3));
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
+  g.setIndex(source.index as THREE.BufferAttribute);
+  g.morphTargetsRelative = true;
+  if (source.morphAttributes.position) g.morphAttributes.position = source.morphAttributes.position;
+  return g;
 }
 
 export type CostumeId = LocalId | FolkId | DreamerId | PerformerId;
@@ -561,6 +869,9 @@ export class Person extends THREE.Group {
   private mesh: THREE.SkinnedMesh | null = null;
   private bones: Record<string, THREE.Bone> = {};
   private hipHeight = 0.5;
+  /** 坐下、站起來時換裙子的樣子 */
+  private sitDown: ((down: boolean) => void) | null = null;
+  private wasSitting = false;
   private last = 0;
   private readonly face = MORPHS.map(() => 0);
   private readonly tints: string[] = [];
@@ -605,7 +916,7 @@ export class Person extends THREE.Group {
     this.body.add(shadow, ...this.hands, this.tray, this.lap);
     this.add(this.body);
     const wear = typeof look === 'string' ? plainLook(look) : look;
-    this.ready = Promise.all([wear.face, wear.hair, wear.costume || isOutfit(wear.body) ? MODEL : wear.body].map(loadAvatar)).then(
+    this.ready = Promise.all([baseOfFace(wear.face), wigOf(wear.hair) ? MODEL : (wear.hair as AvatarName), wear.costume || isOutfit(wear.body) ? MODEL : wear.body].map(loadAvatar)).then(
       ([face, hair, body]) => this.build(wear, face!, hair!, body!),
       () => {}, // 開店前的 loadAvatars 會顯示錯誤
     );
@@ -624,9 +935,17 @@ export class Person extends THREE.Group {
     });
   }
 
-  private build(look: Look, face: Avatar, hair: Avatar, body: Avatar): void {
+  private build(look: Look, faceBase: Avatar, hair: Avatar, body: Avatar): void {
     if (this.gone) return;
-    const { bones } = body;
+    const made = isNewFace(look.face) ? look.face : null;
+    const face = made ? takeFace(made, faceBase) : faceBase;
+    if (made) this.borrowed.push(() => dropFace(made));
+    const wig = wigOf(look.hair);
+    const { skin } = look;
+    // 特殊體型和專屬客人的衣服是照固定身材做的，不再推
+    const build = look.costume ? undefined : look.build;
+    const fit3 = build ? builder(build, body.bones) : null;
+    const bones = fit3 ? body.bones.map((b, i) => ({ ...b, at: fit3.move(b.at, i) })) : body.bones;
     const list = bones.map(({ at, parent }) => {
       const bone = new THREE.Bone();
       const from = parent >= 0 ? bones[parent]!.at : [0, 0, 0];
@@ -639,7 +958,7 @@ export class Person extends THREE.Group {
     });
     this.hipHeight = bones[0]!.at[1];
     // 每一塊都用自己原本的關節位置綁到同一副骨架上，不同人的頭和身體才接得起來。
-    const bind = (geometry: THREE.BufferGeometry, material: THREE.Material, from: Avatar, size = 1): THREE.SkinnedMesh => {
+    const bind = (geometry: THREE.BufferGeometry, material: THREE.Material, from: Pick<Avatar, 'bones' | 'sphere'>, size = 1): THREE.SkinnedMesh => {
       // size 以頭的關節為中心縮放
       const middle = from.bones[HEAD]!.at.map((v) => v * (1 - size)) as [number, number, number];
       const inverse = ({ at }: Header['bones'][number]) =>
@@ -651,29 +970,70 @@ export class Person extends THREE.Group {
       return mesh;
     };
     const paintOf = (avatar: Avatar, part: 'hair' | 'cloth' | 'eyes', color: ColorId | undefined): THREE.Material => {
-      if (!color) return part === 'eyes' ? avatar.material : avatar.plain;
-      const { key, material } = tint(avatar, part, color);
-      this.tints.push(key);
-      return material;
+      let key = `${avatar.name}-${part === 'eyes' ? 'face' : 'plain'}`;
+      let material = part === 'eyes' ? avatar.material : avatar.plain;
+      if (color) {
+        ({ key, material } = tint(avatar, part, color));
+        this.tints.push(key);
+      }
+      return part === 'hair' ? material : toned(key, material);
     };
+    const lend = (key: string, make: () => THREE.Material): THREE.Material => {
+      this.borrowed.push(() => giveBack(key));
+      return borrow(key, make);
+    };
+    /** 換成選的膚色；貼圖和原本的共用 */
+    const toned = (key: string, material: THREE.Material): THREE.Material =>
+      skin ? lend(`${key}|${skin}`, () => skinned(material.map ? toon({ map: material.map, alphaTest: 0.45 }) : toon({ vertexColors: true }), skin)) : material;
+    /** 照身材推過的版本 */
+    const shaped = (key: string, geometry: THREE.BufferGeometry): THREE.BufferGeometry => {
+      if (!fit3) return geometry;
+      const name = `${build}|${key}`;
+      this.borrowed.push(() => fitted.drop(name));
+      return fitted.take(name, () => refit(geometry, fit3.move));
+    };
+    const torso = { bones, sphere: body.sphere };
     this.body.add(list[0]!);
     const fit = face.skull / hair.skull;
-    const whole = face === hair && hair === body && !look.costume && !isOutfit(look.body) && !look.eyeColor && !look.hairColor && !look.bodyColor;
+    const lod = this.detail === 'shop' ? 'lod' : 'full';
+    const whole = !made && !wig && !skin && !build && face === hair && hair === body && !look.costume && !isOutfit(look.body) && !look.eyeColor && !look.hairColor && !look.bodyColor;
     const shape = (avatar: Avatar) => (this.detail === 'shop' && avatar.lod) || avatar;
-    if (whole) this.mesh = bind(shape(body).geometry, body.material, body);
+    /** 坐著和站著換不同的裙子 */
+    const skirted = (mesh: THREE.SkinnedMesh, key: string) => {
+      if (!SKIRTS.includes(body.name)) return;
+      const stand = mesh.geometry;
+      const name = `sit|${build ?? ''}|${key}`;
+      let sit: THREE.BufferGeometry | null = null;
+      this.sitDown = (down) => {
+        if (down && !sit) {
+          sit = fitted.take(name, () => seated(stand, body.cells.cloth, bones, fit3?.leg ?? 1));
+          this.borrowed.push(() => fitted.drop(name));
+        }
+        mesh.geometry = down ? sit! : stand;
+      };
+    };
+    if (whole) skirted((this.mesh = bind(shape(body).geometry, body.material, body)), `${body.name}-whole-${lod}`);
     else {
       this.mesh = bind(shape(face).parts.face, paintOf(face, 'eyes', look.eyeColor), face);
       if (this.masked) this.mesh.visible = false;
-      else bind(shape(hair).parts.hair, paintOf(hair, 'hair', look.hairColor), hair, fit);
+      else if (wig) {
+        const hat = Boolean(WIG_STYLES[wig].tall && (look.hat || look.costume));
+        const key = `${wig}-${lod}${hat ? '-hat' : ''}`;
+        const color = look.hairColor ? COLORS[look.hairColor] : wig === 'scarlet' ? SCARLET : WIGS[wig].color;
+        const mesh = new THREE.Mesh(wigs.take(key, () => wigGeometry(wig, lod === 'full', hat, hair.bones[HEAD]!.at)), lend(`hair-${color}`, () => hairPaint(color)));
+        this.borrowed.push(() => wigs.drop(key));
+        mesh.scale.setScalar(fit);
+        this.bones.head!.add(mesh);
+      } else bind(shape(hair).parts.hair, paintOf(hair, 'hair', look.hairColor), hair, fit);
       const { body: outfit, bodyColor, costume } = look;
       if (costume || isOutfit(outfit)) {
         const key = costume ? costumeKey(costume) : outfitKey(outfit, bodyColor);
         const geometry = outfits.take(key, () => outfitGeometry(costume ? costumeParts(costume) : outfitParts(outfit as OutfitId, bodyColor ? COLORS[bodyColor] : OUTFITS[outfit as OutfitId].color), bones));
         this.borrowed.push(() => outfits.drop(key));
-        bind(geometry, clothMaterial, body);
+        bind(shaped(key, geometry), toned('cloth', clothMaterial), torso);
         // 夢裡的客人有自己的手掌
-        if (!this.masked) bind(shape(body).parts.hands, body.plain, body);
-      } else bind(shape(body).parts.body, paintOf(body, 'cloth', look.bodyColor), body);
+        if (!this.masked) bind(shaped(`${body.name}-hands-${lod}`, shape(body).parts.hands), toned(`${body.name}-plain`, body.plain), torso);
+      } else skirted(bind(shaped(`${body.name}-body-${lod}`, shape(body).parts.body), paintOf(body, 'cloth', look.bodyColor), torso), `${body.name}-body-${lod}`);
     }
 
     const attach = (id: string | undefined, bone: BoneName, at: [number, number, number], shape = () => accessoryShape(id as AccessoryId), size = 1) => {
@@ -688,9 +1048,11 @@ export class Person extends THREE.Group {
     const { costume: whoIs } = look;
     // 專屬客人的頭套對著臉做，跟髮型多高沒關係
     if (whoIs) attach(costumeKey(whoIs), 'head', [0, EYES - face.bones[HEAD]!.at[1] + 0.4 * (face.skull / 0.244), 0], () => costumeHead(whoIs), face.skull / 0.244);
-    else attach(look.hat, 'head', [0, hair.headTop * fit, 0]);
+    else attach(look.hat, 'head', [0, (wig ? WIG_STYLES[wig].top : hair.headTop) * fit, 0]);
     attach(look.glasses, 'head', [0, EYES - face.bones[HEAD]!.at[1], face.faceFront]);
-    attach(look.back, 'spine', [0, 0.15, -0.13]);
+    attach(look.back, 'spine', [0, 0.15, -0.13 - (fit3?.back ?? 0)]);
+    // 長高變矮、肚子變大，手上和抱著的東西跟著移
+    if (fit3) for (const held of [...this.hands, this.tray, this.lap]) held.position.set(held.position.x, held.position.y + fit3.rise * 0.8, held.position.z + fit3.back);
 
     // 身材只拉身體，頭維持原來的比例
     if (this.figure) {
@@ -771,6 +1133,10 @@ export class Person extends THREE.Group {
     if (!mesh) return;
     const t = time + this.phase;
     const sitting = pose.sitting === true;
+    if (sitting !== this.wasSitting && this.sitDown) {
+      this.wasSitting = sitting;
+      this.sitDown(sitting);
+    }
     const act = sitting && pose.act && SEATED[pose.act] ? SEATED[pose.act] : pose.act;
     const since = pose.since ?? t;
     const step = Math.sin(t * 10);

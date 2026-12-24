@@ -3,15 +3,22 @@ import {
   ACCESSORY_IDS,
   AVATARS,
   AVATAR_NAMES,
+  BUILDS,
+  BUILD_IDS,
   COLORS,
   COLOR_IDS,
+  NEW_FACES,
+  NEW_FACE_IDS,
   OUTFITS,
   OUTFIT_IDS,
   ROLES,
   ROLE_IDS,
+  SKINS,
+  SKIN_IDS,
+  WIGS,
+  WIG_IDS,
   accessory,
   isOutfit,
-  type ColorId,
   type Look,
   type Looks,
   type OwnedId,
@@ -20,10 +27,10 @@ import {
 } from './game/outfits.ts';
 import type { View } from './game/view.ts';
 
-type Tab = 'body' | 'hair' | 'face' | Slot;
-const TABS: Record<Tab, string> = { body: '👗 服裝', hair: '💇 髮型', face: '😊 臉', hat: '🎀 頭飾', glasses: '👓 眼鏡', back: '🪽 背飾' };
-const COLOR_OF = { body: 'bodyColor', hair: 'hairColor', face: 'eyeColor' } as const;
-const COLOR_TEXT = { body: '衣服顏色', hair: '髮色', face: '眼睛顏色' } as const;
+type Tab = 'body' | 'hair' | 'face' | 'build' | Slot;
+const TABS: Record<Tab, string> = { body: '👗 服裝', hair: '💇 髮型', face: '😊 臉', build: '🧍 身材膚色', hat: '🎀 頭飾', glasses: '👓 眼鏡', back: '🪽 背飾' };
+const COLOR_OF = { body: 'bodyColor', hair: 'hairColor', face: 'eyeColor', build: 'skin' } as const;
+const COLOR_TEXT = { body: '衣服顏色', hair: '髮色', face: '眼睛顏色', build: '膚色' } as const;
 
 export interface WardrobeHost {
   view: View;
@@ -146,21 +153,38 @@ export class Wardrobe {
     if (row.hidden) return;
     const part = tab as keyof typeof COLOR_OF;
     const key = COLOR_OF[part];
-    const dot = (id: ColorId | undefined) => {
+    const dot = (id: string | undefined, color = '', name = '原本的顏色') => {
       const b = button(id ? '' : '原色', this.look[key] === id, () => this.change({ [key]: id }));
-      if (id) b.style.background = COLORS[id];
-      b.ariaLabel = id ?? '原本的顏色';
+      if (id) b.style.background = color;
+      b.ariaLabel = name;
       return b;
     };
-    row.replaceChildren(Object.assign(document.createElement('span'), { textContent: COLOR_TEXT[part] }), dot(undefined), ...COLOR_IDS.map(dot));
+    const dots = part === 'build' ? SKIN_IDS.map((id) => dot(id, SKINS[id].dot, SKINS[id].name)) : COLOR_IDS.map((id) => dot(id, COLORS[id], id));
+    row.replaceChildren(Object.assign(document.createElement('span'), { textContent: COLOR_TEXT[part] }), dot(undefined), ...dots);
   }
 
   private cards(): HTMLElement[] {
     const { tab, look } = this;
     const { view } = this.host;
     const owned = this.host.owned();
-    if (tab === 'hair' || tab === 'face') {
-      return AVATARS.map((id) => photoCard(AVATAR_NAMES[id][tab], '', look[tab] === id, () => view.lookPhoto({ face: id, hair: id, body: id }, tab), () => this.change({ [tab]: id })));
+    if (tab === 'hair') {
+      const made = WIG_IDS.map((id) => {
+        const who = 'boy' in WIGS[id] ? 'boy' : 'vivi';
+        return photoCard(WIGS[id].name, '', look.hair === id, () => view.lookPhoto({ face: who, hair: id, body: who }, tab), () => this.change({ hair: id }));
+      });
+      return [...made, ...AVATARS.map((id) => photoCard(AVATAR_NAMES[id].hair, '', look.hair === id, () => view.lookPhoto({ face: id, hair: id, body: id }, tab), () => this.change({ hair: id })))];
+    }
+    if (tab === 'face') {
+      const made = NEW_FACE_IDS.map((id) => {
+        const who = 'boy' in NEW_FACES[id] ? 'boy' : 'vivi';
+        return photoCard(NEW_FACES[id].name, '', look.face === id, () => view.lookPhoto({ face: id, hair: who, body: who }, tab), () => this.change({ face: id }));
+      });
+      return [...made, ...AVATARS.map((id) => photoCard(AVATAR_NAMES[id].face, '', look.face === id, () => view.lookPhoto({ face: id, hair: id, body: id }, tab), () => this.change({ face: id })))];
+    }
+    if (tab === 'build') {
+      return [undefined, ...BUILD_IDS].map((id) =>
+        photoCard(id ? BUILDS[id].name : '標準', id ? BUILDS[id].about : '原本的樣子', look.build === id, () => view.lookPhoto({ face: 'vivi', hair: 'topknot', body: 'farmer', build: id }, tab), () => this.change({ build: id })),
+      );
     }
     if (tab === 'body') {
       // 換衣服時，套裝的帽子跟著換；自己搭的帽子留著。

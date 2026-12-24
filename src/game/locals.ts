@@ -40,7 +40,7 @@ export type LocalId = keyof typeof LOCALS;
 /** 頭髮不包在頭套裡、可以留長髮的 */
 export const LONG_HAIR: readonly LocalId[] = ['jazz', 'postman', 'cottonCandy', 'moonRabbit', 'fox', 'thunder'];
 /** 戴頭套的配短髮，才不會從旁邊冒出來 */
-export const SHORT_HAIRS = ['shibu', 'darkness'] as const;
+export const SHORT_HAIRS = ['shibu', 'topknot'] as const;
 export const LOCAL_IDS = Object.keys(LOCALS) as LocalId[];
 export const localsOf = (scene: DecorId): LocalId[] => LOCAL_IDS.filter((id) => LOCALS[id].scene === scene);
 

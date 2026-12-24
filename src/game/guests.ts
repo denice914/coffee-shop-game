@@ -22,7 +22,7 @@ export const REGULARS = {
     name: '林小姐',
     icon: '💼',
     about: '每天上班前來買一杯，咖啡一定要快',
-    look: { face: 'shino', hair: 'darkness', body: 'darkness', glasses: 'roundGlasses' },
+    look: { face: 'shino', hair: 'shibu', hairColor: 'red', body: 'darkness', glasses: 'roundGlasses' },
     likes: ['americano', 'latte'],
     from: 2,
     story: ['「這裡的美式剛好提神，不會太苦。」', '「今天被老闆稱讚了！一定是你的咖啡帶來好運。」', '「我把這家店推薦給整個部門了，以後大家一起來。」'],

@@ -1,12 +1,15 @@
 // 路過的客人穿什麼：看第幾天和客人編號決定，雙人時兩支手機會看到一樣的打扮。
-// 每天挑幾套衣服當「今天街上流行的」，客人從裡面穿，衣服模型才能先做好、開店時不會卡。
+// 每天挑幾套衣服、幾張臉、幾款髮型當「今天街上流行的」，客人從裡面搭，模型才能先做好、開店時不會卡。
 // 熟客和特別客人有自己固定的造型（guests.ts），這裡不用他們的招牌服裝，才不會認錯。
 import { dayInfo, dayRandom, type Season } from './calendar.ts';
 import type { PairId } from './pairs.ts';
-import { COLOR_IDS, OUTFITS, type AccessoryId, type AvatarName, type ColorId, type Look, type OutfitId } from './outfits.ts';
+import {
+  AVATARS, COLOR_IDS, NEW_FACES, NEW_FACE_IDS, OUTFITS, OUTFIT_IDS, WIGS, WIG_IDS, isNewFace, isWig,
+  type AccessoryId, type AvatarName, type BuildId, type ColorId, type FaceId, type HairId, type Look, type OutfitId, type SkinId, type WigId,
+} from './outfits.ts';
 
 /** 一天準備幾套；越多越花時間和記憶體 */
-export const DAY_STYLES = 8;
+export const DAY_STYLES = 10;
 
 export interface Style {
   body: OutfitId;
@@ -14,23 +17,23 @@ export interface Style {
   color?: ColorId;
 }
 
-const BOYS: readonly AvatarName[] = ['boy', 'fumiriya'];
-export const isBoy = (name: AvatarName): boolean => BOYS.includes(name);
+const BOYS: readonly string[] = ['boy', 'fumiriya', ...WIG_IDS.filter((id) => 'boy' in WIGS[id]), ...NEW_FACE_IDS.filter((id) => 'boy' in NEW_FACES[id])];
+export const isBoy = (name: FaceId | HairId): boolean => BOYS.includes(name);
 
 /** 誰都能穿的，和裙裝；寫越多次越常出現 */
-const ANYONE: OutfitId[] = ['farmer', 'farmer', 'baseball', 'baseball', 'ninja', 'pirate', 'bee', 'penguin', 'knight'];
+const ANYONE: OutfitId[] = ['farmer', 'farmer', 'baseball', 'baseball', 'deckhand', 'deckhand', 'ninja', 'pirate', 'bee', 'penguin', 'knight', 'pajama', 'kitty', 'pineapple', 'alien'];
 const DRESSES: OutfitId[] = ['maid', 'qipao', 'qipao', 'hanbok', 'hanbok', 'ballet', 'fairy', 'mermaid', 'bat'];
 /** 當季的衣服；冬天滿街都是羽絨衣 */
 const IN_SEASON: Record<Season, OutfitId[]> = { spring: ['fairy', 'farmer'], summer: ['baseball', 'mermaid'], autumn: ['pumpkin', 'puffer'], winter: ['puffer', 'puffer', 'santa'] };
 /** 節日大家會特別打扮 */
 const PARTY: Record<string, OutfitId[]> = {
-  sakura: ['hanbok', 'qipao', 'fairy', 'ballet', 'bee', 'farmer', 'ninja', 'penguin'],
-  fireworks: ['qipao', 'hanbok', 'mermaid', 'pirate', 'baseball', 'ninja', 'farmer', 'bee'],
-  halloween: ['pumpkin', 'bat', 'ninja', 'pirate', 'knight', 'penguin', 'fairy', 'bee'],
-  christmas: ['santa', 'puffer', 'santa', 'penguin', 'ballet', 'knight', 'puffer', 'maid'],
+  sakura: ['hanbok', 'qipao', 'fairy', 'ballet', 'bee', 'farmer', 'ninja', 'penguin', 'kitty', 'deckhand'],
+  fireworks: ['qipao', 'hanbok', 'mermaid', 'pirate', 'baseball', 'ninja', 'farmer', 'bee', 'deckhand', 'pineapple'],
+  halloween: ['pumpkin', 'bat', 'ninja', 'pirate', 'knight', 'penguin', 'fairy', 'bee', 'alien', 'kitty'],
+  christmas: ['santa', 'puffer', 'santa', 'penguin', 'ballet', 'knight', 'puffer', 'maid', 'pajama', 'kitty'],
 };
 /** 顏色就是特色的衣服，不換色 */
-const KEEP_COLOR: readonly OutfitId[] = ['bee', 'penguin', 'pumpkin', 'santa', 'knight'];
+const KEEP_COLOR: readonly OutfitId[] = ['bee', 'penguin', 'pumpkin', 'santa', 'knight', 'pineapple', 'alien'];
 
 /** 平常衣服搭的小東西：天氣合適才戴 */
 const HATS: { id: AccessoryId; season?: Season[] }[] = [
@@ -44,9 +47,56 @@ const HATS: { id: AccessoryId; season?: Season[] }[] = [
   { id: 'cloudHat', season: ['spring', 'summer'] },
   { id: 'antlers', season: ['winter'] },
   { id: 'partyHat' },
+  { id: 'flowers', season: ['spring', 'summer'] },
+  { id: 'melonHat', season: ['summer'] },
+  { id: 'parrot', season: ['summer'] },
+  { id: 'shellCrown', season: ['summer'] },
+  { id: 'lionMane', season: ['autumn'] },
+  { id: 'nightcap', season: ['winter'] },
+  { id: 'bandana' },
+  { id: 'bunnyEars' },
+  { id: 'moonBand' },
+  { id: 'curlers' },
+  { id: 'ufo' },
 ];
-const GLASSES: AccessoryId[] = ['roundGlasses', 'roundGlasses', 'sunglasses', 'starGlasses', 'monocle', 'goggles'];
-const BACKS: AccessoryId[] = ['backpack', 'backpack', 'balloons', 'foxTail', 'turtleShell', 'rocketPack'];
+const GLASSES: AccessoryId[] = ['roundGlasses', 'roundGlasses', 'sunglasses', 'starGlasses', 'heartGlasses', 'orangeGlasses', 'monocle', 'goggles', 'eyePatch'];
+const BACKS: AccessoryId[] = ['backpack', 'backpack', 'balloons', 'foxTail', 'turtleShell', 'rocketPack', 'catTail', 'butterfly', 'grapes', 'pillow', 'broom'];
+
+/** 髮色：大多是自然的顏色，偶爾有人染得很亮；沒抽到就是那款髮型原本的顏色 */
+const NATURAL: readonly ColorId[] = ['black', 'black', 'brown', 'brown', 'gold', 'silver', 'red'];
+const BRIGHT: readonly ColorId[] = ['pink', 'purple', 'blue', 'mint', 'green', 'orange', 'white'];
+/** 膚色；undefined 是原本的 */
+const TONES: readonly (SkinId | undefined)[] = [undefined, undefined, undefined, 'snow', 'peach', 'peach', 'wheat', 'wheat', 'caramel', 'cocoa'];
+const SHAPES: readonly (BuildId | undefined)[] = [undefined, undefined, 'tall', 'tall', 'petite', 'petite', 'round', 'round', 'strong'];
+
+/** 照當天的籤排順序，拿前面幾個 */
+const draw = <T>(list: readonly T[], day: number, salt: number, count: number): T[] =>
+  list.map((id, i) => ({ id, at: dayRandom(day, salt + i) })).sort((a, b) => a.at - b.at).slice(0, count).map(({ id }) => id);
+
+/** 今天會遇到的臉：自製的和現成的各一些；taken 是店裡的人在用的 */
+export function facesOf(day: number, taken: readonly FaceId[]): FaceId[] {
+  const free = <T extends FaceId>(list: readonly T[]) => list.filter((id) => !taken.includes(id));
+  const [fresh, old] = [draw(free(NEW_FACE_IDS), day, 1200, 5), draw(free(AVATARS), day, 1230, 4)];
+  return draw([...fresh, ...old], day, 1260, 9);
+}
+
+/** 今天會遇到的自製髮型：女生四款，男生三款 */
+export function wigsOf(day: number, boy: boolean): WigId[] {
+  return boy ? draw(WIG_IDS.filter((id) => 'boy' in WIGS[id] || 'any' in WIGS[id]), day, 1300, 3) : draw(WIG_IDS.filter((id) => !('boy' in WIGS[id])), day, 1320, 4);
+}
+
+/** 穿這件衣服的人今天是什麼身材：同一件衣服同一天只做一種，每天不一樣 */
+export function buildOf(day: number, body: Look['body']): BuildId | undefined {
+  const at = [...AVATARS, ...OUTFIT_IDS].indexOf(body as never);
+  return SHAPES[Math.floor(dayRandom(day, 1400 + at) * SHAPES.length)];
+}
+
+/** 把身材換成今天穿這件衣服的樣子 */
+export function shaped(look: Look, day: number): Look {
+  const { build: _, ...rest } = look;
+  const build = look.costume ? undefined : buildOf(day, look.body);
+  return build ? { ...rest, build } : rest;
+}
 
 /** 今天街上流行的衣服：一半誰都能穿、一半裙裝，加上當季的 */
 export function stylesOf(day: number): Style[] {
@@ -66,28 +116,37 @@ export function stylesOf(day: number): Style[] {
   return styles;
 }
 
-/** faces 是店裡的人沒用到的臉；models 是已經下載好的人物（頭髮和平常的衣服從裡面挑）。 */
-export function passerby(day: number, id: number, face: AvatarName, models: readonly AvatarName[]): Look {
+/** face 是今天的其中一張臉；models 是已經下載好的人物（頭髮和平常的衣服從裡面挑）。 */
+export function passerby(day: number, id: number, face: FaceId, models: readonly AvatarName[]): Look {
   const { season, festival, weather } = dayInfo(day);
   const roll = (salt: number) => dayRandom(day * 1000 + id, 700 + salt);
   const pick = <T>(list: readonly T[], salt: number): T => list[Math.floor(roll(salt) * list.length)]!;
   const boy = isBoy(face);
+  const own: AvatarName = isNewFace(face) ? (boy ? 'boy' : 'vivi') : face;
   const alike = models.filter((name) => isBoy(name) === boy);
-  const hair = pick(alike.length > 0 ? alike : [face], 1);
+  // 六成留自製的髮型，有些還染了頭髮
+  const hair: HairId = roll(13) < 0.6 ? pick(wigsOf(day, boy), 14) : pick(alike.length > 0 ? alike : [own], 1);
+  const dye = isWig(hair) && roll(15) < 0.6 ? pick(roll(16) < 0.75 ? NATURAL : BRIGHT, 17) : undefined;
+  const skin = pick(TONES, 18);
+  const head = { face, hair, ...(dye && { hairColor: dye }), ...(skin && { skin }) };
+  const hats = HATS.filter((h) => !h.season || h.season.includes(season));
+  const extras = (look: Look, glasses: number, back: number): Look => {
+    if (roll(8) < glasses) look.glasses = weather === 'hot' && roll(9) < 0.7 ? 'sunglasses' : pick(GLASSES, 10);
+    if (roll(11) < back) look.back = pick(BACKS, 12);
+    return shaped(look, day);
+  };
 
   const styles = stylesOf(day).filter(({ body }) => !boy || !DRESSES.includes(body));
-  if (styles.length > 0 && roll(2) < (festival ? 0.75 : 0.45)) {
+  if (styles.length > 0 && roll(2) < (festival ? 0.78 : boy ? 0.68 : 0.55)) {
     const { body, color } = pick(styles, 3);
-    // 戴套裝的帽子；有時不戴，露出髮型
-    return { face, hair, body, ...(color && { bodyColor: color }), ...(roll(4) < 0.7 && { hat: OUTFITS[body].hat }) };
+    // 多半戴套裝的帽子；有人混搭別的，有人不戴、露出髮型
+    const hat = roll(4) < 0.5 ? OUTFITS[body].hat : roll(4) < 0.68 ? pick(hats, 7).id : undefined;
+    return extras({ ...head, body, ...(color && { bodyColor: color }), ...(hat && { hat }) }, weather === 'hot' ? 0.3 : 0.16, 0.12);
   }
 
-  const look: Look = { face, hair, body: pick(alike.length > 0 ? alike : [face], 5) };
-  const hats = HATS.filter((h) => !h.season || h.season.includes(season));
-  if (roll(6) < 0.45) look.hat = pick(hats, 7).id;
-  if (roll(8) < (weather === 'hot' ? 0.4 : 0.22)) look.glasses = weather === 'hot' && roll(9) < 0.7 ? 'sunglasses' : pick(GLASSES, 10);
-  if (roll(11) < 0.16) look.back = pick(BACKS, 12);
-  return look;
+  const look: Look = { ...head, body: pick(alike.length > 0 ? alike : [own], 5) };
+  if (roll(6) < 0.42) look.hat = pick(hats, 7).id;
+  return extras(look, weather === 'hot' ? 0.4 : 0.24, 0.2);
 }
 
 // ---------- 結伴來的 ----------
@@ -100,7 +159,7 @@ const KID_HATS: AccessoryId[] = ['duckHat', 'beeHat', 'dinoHat', 'sprout', 'pump
 const KID_SIZE = 0.7;
 
 /** 兩個人的打扮：first 是本來那位的樣子，face 是同伴的臉 */
-export function pairLooks(kind: PairId, day: number, id: number, first: Look, face: AvatarName, models: readonly AvatarName[]): { lead: Look; mate: Look; size: number } {
+export function pairLooks(kind: PairId, day: number, id: number, first: Look, face: FaceId, models: readonly AvatarName[]): { lead: Look; mate: Look; size: number } {
   const roll = (salt: number) => dayRandom(day * 1000 + id, 860 + salt);
   const pick = <T>(list: readonly T[], salt: number): T => list[Math.floor(roll(salt) * list.length)]!;
   const other = passerby(day, id + 7000, face, models);
@@ -110,7 +169,8 @@ export function pairLooks(kind: PairId, day: number, id: number, first: Look, fa
       return { lead: { ...first, hat }, mate: { ...other, hat }, size: 1 };
     }
     case 'family':
-      return { lead: first, mate: { ...other, hat: pick(KID_HATS, 2), glasses: undefined, back: undefined }, size: KID_SIZE };
+      // 一家人膚色一樣
+      return { lead: first, mate: { ...other, skin: first.skin, hat: pick(KID_HATS, 2), glasses: undefined, back: undefined }, size: KID_SIZE };
     case 'school': {
       const { body, color } = schoolStyle(day);
       const uniform = { body, bodyColor: color, hat: undefined, back: 'backpack' } as const;
