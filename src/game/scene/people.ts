@@ -613,6 +613,10 @@ export class Person extends THREE.Group {
     this.borrowed.splice(0).forEach((giveBack) => giveBack());
     this.blushMaterial.dispose();
     this.tearMaterial.dispose();
+    // 每一塊的骨架各有一張小貼圖，不清掉會越積越多
+    this.body.traverse((o) => {
+      if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
+    });
   }
 
   private build(look: Look, face: Avatar, hair: Avatar, body: Avatar): void {

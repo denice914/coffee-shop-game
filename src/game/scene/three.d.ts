@@ -105,8 +105,8 @@ declare module 'three' {
   export class Mesh extends Object3D { constructor(g: BufferGeometry, m: Material); geometry: BufferGeometry; material: Material }
   export class InstancedMesh extends Mesh { constructor(g: BufferGeometry, m: Material, count: number); instanceMatrix: BufferAttribute; setMatrixAt(i: number, m: Matrix4): void; setColorAt(i: number, c: Color): void; dispose(): void }
   export class Bone extends Object3D {}
-  export class Skeleton { constructor(bones: Bone[], inverses?: Matrix4[]) }
-  export class SkinnedMesh extends Mesh { morphTargetInfluences?: number[]; boundingSphere: Sphere | null; bind(s: Skeleton, m?: Matrix4): void }
+  export class Skeleton { constructor(bones: Bone[], inverses?: Matrix4[]); dispose(): void }
+  export class SkinnedMesh extends Mesh { skeleton: Skeleton; morphTargetInfluences?: number[]; boundingSphere: Sphere | null; bind(s: Skeleton, m?: Matrix4): void }
   export class Scene extends Object3D { background: Color | Texture | null; environment: Texture | null; environmentIntensity: number }
   export class Camera extends Object3D {}
   export class PerspectiveCamera extends Camera {
