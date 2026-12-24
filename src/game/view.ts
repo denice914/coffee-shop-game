@@ -6,6 +6,7 @@ import { MACHINE_IDS, machineAt, machinesOn, type MachineId, type PrepId } from 
 import { MACHINE_SCALE, STEAMY, type Motion } from './scene/machines.ts';
 import { machineModel } from './scene/gear.ts';
 import type { GearId } from './gear.ts';
+import type { WareId } from './ware.ts';
 import { KINDS, SHOP_SCALE, type ItemKind, type PlayKind } from './furniture.ts';
 import { shelved, type GoodsId } from './goods.ts';
 import type { ItemId, StationId } from './menu.ts';
@@ -16,7 +17,7 @@ import { dayInfo, dayRandom, type Weather } from './calendar.ts';
 import { GUEST_IDS, REGULARS, SPECIALS } from './guests.ts';
 import { WeatherView } from './scene/weather.ts';
 import { Crew, type StaffId } from './scene/crew.ts';
-import { FoodSpot, dirtyDishes, setCupStyle, setFoodTiers } from './scene/food.ts';
+import { FoodSpot, dirtyDishes, setCupStyle, setFoodTiers, useWare } from './scene/food.ts';
 import { ShelfGoods } from './scene/goods.ts';
 import { Overlay, bubbleAt, incidentAt } from './scene/overlay.ts';
 import { AVATARS, ROLE_IDS, accessory, type AccessoryId, type AvatarName, type Look, type Looks, type Role } from './outfits.ts';
@@ -36,7 +37,7 @@ import { HAND, Shape, picture, solid } from './scene/shape.ts';
 import { SIGN_SIZE, SIGN_TURN, brandSign } from './scene/brand.ts';
 import { BRAND_COLORS, DEFAULT_BRAND } from './brand.ts';
 import type { Tier } from './tiers.ts';
-import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLocal, photoOfLook, photoOfMachine, photoOfSign, photoOfCup, photoOfFood, photoOfTerrace, photoOfCake, photoOfCakePart, type CakePart } from './scene/thumbs.ts';
+import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLocal, photoOfLook, photoOfMachine, photoOfSign, photoOfCup, photoOfWare, photoOfFood, photoOfTerrace, photoOfCake, photoOfCakePart, type CakePart } from './scene/thumbs.ts';
 import type { Brand, CupId } from './brand.ts';
 import type { GuestPetId } from './pets.ts';
 import type { DecorId } from './decors.ts';
@@ -531,6 +532,7 @@ export class View {
       return s;
     };
     const counterSpots = (id: StationId) => stations[id].slots.map((x) => spot(x, COUNTER_HEIGHT + 0.04, COUNTER_Y + 0.1, 1));
+    useWare(shop.brand?.ware ?? 'classic');
     const dirty = dirtyDishes();
     const dishes = tables.map((t) => {
       const mesh = dirty.mesh();
@@ -1199,6 +1201,10 @@ export class View {
     return photoOfFood(item, tier);
   }
 
+  warePhoto(ware: WareId): string {
+    return photoOfWare(ware);
+  }
+
   cupPhoto(cup: CupId, color: number): string {
     return photoOfCup(cup, color);
   }
@@ -1442,7 +1448,7 @@ export class View {
       const flash = actor.flash && actor.flash.until > this.time && (actor.flash.from ?? 0) <= this.time ? actor.flash : null;
       const hello = stroll !== undefined && stroll.hello > 0;
       const dance = !walking && !task && this.isMusicOn();
-      actor.person.hands.forEach((hand, i) => hand.show(p.hands[i] ?? null));
+      actor.person.carry(p.hands);
       const act = carrying ? 'carry' : hello ? 'wave' : flash?.mine && !walking ? flash.act : task?.kind === 'play' ? this.playAct(task.item) : task && task.kind !== 'walk' ? 'work' : walking ? undefined : (flash?.act ?? stroll?.act ?? (dance ? 'dance' : undefined));
       const mood = flash?.mood ?? (task?.kind === 'play' ? 'happy' : hello || carrying || dance || (p.id !== HELPER && this.crew.isPetNear(p)) ? 'smile' : (stroll?.mood ?? 'calm'));
       actor.person.animate(this.time, { walking, act, mood, talk: hello, since: flash?.from !== undefined ? this.time - flash.from : flash ? undefined : stroll?.since });

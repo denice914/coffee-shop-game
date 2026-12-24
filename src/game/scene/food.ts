@@ -1,20 +1,17 @@
 import * as THREE from 'three';
 import type { CupId } from '../brand.ts';
-import type { ItemId } from '../menu.ts';
+import { MENU, type ItemId } from '../menu.ts';
 import type { Tier, Tiers } from '../tiers.ts';
+import type { WareId } from '../ware.ts';
 import { cupBadge } from './brand.ts';
 import { FANCY, type Badge } from './food-fancy.ts';
 import { Shape } from './shape.ts';
+import { CUP_TOP, badgeSpot, currentWare, onMat, setWare, wareCup, warePlate, wareTray, wareDirty } from './ware.ts';
 
-const plate = () => new Shape().tube(0.19, 0.12, 0.03, '#ffffff').tube(0.15, 0.15, 0.032, '#ffd9e2');
-
-function cup(color: string, drink: string): Shape {
-  return new Shape()
-    .tube(0.2, 0.13, 0.025, '#ffffff')
-    .tube(0.125, 0.085, 0.17, color, { at: [0, 0.025, 0] })
-    .tube(0.11, 0.11, 0.006, drink, { at: [0, 0.192, 0] })
-    .ring(0.05, 0.016, color, { at: [0.14, 0.11, 0] });
-}
+const plate = (): Shape => warePlate();
+const cup = (color: string, drink: string): Shape => wareCup(color, drink);
+/** 用餐具組的杯子來裝；白瓷組每種飲料有自己的杯子 */
+const isClassic = (): boolean => currentWare() === 'classic';
 
 function strawberry(shape: Shape, x: number, y: number, z: number, size = 1): Shape {
   return shape
@@ -36,6 +33,12 @@ const slice = (s: Shape, skin: string, inside: string, x = -0.11, y = 0.27): Sha
   s
     .tube(0.072, 0.072, 0.022, skin, { at: [x, y, 0.02], rot: [Math.PI / 2, 0, 0.3] })
     .tube(0.056, 0.056, 0.026, inside, { at: [x, y, 0.018], rot: [Math.PI / 2, 0, 0.3] });
+
+/** 拉花愛心 */
+const heart = (s: Shape, y: number): Shape =>
+  s.ball(0.028, 0.008, 0.03, '#fffaf0', { at: [-0.018, y, -0.01], rot: [0, 0.6, 0] }, 8).ball(0.028, 0.008, 0.03, '#fffaf0', { at: [0.018, y, -0.01], rot: [0, -0.6, 0] }, 8).tube(0.001, 0.03, 0.008, '#fffaf0', { at: [0, y - 0.003, 0.022], rot: [Math.PI, 0, 0] }, 3);
+/** 沒升級時，用熱飲杯子裝的飲料；其他飲料有自己的玻璃杯 */
+const HOT: readonly ItemId[] = ['americano', 'matcha', 'latte', 'cappuccino', 'mocha'];
 
 const MODELS: Record<ItemId, () => Shape> = {
   americano: () => cup('#ff5d73', '#5a2a14'),
@@ -78,6 +81,7 @@ const MODELS: Record<ItemId, () => Shape> = {
   },
   latte: () => {
     // 高的玻璃杯，咖啡和牛奶分層，上面一顆拉花愛心
+    if (!isClassic()) return heart(cup('', '#e8c9a0'), CUP_TOP + 0.003);
     const s = new Shape()
       .tube(0.1, 0.09, 0.11, '#f3e3cc')
       .tube(0.105, 0.1, 0.06, '#c99a6e', { at: [0, 0.11, 0] })
@@ -88,20 +92,20 @@ const MODELS: Record<ItemId, () => Shape> = {
   },
   cappuccino: () => {
     // 矮胖的杯子配碟子，奶泡堆成圓頂，撒可可粉
-    const s = new Shape()
-      .tube(0.21, 0.16, 0.022, '#7fd3c8')
-      .tube(0.15, 0.09, 0.12, '#7fd3c8', { at: [0, 0.022, 0] })
-      .ring(0.045, 0.016, '#7fd3c8', { at: [0.16, 0.09, 0] })
-      .ball(0.14, 0.07, 0.14, '#fffaf0', { at: [0, 0.14, 0] });
-    for (let i = 0; i < 9; i++) s.ball(0.012, 0.006, 0.012, '#7a4024', { at: [Math.cos(i * 2.3) * 0.06 * (i % 3 ? 1 : 0.4), 0.205 - (i % 3) * 0.004, Math.sin(i * 2.3) * 0.06 * (i % 3 ? 1 : 0.4)] }, 6);
+    const s = isClassic()
+      ? new Shape()
+          .tube(0.21, 0.16, 0.022, '#7fd3c8')
+          .tube(0.15, 0.09, 0.12, '#7fd3c8', { at: [0, 0.022, 0] })
+          .ring(0.045, 0.016, '#7fd3c8', { at: [0.16, 0.09, 0] })
+          .ball(0.14, 0.07, 0.14, '#fffaf0', { at: [0, 0.14, 0] })
+      : cup('', '#fffaf0').ball(0.105, 0.07, 0.105, '#fffaf0', { at: [0, CUP_TOP - 0.005, 0] });
+    const top = isClassic() ? 0.205 : 0.252;
+    for (let i = 0; i < 9; i++) s.ball(0.012, 0.006, 0.012, '#7a4024', { at: [Math.cos(i * 2.3) * 0.06 * (i % 3 ? 1 : 0.4), top - (i % 3) * 0.004, Math.sin(i * 2.3) * 0.06 * (i % 3 ? 1 : 0.4)] }, 6);
     return s;
   },
   mocha: () => {
     // 粗馬克杯，鮮奶油擠成三層，淋巧克力醬、插一片巧克力
-    const s = new Shape()
-      .tube(0.12, 0.11, 0.2, '#8a4b2a')
-      .ring(0.06, 0.022, '#8a4b2a', { at: [0.13, 0.1, 0] })
-      .tube(0.105, 0.105, 0.006, '#4a2412', { at: [0, 0.2, 0] })
+    const s = (isClassic() ? new Shape().tube(0.12, 0.11, 0.2, '#8a4b2a').ring(0.06, 0.022, '#8a4b2a', { at: [0.13, 0.1, 0] }).tube(0.105, 0.105, 0.006, '#4a2412', { at: [0, 0.2, 0] }) : cup('', '#4a2412'))
       .ball(0.1, 0.045, 0.1, '#ffffff', { at: [0, 0.225, 0] }, 12)
       .ball(0.07, 0.04, 0.07, '#ffffff', { at: [0, 0.27, 0] }, 12)
       .ball(0.035, 0.035, 0.035, '#ffffff', { at: [0, 0.31, 0] }, 10)
@@ -207,6 +211,11 @@ export function setCupStyle(cup: CupId, color: string): void {
   cache.clear();
 }
 
+/** 換餐具組 */
+export function useWare(ware: WareId): void {
+  if (setWare(ware)) cache.clear();
+}
+
 /** 每道餐點現在是第幾級；每一格畫面開始前設定 */
 let tiers: Tiers = {};
 export function setFoodTiers(next: Tiers): void {
@@ -217,10 +226,13 @@ export function setFoodTiers(next: Tiers): void {
 function modelOf(item: ItemId, tier: Tier = 1): Shape {
   const fancy = tier > 1 ? FANCY[item][tier - 2]! : null;
   const s = fancy ? fancy.make() : MODELS[item]();
-  const at = fancy ? fancy.badge : BADGES[item];
+  const own = !fancy && HOT.includes(item) ? badgeSpot() : null;
+  const at = own ?? (fancy ? fancy.badge : BADGES[item]);
   const badge = at && cupBadge(cupStyle.cup, cupStyle.color, at.size);
-  if (at && badge) s.put(badge, { at: [Math.sin(BADGE_TURN) * at.r, at.y, Math.cos(BADGE_TURN) * at.r], rot: [0, BADGE_TURN, 0] });
-  return s;
+  const turn = own?.turn ?? BADGE_TURN;
+  if (at && badge) s.put(badge, { at: [Math.sin(turn) * at.r, at.y, Math.cos(turn) * at.r], rot: [0, turn, 0] });
+  // 有自己杯盤的（玻璃杯、升級過的餐點）：下面墊一塊這組的杯墊
+  return fancy || (MENU[item].station === 'drink' && !HOT.includes(item)) ? onMat(s) : s;
 }
 
 const cache = new Map<string, THREE.BufferGeometry>();
@@ -232,37 +244,57 @@ export class FoodSpot extends THREE.Group {
 
   show(item: ItemId | null): void {
     const tier = (item && tiers[item]) || 1;
-    const key = item ? `${item}-${tier}` : '';
+    this.swap(item && `${item}-${tier}-${currentWare()}`, () => modelOf(item!, tier));
+  }
+
+  /** 端東西的托盤 */
+  showTray(on: boolean): void {
+    this.swap(on && `tray-${currentWare()}`, wareTray);
+  }
+
+  private swap(next: string | false | null, make: () => Shape): void {
+    const key = next || '';
     if (key === this.shown) return;
     this.shown = key;
     if (this.mesh) this.remove(this.mesh);
     this.mesh = null;
-    if (!item) return;
+    if (!key) return;
     let geometry = cache.get(key);
-    if (!geometry) cache.set(key, (geometry = modelOf(item, tier).geometry()));
+    if (!geometry) cache.set(key, (geometry = make().geometry()));
     this.mesh = new Shape().ball(0.01, 0.01, 0.01, '#fff').mesh();
     this.mesh.geometry = geometry;
     this.add(this.mesh);
   }
 }
 
-export function foodShape(item: ItemId, tier: Tier = 1): Shape {
-  return modelOf(item, tier);
+/** 暫時用某一組餐具做模型 */
+function withWare<T>(ware: WareId, make: () => T): T {
+  const now = currentWare();
+  setWare(ware);
+  try {
+    return make();
+  } finally {
+    setWare(now);
+  }
+}
+
+/** 家具和圖鑑裡的餐點：一律用白瓷餐具 */
+export const foodShape = (item: ItemId, tier: Tier = 1): Shape => withWare('classic', () => modelOf(item, tier));
+
+/** 餐具組的預覽：一塊蛋糕、一杯拿鐵 */
+export function warePreview(ware: WareId): Shape {
+  return withWare(ware, () => new Shape().put(modelOf('cake'), { at: [-0.25, 0, 0.02] }).put(modelOf('latte'), { at: [0.25, 0, 0.04] }));
 }
 
 export function dirtyDishes(): Shape {
-  return new Shape()
-    .tube(0.2, 0.13, 0.03, '#ffffff', { at: [0.05, 0, 0.1] })
-    .ball(0.1, 0.012, 0.07, '#b5703a', { at: [0.05, 0.035, 0.1] }, 8)
-    .tube(0.16, 0.1, 0.03, '#ffe1ea', { at: [-0.02, 0.0, -0.25] })
-    .tube(0.09, 0.07, 0.13, '#ffffff', { at: [-0.02, 0.03, -0.25], rot: [0, 0, 0.1] })
+  return wareDirty()
     .box(0.02, 0.012, 0.24, '#c9d3dd', { at: [0.26, 0.005, 0.12], rot: [0, 0.4, 0] }, 0.005)
     .ball(0.1, 0.035, 0.08, '#fff3c4', { at: [-0.18, 0.02, 0.12] }, 7);
 }
 
 /** 杯子圖案的預覽：一杯美式加上這款圖案 */
 export function cupPreview(cup: CupId, color: string): Shape {
-  const s = MODELS.americano();
+  const s = withWare('classic', MODELS.americano);
   const at = BADGES.americano!;
   const badge = cupBadge(cup, color, at.size);
   if (badge) s.put(badge, { at: [Math.sin(BADGE_TURN) * at.r, at.y, Math.cos(BADGE_TURN) * at.r], rot: [0, BADGE_TURN, 0] });

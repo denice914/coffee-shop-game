@@ -4,6 +4,7 @@ import { CROPS, CROP_IDS, MOST_PLOTS, MOST_WATER_BONUS, daysLeft, growDay, harve
 import { KEEP_REVIEWS, RATING_DAYS, fameArrival, fameOfRatings, fameText, isGood, pickReviews, reviewOf, starText } from './game/reviews.ts';
 import { BEANS, BEAN_IDS, CUP_GOALS, FAN_TIP, goalsPassed, type BeanId } from './game/beans.ts';
 import { ALL_CHAPTERS, CHAPTERS, STORIES, STORY_IDS, chapterText, heartsFor, type StoryId } from './game/stories.ts';
+import { WARES, WARE_IDS } from './game/ware.ts';
 import { BRAND_COLORS, BRAND_COLOR_NAMES, CUPS, CUP_IDS, DEFAULT_BRAND, NAME_LENGTH, SIGNS, SIGN_IDS, cleanName, isCustom, type Brand } from './game/brand.ts';
 import { INFLUENCER_FOLLOWERS, KEEP_PHOTOS, KEEP_POSTS, captionOf, followerArrival, followerText, gainedOf, likesOf, photoScore, type PhotoParts } from './game/social.ts';
 import { TRACKS, TRACK_IDS, effectOf, type TrackId } from './game/tracks.ts';
@@ -1191,7 +1192,7 @@ function buy(price: number, change: Partial<Save>): void {
   showManage();
 }
 
-const MANAGE_TABS = { decor: '🎨 換裝潢', brand: '🏷️ 招牌杯子', gear: '🍳 廚房機器', room: '🔨 擴建搬家' };
+const MANAGE_TABS = { decor: '🎨 換裝潢', brand: '🏷️ 招牌杯子', ware: '🍽️ 餐具組', gear: '🍳 廚房機器', room: '🔨 擴建搬家' };
 let managing: keyof typeof MANAGE_TABS = 'decor';
 
 function showManage(): void {
@@ -1252,7 +1253,7 @@ function showManage(): void {
       return button;
     }),
   );
-  $('manage-cards').replaceChildren(...(managing === 'decor' ? DECOR_IDS.map(decorCard) : managing === 'brand' ? brandCards() : managing === 'gear' ? gearCards() : [expand, terrace, ...moves]));
+  $('manage-cards').replaceChildren(...(managing === 'decor' ? DECOR_IDS.map(decorCard) : managing === 'brand' ? brandCards() : managing === 'ware' ? wareCards() : managing === 'gear' ? gearCards() : [expand, terrace, ...moves]));
   go('manage');
 }
 
@@ -1260,7 +1261,7 @@ function showManage(): void {
 
 const brandNow = (): Brand => save.shop.brand ?? DEFAULT_BRAND;
 
-function setBrand(change: Partial<Brand>, price = 0, owned: Partial<Pick<Save, 'signs' | 'cups'>> = {}): void {
+function setBrand(change: Partial<Brand>, price = 0, owned: Partial<Pick<Save, 'signs' | 'cups' | 'wares'>> = {}): void {
   buy(price, { shop: { ...save.shop, brand: { ...brandNow(), ...change } }, ...owned });
   if (price > 0) playEffect('sparkle');
 }
@@ -1307,6 +1308,21 @@ function brandCards(): HTMLElement[] {
     return box;
   });
   return [name, colors, ...signs, ...cups];
+}
+
+/** 餐具組：盤子、杯子、杯墊和托盤一次換齊 */
+function wareCards(): HTMLElement[] {
+  const now = brandNow().ware ?? 'classic';
+  return WARE_IDS.map((id) => {
+    const { name, icon, about, price } = WARES[id];
+    const on = now === id;
+    const box = on
+      ? card(`${icon} ${name}`, [about, '現在的餐具'])
+      : card(`${icon} ${name}`, [about], save.wares.includes(id) ? { label: '換上', price: 0, run: () => setBrand({ ware: id }) } : { label: '買下', price, run: () => setBrand({ ware: id }, price, { wares: [...save.wares, id] }) });
+    box.prepend(Object.assign(document.createElement('img'), { src: view.warePhoto(id), alt: '', className: 'gear' }));
+    if (on) box.className = 'on';
+    return box;
+  });
 }
 
 // ---------- 廚房機器換造型 ----------

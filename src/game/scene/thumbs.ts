@@ -24,7 +24,8 @@ import { baseSample, cakeShape, creamSample, topperShape, toppingShape } from '.
 import { Shape, solid, type Vec } from './shape.ts';
 import { BRAND_COLORS, type Brand, type CupId } from '../brand.ts';
 import { brandSign } from './brand.ts';
-import { cupPreview, foodShape } from './food.ts';
+import type { WareId } from '../ware.ts';
+import { cupPreview, foodShape, warePreview } from './food.ts';
 import type { ItemId } from '../menu.ts';
 import type { Tier } from '../tiers.ts';
 import type { GuestPetId } from '../pets.ts';
@@ -140,6 +141,14 @@ export function photoOfFood(item: ItemId, tier: Tier): string {
   const key = `food-${item}-${tier}`;
   let photo = photos.get(key);
   if (!photo) photos.set(key, (photo = shoot(foodShape(item, tier).mesh(), [0, 0.18, 0], 0.26, 0.32)));
+  return photo;
+}
+
+/** 餐具組：從斜上方拍，盤子的外形才看得清楚 */
+export function photoOfWare(ware: WareId): string {
+  const key = `ware-${ware}`;
+  let photo = photos.get(key);
+  if (!photo) photos.set(key, (photo = shoot(warePreview(ware).mesh(), [0, 0.07, 0.02], 0.42, 0.75)));
   return photo;
 }
 

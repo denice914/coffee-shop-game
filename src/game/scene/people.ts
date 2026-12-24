@@ -13,6 +13,7 @@ import { DREAMER_COSTUMES } from './dreamers.ts';
 import { FOLK_COSTUMES, baby, babySeat, cane, stroller } from './folks.ts';
 import { Clothes, type BoneName, type Parts } from './tailor.ts';
 import { FoodSpot } from './food.ts';
+import type { ItemId } from '../menu.ts';
 import { Shape, paint, solid } from './shape.ts';
 
 export type Mood = 'calm' | 'smile' | 'happy' | 'wow' | 'wink' | 'worried' | 'sad' | 'angry' | 'love' | 'shy' | 'sleepy' | 'cry' | 'laugh' | 'smug' | 'pout';
@@ -547,6 +548,8 @@ export interface Pose {
 
 export class Person extends THREE.Group {
   readonly hands = Array.from({ length: 4 }, () => new FoodSpot());
+  /** 端東西時手上的托盤 */
+  private readonly tray = new FoodSpot();
   /** 抱在胸前的東西（花束、小貓、戒指盒……） */
   readonly lap = new THREE.Group();
   heading = 0;
@@ -597,7 +600,7 @@ export class Person extends THREE.Group {
     const { wide = 1, tall = 1 } = this.figure ?? {};
     this.body.scale.set(SIZE * wide, SIZE * tall, SIZE * wide);
     this.lap.position.set(0, 0.7, 0.4);
-    this.body.add(shadow, ...this.hands, this.lap);
+    this.body.add(shadow, ...this.hands, this.tray, this.lap);
     this.add(this.body);
     const wear = typeof look === 'string' ? plainLook(look) : look;
     this.ready = Promise.all([wear.face, wear.hair, wear.costume || isOutfit(wear.body) ? MODEL : wear.body].map(loadAvatar)).then(
@@ -750,6 +753,15 @@ export class Person extends THREE.Group {
   turn(goal: number, dt: number): void {
     const turn = Math.atan2(Math.sin(goal - this.rotation.y), Math.cos(goal - this.rotation.y));
     this.rotation.y += turn * Math.min(1, dt * 12);
+  }
+
+  /** 手上端著的餐點，下面有托盤 */
+  carry(items: readonly ItemId[]): void {
+    this.hands.forEach((hand, i) => hand.show(items[i] ?? null));
+    this.tray.showTray(items.length > 0);
+    const two = items.length > 2;
+    this.tray.position.set(0, 0.59, two ? 0.57 : 0.42);
+    this.tray.scale.set(1.12, 1.12, two ? 1.75 : 1.12);
   }
 
   animate(time: number, pose: Pose): void {

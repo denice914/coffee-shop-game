@@ -1,5 +1,6 @@
 // 店的品牌：店名、屋頂上的招牌、杯子上的圖案和品牌色。招牌和杯子的模型在 scene/brand.ts。
 // 每款招牌和杯子圖案的外形都不一樣，不是只換顏色。
+import { FREE_WARES, type WareId } from './ware.ts';
 
 export const SIGNS = {
   wood: { name: '木頭長匾', icon: '🪵', about: '兩根柱子撐起的長木板，老店的感覺', price: 0 },
@@ -36,6 +37,8 @@ export interface Brand {
   cup: CupId;
   /** BRAND_COLORS 的編號 */
   color: number;
+  /** 餐具組；沒寫就是白瓷圓盤 */
+  ware?: WareId;
 }
 
 export const NAME_LENGTH = 8;
@@ -49,13 +52,14 @@ export function cleanName(name: unknown): string {
   return text || DEFAULT_BRAND.name;
 }
 
-export function checkBrand(saved: unknown, signs: readonly SignId[], cups: readonly CupId[]): Brand {
+export function checkBrand(saved: unknown, signs: readonly SignId[], cups: readonly CupId[], wares: readonly WareId[] = FREE_WARES): Brand {
   const brand = saved as Partial<Brand> | null | undefined;
   return {
     name: cleanName(brand?.name),
     sign: brand?.sign && signs.includes(brand.sign) ? brand.sign : DEFAULT_BRAND.sign,
     cup: brand?.cup && cups.includes(brand.cup) ? brand.cup : DEFAULT_BRAND.cup,
     color: Number.isInteger(brand?.color) && brand!.color! >= 0 && brand!.color! < BRAND_COLORS.length ? brand!.color! : DEFAULT_BRAND.color,
+    ...(brand?.ware && wares.includes(brand.ware) && { ware: brand.ware }),
   };
 }
 
