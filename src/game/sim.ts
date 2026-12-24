@@ -23,6 +23,7 @@ import { CREW_ROLES, PLAIN, type CrewRole, type Traits } from './staff.ts';
 import { REVIEW_CHANCE, type ReviewNote, type ReviewReason } from './reviews.ts';
 import { REQUEST_CHANCE, REQUEST_SONGS, REQUEST_TIP, effectOf, type MusicEffect } from './tracks.ts';
 import { SHOWCASE_CHANCE, showcaseArrival, showcaseScore } from './showcase.ts';
+import { THEME_PATIENCE, type ThemeId } from './themes.ts';
 import { PARTY_PATIENCE, PARTY_SPENDING, type PartyOffer } from './party.ts';
 import { STUDENT_SWEET, arrivalAt, rushAt } from './clock.ts';
 import { WATER_SECONDS, WISHES, WISH_CHANCE, WISH_DELAY, WISH_IDS, WISH_PATIENCE, WISH_SECONDS, WISH_TIP, type Wish, type WishId } from './wishes.ts';
@@ -249,6 +250,8 @@ export interface GameState {
   showcase: ItemId[];
   /** 今天的包場派對 */
   party: PartyDay | null;
+  /** 今天是哪個變裝日 */
+  theme: ThemeId | null;
   /** 店裡有沒有點唱機 */
   jukebox: boolean;
   /** 客人今天留的評論 */
@@ -287,6 +290,7 @@ export interface DayExtras {
   showcase?: ItemId[];
   /** 今天的包場派對；布置達標時報酬已經算進去 */
   party?: PartyOffer | null;
+  theme?: ThemeId | null;
   bean?: BeanId;
   beans?: BeanId[];
   buzz?: number;
@@ -375,6 +379,7 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     musicOn: false,
     fame: extras.fame ?? 1,
     showcase: [...(extras.showcase ?? [])],
+    theme: extras.theme ?? null,
     party: extras.party ? { name: `${extras.party.icon} ${extras.party.host}的${extras.party.event}`, lines: extras.party.lines.map((l) => ({ ...l, done: 0 })), reward: extras.party.reward, finished: false } : null,
     jukebox: layout.items.some((item) => !item.away && KINDS[item.kind].play === 'jukebox'),
     reviews: [],
@@ -1001,7 +1006,7 @@ function moodPatience(state: GameState, customer: Customer): number {
   // 地板濕濕的大家有點煩；野貓在店裡大家看得好開心。
   const inc = needsFix(state) ? state.incident!.id : null;
   const event = inc === 'spill' ? SPILL_PATIENCE : inc === 'stray' ? STRAY_PATIENCE : 1;
-  return state.music.patience * (state.party ? PARTY_PATIENCE : 1) * coffee * playdate * event;
+  return state.music.patience * (state.party ? PARTY_PATIENCE : 1) * (state.theme ? THEME_PATIENCE : 1) * coffee * playdate * event;
 }
 
 // ---------- 客人的小願望 ----------
@@ -1134,7 +1139,7 @@ function solveIncident(state: GameState, events: GameEvent[]): void {
 
 /** 客人留一則評論 */
 function writeReview(state: GameState, customer: Customer, stars: number, reason: ReviewReason, events: GameEvent[]): void {
-  state.reviews.push({ stars, reason, look: customer.look, ...(customer.guest && { guest: customer.guest }), ...(customer.special && { special: customer.special }), ...(customer.local && { local: customer.local }), ...(customer.mate && { mate: customer.mate }) });
+  state.reviews.push({ stars, reason, look: customer.look, ...(customer.guest && { guest: customer.guest }), ...(customer.special && { special: customer.special }), ...(reason === 'theme' && state.theme && { theme: state.theme }), ...(customer.local && { local: customer.local }), ...(customer.mate && { mate: customer.mate }) });
   events.push({ kind: 'review', stars, x: customer.x, y: customer.y });
 }
 
@@ -1150,6 +1155,7 @@ function happyReason(state: GameState, favourite: boolean, customer: Customer): 
   if (comfortStars(state.shop) >= 3) reasons.push('comfy');
   if (state.musicOn) reasons.push('music');
   if (state.showcase.length > 0) reasons.push('window');
+  if (state.theme) reasons.push('theme', 'theme', 'theme');
   return pick(state, reasons);
 }
 

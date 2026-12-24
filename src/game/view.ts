@@ -12,8 +12,8 @@ import type { ItemId, StationId } from './menu.ts';
 import { isReachable } from './nav.ts';
 import type { PetId, PetTreat } from './pets.ts';
 import type { PetOutfit } from './petwear.ts';
-import { dayInfo, type Weather } from './calendar.ts';
-import { REGULARS, SPECIALS } from './guests.ts';
+import { dayInfo, dayRandom, type Weather } from './calendar.ts';
+import { GUEST_IDS, REGULARS, SPECIALS } from './guests.ts';
 import { WeatherView } from './scene/weather.ts';
 import { Crew, type StaffId } from './scene/crew.ts';
 import { FoodSpot, dirtyDishes, setCupStyle, setFoodTiers } from './scene/food.ts';
@@ -41,6 +41,7 @@ import type { Brand, CupId } from './brand.ts';
 import type { GuestPetId } from './pets.ts';
 import type { DecorId } from './decors.ts';
 import { Horizon } from './scene/horizon.ts';
+import { crewLook, themeLook, themeStyles, type ThemeId } from './themes.ts';
 import { decorOf, layoutOf, type Shop } from './shop.ts';
 import { DAY_SECONDS, HELPER, cookSeconds, customerAt, isBlackout, isBurnt, isSmoking, isUseful, needsFix, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
 import { duskAt, sunAt } from './clock.ts';
@@ -355,23 +356,48 @@ export class View {
 
   // ---------- 造型 ----------
 
+  /** 今天的變裝主題 */
+  private theme: ThemeId | null = null;
+
+  /** 店裡的人現在穿什麼：平常的造型，或變裝日的打扮 */
+  private dressed(role: Role, look = this.looks[role], who = ROLE_IDS.indexOf(role)): Look {
+    return this.theme ? crewLook(this.theme, look, who) : look;
+  }
+
+  /** 玩家的打扮；雙人的朋友穿另外一套 */
+  private playerLook(id: string): Look {
+    if (id === HELPER) return this.dressed('helper');
+    const own = this.playerLooks[id];
+    return this.dressed('me', own ?? this.looks.me, own ? 4 : 0);
+  }
+
+  private changeTheme(next: ThemeId | null): void {
+    this.theme = next;
+    for (const role of ['drink', 'dessert'] as const) this.redress(role);
+    for (const key of [...this.people.keys()]) this.removeActor(key);
+  }
+
+  private redress(role: 'drink' | 'dessert'): void {
+    const staff = this.crew.staff.find((s) => s.id === role)!;
+    const person = shopPerson(this.dressed(role));
+    person.position.copy(staff.person!.position);
+    this.scene.remove(staff.person!);
+    staff.person!.dispose();
+    staff.person = person;
+    this.scene.add(person);
+  }
+
   /** 換上新的造型；沒變的人不動。 */
   wear(looks: Looks): void {
+    const before = this.looks;
+    this.looks = looks;
     for (const role of ROLE_IDS) {
-      if (looks[role] === this.looks[role]) continue;
-      if (role === 'drink' || role === 'dessert') {
-        const staff = this.crew.staff.find((s) => s.id === role)!;
-        const person = shopPerson(looks[role]);
-        person.position.copy(staff.person!.position);
-        this.scene.remove(staff.person!);
-        staff.person!.dispose();
-        staff.person = person;
-        this.scene.add(person);
-      } else {
+      if (looks[role] === before[role]) continue;
+      if (role === 'drink' || role === 'dessert') this.redress(role);
+      else {
         for (const key of [...this.people.keys()]) if (key.startsWith('p-') && (key === `p-${HELPER}`) === (role === 'helper')) this.removeActor(key);
       }
     }
-    this.looks = looks;
     this.guests = guestsFor(looks);
   }
 
@@ -655,13 +681,13 @@ export class View {
     const scene = sceneOf(programme);
     const stars = starsOf(programme);
     const looks = (ids: GuestId[]) => ids.map((id) => REGULARS[id].look);
-    const players = scene.audience ? state.players.map((p) => (p.id === HELPER ? this.looks.helper : (this.playerLooks[p.id] ?? this.looks.me))) : [];
+    const players = scene.audience ? state.players.map((p) => this.playerLook(p.id)) : [];
     this.everyone = programme.kind === 'photo';
     // 後來的幾段，照那時候的樣子打扮；嬰兒車是台上的道具
     const then = programme.kind === 'story' ? programme.chapter : 0;
     const dressed = (id: GuestId): Look => ({ ...REGULARS[id].look, ...lookAfter(id, then), prop: undefined });
     const pair = stars && ([dressed(stars[0]), dressed(stars[1])] as [Look, Look]);
-    const staff = this.everyone ? [this.looks.drink, this.looks.dessert] : [];
+    const staff = this.everyone ? [this.dressed('drink'), this.dressed('dessert')] : [];
     this.onStage = new Set([...(stars ?? []), ...programme.crowd]);
     this.overlay.stage(true);
     this.later = [];
@@ -810,7 +836,7 @@ export class View {
     }
     // 布置時用白天的光，才看得清楚；天氣和節日也先收起來。
     const today = dayInfo(state.day);
-    this.weather.set(this.arranging ? 'sunny' : today.weather, this.arranging ? null : today.festival, this.stage.layout);
+    this.weather.set(this.arranging ? 'sunny' : today.weather, this.arranging ? null : today.festival, this.stage.layout, this.arranging ? null : state.theme);
     const open = state.phase === 'open' && !this.arranging;
     const { theatre } = this;
     if (theatre) this.lighting(theatre.light !== 'day', 'sunny', theatre.light === 'day' ? 0.2 : null, theatre.light === 'dark');
@@ -821,6 +847,7 @@ export class View {
       this.updateShows(dt);
       this.weather.update(dt, this.time);
     }
+    if (state.theme !== this.theme) this.changeTheme(state.theme);
     this.prepareGuests(state.day, dt);
     this.updatePeople(state, dt);
     if (this.later.length > 0) {
@@ -1331,7 +1358,7 @@ export class View {
 
     this.updateCake(state, dt);
     for (const p of state.players) {
-      const actor = this.actor(`p-${p.id}`, () => shopPerson(p.id === HELPER ? this.looks.helper : (this.playerLooks[p.id] ?? this.looks.me)), p);
+      const actor = this.actor(`p-${p.id}`, () => shopPerson(this.playerLook(p.id)), p);
       // 打烊後的店員自己在店裡逛，位置由 crew 決定。
       const stroll = p.id === HELPER && state.phase === 'closed' ? this.crew.staff.find((s) => s.id === 'helper' && s.out) : undefined;
       const walking = this.moveActor(actor, stroll ?? p, stroll ? stroll.angle : this.playerAngle(p), dt);
@@ -1388,13 +1415,14 @@ export class View {
   }
 
   /** 先做好今天客人會穿的衣服，一次一套，不要擠在同一格 */
-  private styles: { day: number; todo: (() => Promise<void>)[]; wait: number } = { day: 0, todo: [], wait: 0 };
+  private styles: { day: string; todo: (() => Promise<void>)[]; wait: number } = { day: '', todo: [], wait: 0 };
 
   private prepareGuests(day: number, dt: number): void {
-    const { styles } = this;
-    if (styles.day !== day) {
-      const todo = [...[...stylesOf(day), schoolStyle(day)].map(({ body, color }) => () => prepareOutfit(body, color)), ...[...localsOf(decorOf(this.stage.shop)), ...folksOf(day)].map((id) => () => prepareCostume(id))];
-      this.styles = { day, todo, wait: 1 };
+    const { styles, theme: id } = this;
+    const today = `${day}|${id}`;
+    if (styles.day !== today) {
+      const todo = [...[...(id ? themeStyles(id) : stylesOf(day)), schoolStyle(day)].map(({ body, color }) => () => prepareOutfit(body, color)), ...[...localsOf(decorOf(this.stage.shop)), ...folksOf(day)].map((id) => () => prepareCostume(id))];
+      this.styles = { day: today, todo, wait: 1 };
     } else if (styles.todo.length > 0 && (styles.wait -= dt) <= 0) {
       styles.wait = 0.4;
       void styles.todo.shift()!().catch(() => {});
@@ -1404,7 +1432,9 @@ export class View {
   /** 熟客固定的樣子；故事走到後來會有一點改變 */
   private regularLook(guest: GuestId, state: GameState): Look {
     const link = partnerOf(guest);
-    return { ...REGULARS[guest].look, ...(link && lookAfter(guest, state.stories[link.story] ?? 0)) };
+    const look: Look = { ...REGULARS[guest].look, ...(link && lookAfter(guest, state.stories[link.story] ?? 0)) };
+    const seed = GUEST_IDS.indexOf(guest);
+    return this.theme ? themeLook(this.theme, look, (salt) => dayRandom(state.day * 100 + seed, 920 + salt), 'hat') : look;
   }
 
   /** 客人的長相避開店裡的人；髮型、衣服和配件每位都不一樣。 */
@@ -1413,7 +1443,19 @@ export class View {
   }
 
   /** 結伴來的還有同伴的打扮 */
-  private guestLooks({ id, look, special, local, mate }: Customer, day: number): { lead: Look; mate: Look; size: number } {
+  private guestLooks(customer: Customer, day: number): { lead: Look; mate: Look; size: number } {
+    const looks = this.plainLooks(customer, day);
+    const { theme } = this;
+    if (!theme) return looks;
+    const { id, mate, special, local } = customer;
+    const how = (look: Look) => (look.costume || special || local ? 'back' : mate === 'school' ? 'hat' : 'all');
+    const roll = (who: number) => (salt: number) => dayRandom(day * 1000 + id + who, 900 + salt);
+    // 情侶和雙胞胎戴一樣的
+    const other = mate === 'couple' || mate === 'twins' ? 0 : 5000;
+    return { lead: themeLook(theme, looks.lead, roll(0), how(looks.lead)), mate: themeLook(theme, looks.mate, roll(other), how(looks.mate)), size: looks.size };
+  }
+
+  private plainLooks({ id, look, special, local, mate }: Customer, day: number): { lead: Look; mate: Look; size: number } {
     // 人物檔在背景下載；還沒下載好的長相先不用，客人才不會晚一步才出現。
     const ready = this.guests.filter(isLoaded);
     const guests = ready.length > 0 ? ready : this.guests;

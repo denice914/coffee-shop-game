@@ -21,6 +21,7 @@ import { FREE_TRACKS, TRACK_IDS, type TrackId } from './tracks.ts';
 import { SHOWCASE_SLOTS } from './showcase.ts';
 import { STYLE_IDS } from './furniture.ts';
 import type { PartyOffer } from './party.ts';
+import { THEME_IDS, type ThemeId, type ThemeSave } from './themes.ts';
 import { GEAR_IDS, checkGears, type GearId } from './gear.ts';
 import { checkCakeJob, checkCakePages, type CakeJob, type CakePage } from './cakes.ts';
 import { BEAN_IDS, FIRST_BEAN, type BeanId } from './beans.ts';
@@ -127,6 +128,9 @@ export interface Save {
   showcase: (ItemId | null)[];
   /** 這一天的包場預約：有沒有人想包場、接了沒 */
   party: PartySave | null;
+  /** 最近一次（或明天）的變裝日，和辦過哪些主題 */
+  theme: ThemeSave | null;
+  themes: ThemeId[];
   /** 訂製蛋糕的訂單（做好的蛋糕也在裡面），和做過的蛋糕，最新的在前面 */
   cake: CakeJob | null;
   cakePages: CakePage[];
@@ -153,6 +157,11 @@ export interface Save {
   /** 店長日記，新的在前面；照片另外存 */
   diary: DiaryPage[];
 }
+
+const checkTheme = (saved: unknown): ThemeSave | null => {
+  const t = saved as Partial<ThemeSave> | null | undefined;
+  return t && THEME_IDS.includes(t.id!) && isCount(t.day) ? { id: t.id!, day: t.day } : null;
+};
 
 export interface PartySave {
   offer: PartyOffer;
@@ -183,7 +192,7 @@ export interface StaffSave {
 export const newWeek = (index: number): WeekSave => ({ index, tally: newWeekTally(), claimed: [], bonus: false });
 export const newStaff = (): StaffSave => ({ hired: Object.values(STARTERS), roles: { ...STARTERS }, looks: {}, xp: {}, lesson: {} });
 
-export const newSave = (): Save => ({ version: 4, day: 1, coins: 0, served: 0, shop: newShop(), plans: {}, places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petHome: [], petCare: {}, petClothes: [], garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, cake: null, cakePages: [], ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], gear: [], followers: 0, posts: [], awards: [], contest: 0, diary: [] });
+export const newSave = (): Save => ({ version: 4, day: 1, coins: 0, served: 0, shop: newShop(), plans: {}, places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], theme: null, themes: [], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petHome: [], petCare: {}, petClothes: [], garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, cake: null, cakePages: [], ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], gear: [], followers: 0, posts: [], awards: [], contest: 0, diary: [] });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
@@ -412,6 +421,8 @@ export function parseSave(text: string): Save | null {
         return id && ITEM_IDS.includes(id) ? id : null;
       }),
       party: checkParty(data.party),
+      theme: checkTheme(data.theme),
+      themes: THEME_IDS.filter((id) => Array.isArray(data.themes) && data.themes.includes(id)),
       cake: checkCakeJob(data.cake),
       cakePages: checkCakePages(data.cakePages),
       ratings: checkRatings(data.ratings, reviews),

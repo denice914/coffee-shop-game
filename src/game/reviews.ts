@@ -4,9 +4,10 @@ import type { GuestId, SpecialId } from './guests.ts';
 import { REGULARS, SPECIALS } from './guests.ts';
 import { LOCALS, type LocalId } from './locals.ts';
 import { PAIRS, type PairId } from './pairs.ts';
+import { theme, type ThemeId } from './themes.ts';
 
 /** 客人留言的原因；決定說什麼話 */
-export type ReviewReason = 'angry' | 'forgot' | 'slow' | 'ok' | 'fast' | 'favourite' | 'comfy' | 'music' | 'window' | 'party' | 'partyMiss' | 'bean' | 'beanMiss' | 'pet' | 'story' | 'influencer' | 'pair' | 'local' | 'terrace';
+export type ReviewReason = 'angry' | 'forgot' | 'slow' | 'ok' | 'fast' | 'favourite' | 'comfy' | 'music' | 'window' | 'party' | 'partyMiss' | 'bean' | 'beanMiss' | 'pet' | 'story' | 'influencer' | 'pair' | 'local' | 'terrace' | 'theme';
 
 /** 從模擬來的一則評論 */
 export interface ReviewNote {
@@ -16,6 +17,7 @@ export interface ReviewNote {
   special?: SpecialId;
   local?: LocalId;
   mate?: PairId;
+  theme?: ThemeId;
   /** 一般客人的編號，用來挑暱稱 */
   look: number;
 }
@@ -29,6 +31,7 @@ export interface Review {
 }
 
 const TEXTS: Record<Exclude<ReviewReason, 'pair'>, string[]> = {
+  theme: ['大家都認真打扮了，好像在參加派對', '下次變裝日是什麼時候？我要約朋友來'],
   local: ['這個地方的布置，像回到家一樣', '走了好遠的路來，很值得', '下次帶老家的朋友一起來'],
   terrace: ['坐在露台吹風喝咖啡，整個人都放鬆了', '露台的位子太棒了，陽光剛剛好', '在外面看街景配甜點，好像在旅行'],
   angry: ['排好久都沒位子，只好先走了……', '在門口等到腿痠，下次再來吧'],
@@ -57,7 +60,7 @@ export const KEEP_REVIEWS = 40;
 export const START_FAME = 3.5;
 
 export function reviewOf(note: ReviewNote, day: number, salt: number): Review {
-  const texts = note.reason === 'pair' ? PAIRS[note.mate ?? 'couple'].reviews : TEXTS[note.reason];
+  const texts = note.reason === 'theme' && note.theme && (salt + day) % 3 ? theme(note.theme).reviews : note.reason === 'pair' ? PAIRS[note.mate ?? 'couple'].reviews : TEXTS[note.reason];
   const text = texts[(salt + day) % texts.length]!;
   const known = note.guest ? REGULARS[note.guest] : note.special ? SPECIALS[note.special] : note.local ? LOCALS[note.local] : null;
   const who = known ? `${known.icon} ${known.name}` : note.mate ? `${PAIRS[note.mate].icon} ${PAIRS[note.mate].who}` : `🙂 ${NICKNAMES[(note.look + day + salt) % NICKNAMES.length]}`;

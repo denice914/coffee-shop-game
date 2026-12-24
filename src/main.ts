@@ -110,7 +110,8 @@ import { INCIDENTS } from './game/incidents.ts';
 import { encodeSave, decodeSave } from './backup.ts';
 import { TIER_GOALS, TIER_NAMES, TIER_PRICE, nextTierGoal, tierOf, tiersOf, type Tier } from './game/tiers.ts';
 import { TROPHIES, TROPHY_IDS, TROPHY_TEXT, isDone, measureOf, setGiftCount, type TrophyId } from './game/trophies.ts';
-import { ACCESSORY_IDS, GIFTS, OUTFIT_IDS, type Look, type OwnedId } from './game/outfits.ts';
+import { THEME_IDS, THEME_REST, theme, themeFree, themeOn, type ThemeId } from './game/themes.ts';
+import { ACCESSORY_IDS, GIFTS, OUTFIT_IDS, accessory, type Look, type OwnedId } from './game/outfits.ts';
 import { isSoundOn, playEffect, playSong, setMusic, setSound, unlockSound } from './sound.ts';
 
 const STEP = 1 / 30;
@@ -163,6 +164,7 @@ function dayExtras(): DayExtras {
     music: save.track ? effectOf(save.track) : null,
     fame: fameArrival(fameOfRatings(save.ratings)),
     party: partyToday(),
+    theme: themeOn(save.theme, save.day),
     bean: save.bean,
     beans: save.beans,
     buzz: followerArrival(save.followers) * awardArrival(save.awards),
@@ -804,6 +806,7 @@ function finishDay(): void {
       stories: told,
       tomorrow,
       party,
+      theme: state.theme,
       cake: state.cake && { name: cakeTitle(state.cake.order), perfect: wishesMet(state.cake.order, state.cake.design) === state.cake.order.wishes.length },
       newcomers: [...met].filter((id) => !save.met.includes(id)),
       closer: hearts.map(([text]) => text).length > 0 ? GUEST_IDS.filter((id) => heartsOf(friends[id] ?? 0) > heartsOf(save.friends[id] ?? 0)).map((id) => ({ name: REGULARS[id].name, hearts: heartsOf(friends[id] ?? 0) })) : [],
@@ -828,11 +831,17 @@ function finishDay(): void {
   if (mark) programmes.push({ kind: 'photo', ...mark, crowd: photoCrowd() });
   else if (party?.ok) programmes.push({ kind: 'photo', icon: '🎉', title: party.name, text: `${party.name}圓滿結束！大家一起來拍張照！`, crowd: photoCrowd() });
 
+  // 第一次辦這個主題，送一件紀念的配件（已經有了就換成金幣）
+  const debut = state.theme && !save.themes.includes(state.theme) ? theme(state.theme) : null;
+  const spare = debut && save.owned.includes(debut.gift) ? THEME_COINS : 0;
+  const themeRows: [string, string][] = debut ? [[`${debut.icon} 第一次辦${debut.name}`, spare ? `🎁 🪙 ${spare}` : `🎁 ${accessory(debut.gift).name}`]] : [];
+
   save = {
     ...save,
+    ...(debut && { themes: [...save.themes, state.theme!], ...(!spare && { owned: [...save.owned, debut.gift] }) }),
     diary: addPage(save.diary, page),
     day: save.day + 1,
-    coins: save.coins + income + gifts + cupGift,
+    coins: save.coins + income + gifts + cupGift + spare,
     served: save.served + served,
     goods,
     sold: save.sold + sold,
@@ -868,6 +877,7 @@ function finishDay(): void {
     ...(state.party ? ([[state.party.name, state.party.finished ? `🪙 ${partyIncome}` : '餐點沒送齊 😢']] as [string, string][]) : []),
     ...(state.cake ? ([[`${state.cake.order.icon} ${cakeTitle(state.cake.order)}（願望 ${wishesMet(state.cake.order, state.cake.design)}/${state.cake.order.wishes.length}）`, `🪙 ${cakeIncome}`]] as [string, string][]) : []),
     ...(requests > 0 ? ([['🎵 客人點歌（小費已算進去）', `${requests} 首`]] as [string, string][]) : []),
+    ...themeRows,
     ...storyRows,
     ...(incident ? ([[`${INCIDENTS[incident.id].icon} 小事件：${INCIDENTS[incident.id].name}`, incident.solved ? (incident.reward > 0 ? `處理好了 🪙 ${incident.reward}` : '處理好了') : '沒處理到']] as [string, string][]) : []),
     ...(cupGoals.map((g) => [`${bean.icon} ${bean.name}煮滿 ${g.cups} 杯`, `🎁 🪙 ${g.reward}`]) as [string, string][]),
@@ -1139,7 +1149,11 @@ function pay(price: number, change: Partial<Save>): boolean {
     alert('這支手機不能存檔（可能是無痕模式），所以沒有扣款');
     return false;
   }
-  if (state.phase === 'closed') noteEvening(before);
+  if (state.phase === 'closed') {
+    noteEvening(before);
+    // 變裝日選好就先掛上吊飾，大家也先換好衣服
+    if (save.theme !== before.theme) state.theme = themeOn(save.theme, save.day);
+  }
   return true;
 }
 
@@ -1924,7 +1938,7 @@ function showTrophies(): void {
 
 // ---------- 手帳：任務、熟客、圖鑑、店員、寵物 ----------
 
-const BOOK_TABS = { tasks: '📋 任務', diary: '📔 日記', party: '🎉 預約', reviews: '⭐ 評論', friends: '💕 熟客', social: '📱 社群', beans: '🫘 咖啡豆', dex: '📖 圖鑑', staff: '🧑‍🍳 店員', music: '🎵 音樂', pets: '🐾 寵物' };
+const BOOK_TABS = { tasks: '📋 任務', diary: '📔 日記', party: '🎉 預約', theme: '🎭 變裝日', reviews: '⭐ 評論', friends: '💕 熟客', social: '📱 社群', beans: '🫘 咖啡豆', dex: '📖 圖鑑', staff: '🧑‍🍳 店員', music: '🎵 音樂', pets: '🐾 寵物' };
 type BookTab = keyof typeof BOOK_TABS;
 let booking: BookTab = 'tasks';
 
@@ -2228,7 +2242,7 @@ function photoParts(): PhotoParts {
     pets: (state.shop.pets ?? []).length,
     guests: open ? state.customers.filter((c) => c.state !== 'leaving' && c.state !== 'queue').length : 0,
     showcase: open ? state.showcase.length : 0,
-    festival: dayInfo(state.day).festival !== null,
+    festival: dayInfo(state.day).festival !== null || state.theme !== null,
     brand: !!save.shop.brand && isCustom(save.shop.brand),
     same: !!last && lastLayout === layoutKey(),
   };
@@ -2303,6 +2317,38 @@ function partyCards(): HTMLElement[] {
     ...cakeOrderCards(),
     bookCard('🎈', '派對當天', ['餐點放進垃圾桶旁的箱子', `客人比較有耐心，消費 +${Math.round((PARTY_SPENDING - 1) * 100)}%`, '沒送齊會拿到壞評論'], { className: 'info' }),
   ];
+}
+
+// ---------- 變裝日 ----------
+
+/** 第一次辦、可是配件已經有了，改送金幣 */
+const THEME_COINS = 300;
+
+function themeCards(): HTMLElement[] {
+  const now = themeOn(save.theme, save.day);
+  const free = themeFree(save.theme, save.day);
+  const festival = dayInfo(save.day).festival;
+  return THEME_IDS.map((id) => {
+    const { name, icon, text, hats, glasses, backs, gift } = theme(id);
+    const held = save.themes.includes(id);
+    const on = now === id;
+    const box = bookCard(icon, name, [text, held ? '辦過了 ✓' : `第一次辦送「${accessory(gift).name}」`, ...(on && festival ? ['節日的吊飾會留著，大家照樣變裝'] : [])], {
+      className: on ? 'got' : free ? 'ready' : 'info',
+      buttons: [on ? bookButton('不辦了', () => chooseTheme(null)) : bookButton(!free ? `第 ${save.theme!.day + THEME_REST + 1} 天再辦` : now ? '改辦這個' : `第 ${save.day} 天辦`, () => chooseTheme(id), !free)],
+    });
+    // 戴的東西先給大家看看
+    const pics = Object.assign(document.createElement('div'), { className: 'pics' });
+    for (const part of [...hats.slice(0, 2), glasses[0]!, backs[0]!]) pics.append(Object.assign(document.createElement('img'), { src: view.accessoryPhoto(part), alt: accessory(part).name }));
+    box.querySelector('h3')!.after(pics);
+    return box;
+  });
+}
+
+function chooseTheme(id: ThemeId | null): void {
+  if (pay(0, { theme: id && { id, day: save.day } }) && id) {
+    playEffect('sparkle');
+  }
+  showBook();
 }
 
 function answerParty(yes: boolean): void {
@@ -2395,6 +2441,7 @@ function showBook(): void {
     party: partyWaiting() ? '有人想包場，接不接？' : '偶爾有人想借店裡辦派對',
     reviews: '客人離開時會留評論，口碑好客人就多',
     friends: '熟客開心離開會變熟；熟客之間也有自己的故事',
+    theme: '選好主題，下一天客人和店員都會照著打扮，店裡也會掛上吊飾',
     social: '拍店裡的照片發文，追蹤的人越多客人越多',
     beans: '挑今天用哪款咖啡豆，每款風味和加成都不同',
     dex: `餐點賣滿 ${TIER_GOALS.join('、')} 份會升級，換更豪華的擺盤；整套家具收齊也有加成`,
@@ -2417,7 +2464,7 @@ function showBook(): void {
   );
   const cards = $('book-cards');
   const { scrollLeft } = cards;
-  cards.replaceChildren(...{ tasks: taskCards, diary: diaryCards, party: partyCards, reviews: reviewCards, friends: friendCards, social: socialCards, beans: beanCards, dex: dexCards, staff: staffCards, music: musicCards, pets: petCards }[booking]());
+  cards.replaceChildren(...{ tasks: taskCards, diary: diaryCards, party: partyCards, theme: themeCards, reviews: reviewCards, friends: friendCards, social: socialCards, beans: beanCards, dex: dexCards, staff: staffCards, music: musicCards, pets: petCards }[booking]());
   go('book');
   cards.scrollLeft = scrollLeft;
   showBookButton();
@@ -3278,7 +3325,7 @@ function setText(id: string, text: string): void {
 function updateHud(): void {
   const open = state.phase === 'open';
   const today = dayInfo(state.day);
-  setText('day', `第 ${state.day} 天 ${today.festival ? FESTIVALS[today.festival].icon : ''}${WEATHERS[today.weather].icon}${SEASONS[today.season].icon}`);
+  setText('day', `第 ${state.day} 天 ${today.festival ? FESTIVALS[today.festival].icon : ''}${WEATHERS[today.weather].icon}${SEASONS[today.season].icon}${state.theme && state.phase === 'open' ? theme(state.theme).icon : ''}`);
   setText('coins', `🪙 ${open ? save.coins + state.stats.sales + state.stats.tips + state.stats.goods : save.coins}`);
   const left = Math.ceil(state.timeLeft);
   const last = open && left <= LAST_ENTRY_SECONDS;
@@ -3309,6 +3356,7 @@ function alertFor(text: string): void {
 function eveningText(): string {
   // 第一次坐下來之前，提醒一下可以坐
   if (me().tasks.length === 0 && save.day > 4 && !sat) return '🪑 點一張椅子，可以坐下來看看自己的店';
+  if (me().tasks.length === 0 && save.day > 4 && !save.theme) return '🎭 手帳的「變裝日」可以選主題，讓大家一起打扮';
   if (me().tasks.length > 0 || save.day > 4) return '';
   if (rawsOn(save.day).some((id) => have(state.pantry, id) === 0)) return '有原料用完了，到「食材進貨」補貨';
   return '打烊後可以點後面廚房的機器慢慢備料，明天就不用急';
@@ -3323,6 +3371,7 @@ function newsText(): string | null {
   const { order, party, showcase } = state;
   const news = [
     dayInfo(state.day).news,
+    ...(state.theme ? [`${theme(state.theme).icon} 今天是${theme(state.theme).name}！${theme(state.theme).text}`] : []),
     ...(party ? [`${party.name}包場！把 ${linesText(party.lines)} 放進垃圾桶旁的箱子`] : []),
     ...(order ? [`🛵 今天有外送單：${order.from}要 ${MENU[order.item].icon}${MENU[order.item].name}×${order.count}，做好放進垃圾桶旁的外送箱`] : []),
     ...(state.cake ? [`${state.cake.order.icon} ${state.cake.order.host}今天會來拿蛋糕，就擺在甜點櫃上`] : []),

@@ -2,9 +2,11 @@
 // 店裡沒有屋頂，雨和雪只落在店外。
 import * as THREE from 'three';
 import type { FestivalId, Weather } from '../calendar.ts';
-import { DOOR, WALL, type Layout } from '../layout.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, DOOR, WALL, type Layout } from '../layout.ts';
 import { GOLD, WHITE, ring, star } from './parts.ts';
-import { Shape } from './shape.ts';
+import type { ThemeId } from '../themes.ts';
+import { Shape, type Place } from './shape.ts';
+import { THEME_STANDS, THEME_STRINGS } from './theme-decor.ts';
 
 /** 圓圓的光點貼圖 */
 function dotTexture(): THREE.CanvasTexture {
@@ -88,8 +90,8 @@ export class WeatherView {
   }
 
   /** 換天氣或節日（或店面大小變了）才重做 */
-  set(weather: Weather, festival: FestivalId | null, layout: Layout): void {
-    const key = `${weather}|${festival}|${layout.width}x${layout.depth}`;
+  set(weather: Weather, festival: FestivalId | null, layout: Layout, theme: ThemeId | null = null): void {
+    const key = `${weather}|${festival}|${theme}|${layout.width}x${layout.depth}`;
     if (key === this.key) return;
     this.key = key;
     this.area = { width: layout.width, depth: layout.depth };
@@ -102,7 +104,7 @@ export class WeatherView {
     if (festival === 'sakura') this.flakes.push(this.makePoints('petal', 200, '#ffffff', 0.5, this.petal));
     this.fireworks = festival === 'fireworks';
     this.root.remove(this.props);
-    this.props = festival ? festivalProps(festival, layout, this.glow) : new THREE.Group();
+    this.props = festival ? festivalProps(festival, layout, this.glow) : theme ? themeProps(theme, layout, this.glow) : new THREE.Group();
     // 地上的積雪或水窪，一眼就看得出天氣。
     if (weather === 'snow' || weather === 'rain') {
       const ground = new Shape();
@@ -217,29 +219,56 @@ export class WeatherView {
 // ---------- 節日擺設 ----------
 
 /** 後牆上方的吊飾：一條繩子，掛著節日的小東西 */
-function garland(width: number, hang: (s: Shape, glow: Shape, x: number, i: number) => void, rope: string): [Shape, Shape] {
-  const s = new Shape();
-  const glow = new Shape();
-  const [from, to] = [2.2, width - 2.2];
-  const y = WALL - 0.35;
+function garland(width: number, hang: Hang, rope: string): [Shape, Shape] {
+  const pair: [Shape, Shape] = [new Shape(), new Shape()];
+  festoon(pair, hang, rope, { from: 2.2, to: width - 2.2, y: WALL - 0.35, z: 0.18, gap: 0.75, sag: 0.25 });
+  return pair;
+}
+
+type Hang = (s: Shape, glow: Shape, x: number, i: number) => void;
+
+/** 拉一條繩子，每隔 gap 掛一個小東西 */
+function festoon([s, glow]: [Shape, Shape], hang: Hang, rope: string, { from, to, y, z, gap, sag: drop, scale = 1 }: { from: number; to: number; y: number; z: number; gap: number; sag: number; scale?: number }): void {
   // 繩子中間垂一點：分幾段斜斜的
-  const sag = (x: number) => y - Math.sin(((x - from) / (to - from)) * Math.PI) * 0.25;
+  const sag = (x: number) => y - Math.sin(((x - from) / (to - from)) * Math.PI) * drop;
   const parts = 12;
   for (let i = 0; i < parts; i++) {
     const [x0, x1] = [from + ((to - from) * i) / parts, from + ((to - from) * (i + 1)) / parts];
     const [y0, y1] = [sag(x0), sag(x1)];
-    s.tube(0.015, 0.015, Math.hypot(x1 - x0, y1 - y0), rope, { at: [x0, y0, 0.18], rot: [0, 0, -Math.PI / 2 + Math.atan2(y1 - y0, x1 - x0)] }, 5);
+    s.tube(0.015, 0.015, Math.hypot(x1 - x0, y1 - y0), rope, { at: [x0, y0, z], rot: [0, 0, -Math.PI / 2 + Math.atan2(y1 - y0, x1 - x0)] }, 5);
   }
-  const count = Math.floor((to - from) / 0.75);
+  const count = Math.floor((to - from) / gap);
   for (let i = 0; i <= count; i++) {
     const x = from + ((to - from) * i) / count;
     const piece = new Shape();
     const light = new Shape();
     hang(piece, light, x, i);
-    s.put(piece, { at: [x, sag(x), 0.2] });
-    glow.put(light, { at: [x, sag(x), 0.2] });
+    const place = { at: [x, sag(x), z + 0.02], scale: [scale, scale, scale] } satisfies Place;
+    s.put(piece, place);
+    glow.put(light, place);
   }
-  return [s, glow];
+}
+
+/** 變裝日的吊飾和門外的擺設 */
+function themeProps(id: ThemeId, layout: Layout, glowMaterial: THREE.Material): THREE.Group {
+  const { hang, rope } = THEME_STRINGS[id];
+  const { width, depth, outer, stations } = layout;
+  const solid = new Shape();
+  const lit = new Shape();
+  festoon([solid, lit], hang, rope, { from: 1.6, to: width - 1.2, y: WALL - 0.3, z: 0.3, gap: 1, sag: 0.3, scale: 1.45 });
+  // 兩個櫃台前面也各掛一條，從客人那邊最顯眼
+  for (const { left, right } of Object.values(stations)) festoon([solid, lit], hang, rope, { from: left + 0.1, to: right - 0.1, y: COUNTER_HEIGHT - 0.06, z: COUNTER_Y + 0.52, gap: 0.6, sag: 0.1, scale: 1.1 });
+  // 大擺設放在右邊人行道上，不佔店裡的位子
+  const stands: [Shape, Shape] = [new Shape(), new Shape()];
+  THEME_STANDS[id](...stands, outer + 0.95, 5.1, 0);
+  THEME_STANDS[id](...stands, outer + 0.95, depth - 2.3, 1);
+  const pavement = { at: [0, -0.3, 0] } satisfies Place;
+  solid.put(stands[0], pavement);
+  lit.put(stands[1], pavement);
+  const group = new THREE.Group();
+  group.add(solid.mesh());
+  if (!lit.empty) group.add(lit.mesh(glowMaterial));
+  return group;
 }
 
 /** 門外的擺設和牆上的吊飾 */

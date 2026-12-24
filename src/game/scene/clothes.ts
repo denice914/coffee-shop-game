@@ -2,11 +2,13 @@
 import * as THREE from 'three';
 import type { OutfitId } from '../outfits.ts';
 import { MORE } from './clothes-more.ts';
+import { THEME_CLOTHES } from './theme-wear.ts';
 import type { Vec } from './shape.ts';
 import { Clothes, DEEP, GOLD, SIDES, SKIN, TORSO, WHITE, Z, around, bow, flower, lathe, panel, radiusAt, star, surface, type Parts, type Profile } from './tailor.ts';
 
 const MODELS: Record<OutfitId, (c: Clothes, main: string) => void> = {
   ...MORE,
+  ...THEME_CLOTHES,
   lop(c, main) {
     const cream = '#fff6e0';
     const cocoa = '#8a5a3c';

@@ -4,6 +4,7 @@ import { FESTIVALS, dayInfo, dayOfSeason, dayRandom, type FestivalId, type Seaso
 import { REGULARS, type GuestId, type SpecialId } from './guests.ts';
 import { LOCALS, type LocalId } from './locals.ts';
 import type { IncidentId } from './incidents.ts';
+import { theme, type ThemeId } from './themes.ts';
 
 export interface DiaryPage {
   day: number;
@@ -38,6 +39,8 @@ export interface DayFacts {
   /** 明天有大日子 */
   tomorrow: string | null;
   party: { name: string; ok: boolean } | null;
+  /** 今天是變裝日 */
+  theme: ThemeId | null;
   /** 今天交出去的訂製蛋糕：名稱、願望是不是全做到 */
   cake: { name: string; perfect: boolean } | null;
   /** 今天第一次見到的客人 */
@@ -159,6 +162,7 @@ export function writePage(f: DayFacts, shop: DiaryPage['shop'], before: readonly
   add(f.party?.ok, 88, '🎉', [`${f.party?.name}辦得好熱鬧，每個人走的時候都在笑。`, `${f.party?.name}圓滿結束！收拾到一半，還找到一頂忘記帶走的派對帽。`], '包場派對');
   add(f.cake?.perfect, 86, '🎂', [`${f.cake?.name}交出去了，對方捧著蛋糕，笑得好開心。`, `昨晚疊的${f.cake?.name}，跟對方想的一模一樣。`], '訂製蛋糕');
   add(f.cake && !f.cake.perfect, 70, '🎂', [`${f.cake?.name}被捧走了，希望切蛋糕的時候大家都開心。`], '訂製蛋糕');
+  add(f.theme, 84, f.theme ? theme(f.theme).icon : '', f.theme ? theme(f.theme).diary : [''], f.theme ? theme(f.theme).name : undefined);
   add(f.party && !f.party.ok, 64, '🥺', [`${f.party?.name}的餐點沒來得及湊齊，心裡有點過意不去。`]);
   const [first, second] = f.newcomers;
   if (first) add(true, 82, '🙋', [meetLine(first, true)]);
