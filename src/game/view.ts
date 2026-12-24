@@ -1,5 +1,7 @@
 // 3D 店面：鏡頭、燈光、人物和餐點。只讀 state，不改遊戲內容。
 import * as THREE from 'three';
+import { fillLight } from './scene/finish.ts';
+import { Grounding } from './scene/grounding.ts';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { COUNTER_HEIGHT, COUNTER_Y, DOOR, QUEUE, WALL, MACHINE_DEPTH, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
 import { MACHINE_IDS, machineAt, machinesOn, type MachineId, type PrepId } from './kitchen.ts';
@@ -164,6 +166,8 @@ interface Stage {
   dishes: THREE.Object3D[];
   /** 可以搬的家具，順序和 layout.items 一樣 */
   furniture: ItemObject[];
+  /** 家具和櫃台底下的柔和陰影 */
+  grounding: Grounding;
   /** 每座貨架上的商品，順序和 layout.shelves 一樣 */
   goods: ShelfGoods[];
   /** 布置時才顯示：不能放東西的區域 */
@@ -528,7 +532,8 @@ export class View {
     const root = new THREE.Group();
     const place = PLACE_BUILDERS[shop.place](layout);
     const room = buildRoom(layout, decorOf(shop), place.window);
-    root.add(place.root, room.root, buildTerrace(layout, decorOf(shop), room.glow));
+    const terrace = buildTerrace(layout, decorOf(shop), room.glow);
+    root.add(place.root, room.root, terrace);
 
     const spot = (x: number, height: number, y: number, size: number): FoodSpot => {
       const s = new FoodSpot();
@@ -612,6 +617,10 @@ export class View {
     sign.group.rotation.y = SIGN_TURN;
     sign.group.scale.setScalar(SIGN_SIZE);
     root.add(sign.group);
+    const [tx0, ty0, tx1, ty1] = layout.terrace ?? [0, 0, width, depth];
+    const floor = [Math.min(0, tx0) - 0.4, Math.min(0, ty0) - 0.2, Math.max(outer, tx1) + 0.4, Math.max(depth, ty1) + 0.4] as const;
+    const grounding = new Grounding(floor, [room.root, terrace, ...Object.values(machines)], furniture.map((f) => f.root));
+    root.add(grounding.mesh);
     this.scene.add(root);
 
     // 太陽、吊燈和吧台人員跟著店面大小移動。
@@ -635,6 +644,7 @@ export class View {
       served: tables.map((t) => [0.28, -0.11].map((dz) => spot(t.x + (t.flip ? 0.11 : -0.11), TABLE_TOP, t.y + dz, 1.08))),
       dishes,
       furniture,
+      grounding,
       goods,
       zones,
       machines,
@@ -1041,11 +1051,20 @@ export class View {
     this.updateThings(state, live ? dt : 0);
     if (theatre) this.runScene(theatre, state, live ? dt : 0);
     if (this.seat) this.aimSeat(live ? dt : 0);
+    // 正在轉、正在跳的家具不重算
+    if (this.shows.length === 0) this.stage.grounding.update();
     this.shadowTurn = !this.shadowTurn;
     this.renderer.shadowMap.needsUpdate = this.shadowTurn;
-    this.renderer.render(this.scene, this.camera);
+    this.shoot();
     if (theatre || this.seat) this.overlay.drawScene(live ? dt : 0);
     else this.overlay.draw(state, dt);
+  }
+
+  /** 畫店裡的樣子；人物要補光，試衣間那些不用 */
+  private shoot(): void {
+    fillLight(true);
+    this.renderer.render(this.scene, this.camera);
+    fillLight(false);
   }
 
   // ---------- 鏡頭與效能 ----------
@@ -1342,7 +1361,7 @@ export class View {
   /** 拍一張現在店裡的樣子（不含泡泡和文字），縮小成 JPEG；給 aspect 就只留中間那一塊 */
   snapshot(width = 480, aspect = this.width / Math.max(1, this.height)): string {
     this.renderer.shadowMap.needsUpdate = true;
-    this.renderer.render(this.scene, this.camera);
+    this.shoot();
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = Math.round(width / aspect);

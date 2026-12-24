@@ -7,6 +7,7 @@ declare module 'three' {
     copy(v: Vector3): this;
     clone(): Vector3;
     lerpVectors(a: Vector3, b: Vector3, t: number): this;
+    applyMatrix4(m: Matrix4): this;
     distanceTo(v: Vector3): number;
     add(v: Vector3): this;
     addScaledVector(v: Vector3, s: number): this;
@@ -19,7 +20,7 @@ declare module 'three' {
   export class Vector2 { constructor(x?: number, y?: number); x: number; y: number; set(x: number, y: number): this }
   export class Euler { constructor(x?: number, y?: number, z?: number); x: number; y: number; z: number; set(x: number, y: number, z: number): this }
   export class Quaternion { setFromEuler(e: Euler): this }
-  export class Matrix4 { makeTranslation(x: number, y: number, z: number): this; compose(p: Vector3, q: Quaternion, s: Vector3): this; scale(s: Vector3): this }
+  export class Matrix4 { copy(m: Matrix4): this; invert(): this; multiplyMatrices(a: Matrix4, b: Matrix4): this; makeTranslation(x: number, y: number, z: number): this; compose(p: Vector3, q: Quaternion, s: Vector3): this; scale(s: Vector3): this }
   export class Color { constructor(c?: string | number); r: number; g: number; b: number; set(c: string | number): this; lerp(c: Color, t: number): this; getHex(): number }
   export class Box3 { constructor(min?: Vector3, max?: Vector3) }
   export class Ray { intersectBox(box: Box3, target: Vector3): Vector3 | null; origin: Vector3; direction: Vector3 }
@@ -29,6 +30,8 @@ declare module 'three' {
   export class Float32BufferAttribute extends BufferAttribute { constructor(a: ArrayLike<number>, size: number) }
   export class BufferGeometry {
     index: unknown;
+    parameters?: unknown;
+    groups?: { start: number; count: number }[];
     attributes: Record<string, BufferAttribute>;
     toNonIndexed(): BufferGeometry;
     clone(): BufferGeometry;
@@ -75,7 +78,7 @@ declare module 'three' {
   }
   export class ExtrudeGeometry extends BufferGeometry { constructor(shape: Shape, options: Params) }
 
-  export class Texture { colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean; flipY: boolean; image: CanvasImageSource; repeat: Vector2; offset: Vector2; dispose(): void }
+  export class Texture { wrapS: number; wrapT: number; colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean; flipY: boolean; image: CanvasImageSource; repeat: Vector2; offset: Vector2; dispose(): void }
   export class TextureLoader { loadAsync(url: string): Promise<Texture> }
   export class CanvasTexture extends Texture { constructor(c: HTMLCanvasElement) }
   export class Material { onBeforeCompile: (shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, { value: unknown }> }) => void; customProgramCacheKey: () => string; opacity: number; emissiveIntensity: number; map?: Texture | null; emissiveMap?: Texture | null; emissive?: Color; color?: Color; dispose(): void }
@@ -143,6 +146,7 @@ declare module 'three' {
   export class PMREMGenerator { constructor(r: WebGLRenderer); fromScene(s: Scene, sigma?: number): { texture: Texture }; dispose(): void }
   export const SRGBColorSpace: string;
   export const NearestFilter: number;
+  export const RepeatWrapping: number;
   export const BackSide: number;
   export const DoubleSide: number;
   export const AdditiveBlending: number;

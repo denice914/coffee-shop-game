@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { solidMaterial } from './finish.ts';
 
 export type Vec = [number, number, number];
 
@@ -26,10 +27,11 @@ export function roughly<T>(make: () => T): T {
 export const cuts = (count: number, least = 6): number => (rough ? Math.min(count, least) : count);
 
 export class Shape {
-  private readonly parts: THREE.BufferGeometry[] = [];
+  protected readonly parts: THREE.BufferGeometry[] = [];
 
   add(geometry: THREE.BufferGeometry, color: string, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1] }: Place = {}): this {
     const part = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    this.sew(part, geometry);
     part.deleteAttribute('uv');
     part.applyMatrix4(matrix(at, rot, scale));
     const { r, g, b } = new THREE.Color(color);
@@ -40,6 +42,9 @@ export class Shape {
     this.parts.push(part);
     return this;
   }
+
+  /** 衣服用的 Cloth 在這裡記下布邊在哪裡 */
+  protected sew(_part: THREE.BufferGeometry, _from: THREE.BufferGeometry): void {}
 
   /** 圓角方塊；at 是底面中心。 */
   box(w: number, h: number, d: number, color: string, place: Place = {}, radius = 0.04): this {
@@ -137,7 +142,7 @@ function matrix(at: Vec, rot: Vec, scale: Vec): THREE.Matrix4 {
   );
 }
 
-export const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
+export const solid = solidMaterial();
 
 export function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');

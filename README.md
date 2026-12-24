@@ -90,6 +90,8 @@ npm run dev
 | `src/game/scene/wigs.ts` | 自製的 12 款髮型（一束一束的髮絲、辮子、捲髮） |
 | `src/game/scene/faces.ts` | 自製的 9 張臉：拿現成的臉推五官、重畫貼圖 |
 | `src/game/scene/builds.ts` | 4 種身材：照骨頭把身體和衣服推成不同形狀 |
+| `src/game/scene/finish.ts`、`fabrics.ts` | 整體質感：皮膚、頭髮光澤、布料紋路、車線、木紋和人物補光；`fabrics.ts` 是每套衣服用哪種布料 |
+| `src/game/scene/grounding.ts` | 家具、櫃台和機器底下的柔和陰影（整間店共用一張小貼圖，家具搬動才重算） |
 | `src/game/passersby.ts` | 路過的客人每天怎麼搭配（臉、髮型、髮色、膚色、身材、衣服、配件） |
 | `src/sound.ts` | 用程式合成的音樂和音效（公版曲），沒有音檔 |
 | `src/game/nav.ts` | 找路：人物繞開家具走，也用來檢查座位走不走得到 |

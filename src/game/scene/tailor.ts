@@ -6,6 +6,63 @@ import { Shape, cuts, type Vec } from './shape.ts';
 export type BoneName = 'hips' | 'spine' | 'head' | `${'left' | 'right'}${'UpperArm' | 'LowerArm' | 'UpperLeg' | 'LowerLeg'}`;
 export type Parts = Partial<Record<BoneName, Shape>>;
 
+/** 縫線：第一個數是沿著布邊走了多遠，第二個是離縫線多遠；FAR 就是沒有縫線 */
+const FAR = 9;
+/** 一針連空隙多長（要和 finish.ts 一樣） */
+const STITCH = 0.017;
+
+/** 做衣服的 Shape：布邊自動車一圈線，真正的線在著色器裡畫，不多花三角形 */
+class Cloth extends Shape {
+  /** hem：下緣要不要車線；上臂和大腿的下緣被下一節蓋住，不用 */
+  constructor(private readonly hem: boolean) {
+    super();
+  }
+
+  protected override sew(part: THREE.BufferGeometry, from: THREE.BufferGeometry): void {
+    const uv = part.attributes.uv!;
+    const seam = new Float32Array(uv.count * 2).fill(FAR);
+    part.setAttribute('seam', new THREE.BufferAttribute(seam, 2));
+    const { points, phiLength, radiusTop = 0, radiusBottom = 0, height = 0 } = (from.parameters ?? {}) as { points?: THREE.Vector2[]; phiLength?: number; radiusTop?: number; radiusBottom?: number; height?: number };
+    let length: number;
+    let round: number;
+    /** 貼圖的 v 換成離下緣多遠 */
+    let up: (v: number) => number;
+    if (points) {
+      const sums = [0];
+      for (let i = 1; i < points.length; i++) sums.push(sums[i - 1]! + Math.hypot(points[i]!.x - points[i - 1]!.x, points[i]!.y - points[i - 1]!.y));
+      length = sums.at(-1)!;
+      const climbs = points.at(-1)!.y >= points[0]!.y;
+      round = (phiLength ?? Math.PI * 2) * (climbs ? points[0]! : points.at(-1)!).x;
+      up = (v) => {
+        const s = sums[Math.round(v * (points.length - 1))]!;
+        return climbs ? s : length - s;
+      };
+    } else if (height > 0.026 && Math.min(radiusTop, radiusBottom) > 0.04) {
+      length = height;
+      round = Math.PI * 2 * radiusBottom;
+      up = (v) => v * height;
+    } else return;
+    // 寬的布車在下緣上面一點，窄的帶子車在正中間
+    const line = length > 0.06 ? 0.014 : length / 2;
+    if (length < 0.026 || round < 0.2 || (length > 0.06 && !this.hem)) return;
+    const stitches = Math.round(round / STITCH) * STITCH;
+    // 圓柱的上下兩個蓋子不算
+    const side = points ? uv.count : (from.groups?.[0]?.count ?? 0);
+    for (let i = 0; i < side; i++) {
+      seam[i * 2] = uv.array[i * 2]! * stitches;
+      seam[i * 2 + 1] = up(uv.array[i * 2 + 1]!) - line;
+    }
+  }
+
+  /** 蝴蝶結、小花是一般的 Shape 做的，沒有記布邊，補上 */
+  override geometry(): THREE.BufferGeometry {
+    for (const part of this.parts) {
+      if (!part.attributes.seam) part.setAttribute('seam', new THREE.BufferAttribute(new Float32Array(part.attributes.position!.count * 2).fill(FAR), 2));
+    }
+    return super.geometry();
+  }
+}
+
 export const SIDES = [['left', 1], ['right', -1]] as const;
 /** 身體中心線稍微往前 */
 export const Z = 0.022;
@@ -19,6 +76,32 @@ export type Profile = [radius: number, y: number][];
 /** 轉一圈的形狀，適合裙子、衣身和帽子；deep 小於 1 時前後比左右薄。 */
 export function lathe(s: Shape, profile: Profile, color: string, deep = DEEP, at: Vec = [0, 0, Z]): Shape {
   return s.add(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), cuts(24, 8)), color, { at, scale: [1, 1, deep] });
+}
+
+/** 裙子的直摺有幾道（要和 finish.ts 的摺痕對齊） */
+const FOLDS = 13;
+
+/** 有摺的裙子：越往裙襬摺得越深，只往裡面收，裙上的花樣才不會被吃掉 */
+function gathered(profile: Profile): THREE.BufferGeometry {
+  const turns = FOLDS * 5;
+  const skirt = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), turns);
+  const { position, normal } = skirt.attributes;
+  const [at, face] = [position!.array as Float32Array, normal!.array as Float32Array];
+  const [low, high] = [profile[0]![1], profile.at(-1)![1]];
+  for (let i = 0; i < position!.count; i++) {
+    const [x, y, z] = [at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!];
+    const r = Math.hypot(x, z);
+    const turn = Math.atan2(x, z);
+    const wave = turn * FOLDS + Math.sin(y * 11) * 0.5;
+    const deep = 0.055 * Math.min(1, (high - y) / Math.max(0.12, high - low));
+    const k = 1 - deep * (0.5 - 0.5 * Math.sin(wave));
+    at.set([x * k, y, z * k], i * 3);
+    // 摺子的斜面：法線往旁邊轉一點
+    const out = (face[i * 3]! * x + face[i * 3 + 2]! * z) / Math.max(r, 0.001);
+    const spin = turn - Math.atan(deep * 0.5 * FOLDS * Math.cos(wave));
+    face.set([Math.sin(spin) * out, face[i * 3 + 1]!, Math.cos(spin) * out], i * 3);
+  }
+  return skirt;
 }
 
 export const TORSO: Profile = [[0.1, 0.55], [0.108, 0.6], [0.112, 0.66], [0.128, 0.73], [0.126, 0.78], [0.1, 0.835], [0.06, 0.865], [0.001, 0.87]];
@@ -47,11 +130,33 @@ export function panel(s: Shape, profile: Profile, half: number, from: number, to
   return s.add(new THREE.LatheGeometry(points, 16, -half, half * 2), color, { at: [0, 0, Z], scale: [1, 1, DEEP] });
 }
 
+/** 順著衣服表面的一條布邊；angle 是在哪個方向，half 是左右各寬多少，out 是浮起來多少 */
+export function strip(s: Shape, profile: Profile, angle: number, half: number, color: string, out = 0.003): Shape {
+  const points = profile.map(([r, y]) => new THREE.Vector2(r + out, y));
+  return s.add(new THREE.LatheGeometry(points, 2, angle - half, half * 2), color, { at: [0, 0, Z], scale: [1, 1, DEEP] });
+}
+
+/** 一圈鏤空的蕾絲：一個接一個的小半圓，中間各一顆小點 */
+export function lace(s: Shape, profile: Profile, y: number, color: string, size = 0.017, out = 0.004): Shape {
+  const loop = new THREE.TorusGeometry(size, size * 0.2, 3, 6, Math.PI);
+  around(Math.round((Math.PI * radiusAt(profile, y)) / (size * 1.04)), (a) => {
+    s.add(loop, color, { at: surface(profile, y, a, out), rot: [Math.PI, -a, 0] });
+    s.ball(size * 0.34, size * 0.34, size * 0.2, color, { at: surface(profile, y - size * 0.35, a, out) }, 4);
+  });
+  return s;
+}
+
+/** 流蘇：一顆珠子下面垂幾條線 */
+export function tassel(s: Shape, at: Vec, size: number, color: string, bead = GOLD): Shape {
+  s.ball(size * 0.32, size * 0.32, size * 0.32, bead, { at }, 8);
+  return s.tube(size * 0.16, size * 0.3, size, color, { at: [at[0], at[1] - size * 1.2, at[2]] }, 7);
+}
+
 export class Clothes {
   readonly parts: Parts = {};
 
   on(bone: BoneName): Shape {
-    return (this.parts[bone] ??= new Shape());
+    return (this.parts[bone] ??= new Cloth(!bone.includes('Upper')));
   }
 
   /** 衣身；wide 大於 1 就比較寬鬆 */
@@ -68,7 +173,7 @@ export class Clothes {
       const t = i / 8;
       profile.push([0.108 + (hem - 0.108) * (1 - t) ** (1 - puff * 0.55), bottom + (top - bottom) * t]);
     }
-    lathe(this.on('hips'), profile, color);
+    this.on('hips').add(gathered(profile), color, { at: [0, 0, Z], scale: [1, 1, DEEP] });
     return profile;
   }
 

@@ -1,7 +1,7 @@
 // 第二批服裝：每一套的外形都和其他套不同（圓肚子、魚尾、鎧甲、澎澎裙……），不是只換顏色。
 import type { OutfitId } from '../outfits.ts';
 import type { Vec } from './shape.ts';
-import { Clothes, DEEP, GOLD, SIDES, SKIN, TORSO, WHITE, Z, around, bow, flower, lathe, lean, panel, plate, star, surface, wrap, type Profile } from './tailor.ts';
+import { Clothes, DEEP, GOLD, SIDES, SKIN, TORSO, WHITE, Z, around, bow, flower, lace, lathe, lean, panel, plate, star, strip, surface, tassel, wrap, type Profile } from './tailor.ts';
 
 type MoreId = Extract<OutfitId, 'bee' | 'penguin' | 'pirate' | 'farmer' | 'qipao' | 'ballet' | 'knight' | 'baseball' | 'hanbok' | 'mermaid' | 'pumpkin' | 'ninja' | 'fairy' | 'puffer'>;
 
@@ -61,10 +61,9 @@ export const MORE: Record<MoreId, (c: Clothes, main: string) => void> = {
     const s = c.on('spine');
     wrap(s, [[0.13, 0.6], [0.132, 0.67], [0.142, 0.74], [0.138, 0.79], [0.108, 0.85]], 0.5, main);
     for (const side of [-1, 1]) {
-      for (let i = 0; i < 8; i++) {
-        const y = 0.22 + i * 0.05;
-        hips.box(0.018, 0.052, 0.012, GOLD, { at: surface(coat, y, side * 0.56, 0.002), rot: [-0.24, side * 0.56, 0] }, 0.003);
-      }
+      strip(hips, coat, side * 0.6, 0.05, GOLD);
+      strip(hips, coat, side * 0.6, 0.05, GOLD, -0.003);
+      for (let i = 0; i < 5; i++) hips.ball(0.012, 0.012, 0.007, '#ffdf7a', { at: surface(coat, 0.29 + i * 0.065, side * 0.78, 0.004) }, 8);
       s.box(0.055, 0.15, 0.02, main, { at: [side * 0.082, 0.685, Z + 0.105], rot: [-0.12, side * 0.4, side * 0.16] }, 0.008);
       // 肩章和流蘇
       s.ball(0.058, 0.022, 0.05, GOLD, { at: [side * 0.118, 0.856, 0.005], rot: [0, 0, side * -0.35] }, 12);
@@ -96,6 +95,7 @@ export const MORE: Record<MoreId, (c: Clothes, main: string) => void> = {
       s.box(0.03, 0.27, 0.014, main, { at: [side * 0.03, 0.6, Z - 0.122], rot: [0.02, 0, side * 0.36] }, 0.005);
     }
     s.box(0.1, 0.066, 0.016, pale, { at: [0, 0.665, Z + 0.116] }, 0.012);
+    for (const side of [-1, 1]) for (let i = 0; i < 5; i++) hips.box(0.012, 0.003, 0.004, '#ffd2a0', { at: [side * (0.05 + i * 0.013), 0.585 - i * i * 0.0028, Z + 0.129 - i * 0.004], rot: [0, side * 0.5, side * -0.15 * (i + 1)] }, 0);
     s.tube(0.022, 0.004, 0.085, '#ff8a2a', { at: [0.018, 0.675, Z + 0.13], rot: [0, 0, -0.12] }, 9);
     for (let i = -1; i <= 1; i++) s.ball(0.008, 0.032, 0.008, '#4fae5c', { at: [0.03 + i * 0.012, 0.782, Z + 0.13], rot: [0, 0, i * -0.4] }, 7);
     c.on('rightLowerLeg').box(0.055, 0.055, 0.012, '#ffd45c', { at: [-0.05, 0.225, 0.04], rot: [0, 0, 0.2] }, 0.004);
@@ -112,7 +112,7 @@ export const MORE: Record<MoreId, (c: Clothes, main: string) => void> = {
       const piece: Profile = [[0.137, 0.12], [0.131, 0.25], [0.142, 0.37]];
       wrap(hips, piece, Math.PI - 1.22, main, middle + Math.PI);
       wrap(hips, [[0.141, 0.118], [0.139, 0.14]], Math.PI - 1.24, GOLD, middle + Math.PI);
-      for (const side of [-1, 1]) for (let i = 0; i < 5; i++) hips.box(0.012, 0.052, 0.01, GOLD, { at: surface(skirt, 0.125 + i * 0.05, middle + side * 1.22, 0.002), rot: [0, middle + side * 1.22, 0] }, 0.002);
+      for (const side of [-1, 1]) strip(hips, piece, middle + side * 1.18, 0.05, GOLD);
     }
     for (const [y, a, size] of [[0.2, 0.35, 0.034], [0.27, 0.1, 0.026], [0.33, -0.3, 0.032], [0.43, -0.55, 0.026], [0.22, Math.PI + 0.3, 0.034], [0.32, Math.PI - 0.35, 0.03], [0.5, 0.5, 0.022]] as const) flower(hips, surface(skirt, y, a, 0.004), size, '#ffd9e4', [0, a, 0]);
     const s = c.on('spine');
@@ -122,6 +122,7 @@ export const MORE: Record<MoreId, (c: Clothes, main: string) => void> = {
       const a = 0.05 + i * 0.145;
       s.ball(0.014, 0.009, 0.007, GOLD, { at: surface(TORSO, 0.822 - i * i * 0.0014 - i * 0.004, a, 0.004) }, 7);
     }
+    tassel(s, surface(TORSO, 0.79, 0.62, 0.02), 0.04, '#ffdf7a');
     for (const [y, a] of [[0.79, 0.62], [0.705, 1.2], [0.64, 1.25]] as const) s.ball(0.011, 0.011, 0.011, WHITE, { at: surface(TORSO, y, a, 0.009) }, 7).ball(0.024, 0.006, 0.006, GOLD, { at: surface(TORSO, y, a, 0.006), rot: [0, a, 0.4] }, 7);
     for (const [side, sign] of SIDES) c.on(`${side}UpperArm`).tube(0.056, 0.056, 0.016, GOLD, { at: [sign * 0.162, 0.665, 0], rot: [0, 0, sign * 0.32] }, 12);
   },
@@ -145,6 +146,8 @@ export const MORE: Record<MoreId, (c: Clothes, main: string) => void> = {
       for (const [y, tilt] of [[0.12, 0.35], [0.165, -0.35], [0.21, 0.35]] as const) c.on(`${side}LowerLeg`).ring(0.055, 0.006, main, { at: [sign * 0.047, y, -0.022], rot: [Math.PI / 2 + tilt, 0, 0] });
     }
     s.ball(0.02, 0.026, 0.012, '#8fe3ff', { at: [0, 0.79, Z + 0.112] }, 9);
+    for (let i = 0; i < 4; i++) for (const tilt of [-0.6, 0.6]) s.box(0.05, 0.004, 0.004, WHITE, { at: [0, 0.655 + i * 0.03, Z + 0.106 + i * 0.004], rot: [0, 0, tilt] }, 0);
+    around(18, (a, i) => hips.ball(0.007, 0.005, 0.007, '#fff6c8', { at: [Math.sin(a) * (0.27 + (i % 3) * 0.025), 0.592 - (i % 3) * 0.004, Z + Math.cos(a) * (0.27 + (i % 3) * 0.025) * DEEP] }, 5));
   },
 
   // 小騎士：胸甲、層層疊的肩甲、裙甲和紅披風
@@ -212,6 +215,7 @@ export const MORE: Record<MoreId, (c: Clothes, main: string) => void> = {
     const hips = c.on('hips');
     lathe(hips, skirt, main);
     lathe(hips, [[0.292, 0.056], [0.312, 0.1]], GOLD);
+    lace(hips, skirt, 0.135, '#ffe27a', 0.018);
     around(20, (a) => hips.box(0.012, 0.3, 0.012, main, { at: surface(skirt, 0.38, a, -0.022), rot: [-0.38 * Math.cos(a), 0, 0.38 * Math.sin(a)] }, 0.003));
     for (const [y, a] of [[0.2, 0.5], [0.24, -0.6], [0.2, 1.5], [0.24, 2.6], [0.2, -1.7], [0.24, -2.7]] as const) flower(hips, surface(skirt, y, a, 0.003), 0.036, '#fff6fa', [-0.1, a, 0]);
     const s = c.on('spine');
@@ -228,6 +232,8 @@ export const MORE: Record<MoreId, (c: Clothes, main: string) => void> = {
     }
     // 飄帶
     for (const [x, len, tilt] of [[0.012, 0.4, 0.05], [-0.022, 0.32, -0.04]] as const) hips.box(0.034, len, 0.01, knot, { at: [x, 0.76 - len, Z + 0.225], rot: [-0.3, 0, tilt] }, 0.003);
+    hips.ball(0.016, 0.016, 0.008, '#6fcf97', { at: [-0.075, 0.66, Z + 0.158] }, 9);
+    tassel(hips, [-0.075, 0.638, Z + 0.17], 0.07, '#4f9be8');
     s.ball(0.045, 0.028, 0.02, knot, { at: [0.045, 0.775, Z + 0.13], rot: [0, 0, 0.3] }, 10).ball(0.02, 0.022, 0.02, knot, { at: [0.006, 0.768, Z + 0.135] }, 8);
   },
 
@@ -290,7 +296,7 @@ export const MORE: Record<MoreId, (c: Clothes, main: string) => void> = {
       c.on(`${side}LowerLeg`).ball(0.076, 0.05, 0.078, main, { at: [sign * 0.05, 0.315, -0.012] }, 12);
     }
     const s = c.on('spine');
-    for (const side of [-1, 1]) s.box(0.03, 0.2, 0.014, side > 0 ? '#5a648c' : '#4b5478', { at: [side * 0.042, 0.665, Z + 0.113 + (side > 0 ? 0.006 : 0)], rot: [-0.1, 0, side * 0.42] }, 0.005);
+    for (const side of [-1, 1]) s.box(0.03, 0.2, 0.014, side > 0 ? '#5a648c' : '#4b5478', { at: [side * 0.05, 0.655, Z + 0.124 + (side > 0 ? 0.007 : 0)], rot: [-0.12, 0, side * 0.42] }, 0.005);
     lathe(s, [[0.13, 0.585], [0.132, 0.65]], red);
     for (const [x, tilt] of [[0.1, 0.2], [0.13, 0.5]] as const) c.on('hips').box(0.034, 0.17, 0.012, red, { at: [x, 0.43, Z + 0.125 - x * 0.25], rot: [-0.15, 0.6, tilt] }, 0.004);
     // 圍巾：脖子一圈，後面兩條往旁邊飄
