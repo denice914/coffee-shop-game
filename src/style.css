@@ -311,6 +311,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #manage .swatches button { width: 30px; height: 30px; min-height: 30px; padding: 0; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
 #manage .swatches button.on { outline: 3px solid #5b3a26; }
 #manage section img.cup { aspect-ratio: 1.4; object-fit: contain; background: #fff3e2; }
+#manage section img.gear { aspect-ratio: 1.4; object-fit: contain; background: #fff3e2; }
 #book section.bad { background: #fde6e6; }
 
 /* 每週比賽 */

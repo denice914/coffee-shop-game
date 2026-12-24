@@ -53,6 +53,8 @@ declare module 'three' {
   export class CapsuleGeometry extends BufferGeometry { constructor(r: number, length: number, capSeg?: number, seg?: number) }
   export class ConeGeometry extends BufferGeometry { constructor(r: number, h: number, seg?: number, hSeg?: number, open?: boolean) }
   export class TorusGeometry extends BufferGeometry { constructor(r: number, tube: number, a?: number, b?: number, arc?: number) }
+  export class CatmullRomCurve3 { constructor(points: Vector3[]) }
+  export class TubeGeometry extends BufferGeometry { constructor(path: CatmullRomCurve3, segments?: number, radius?: number, radial?: number) }
 
   export class LatheGeometry extends BufferGeometry { constructor(points: Vector2[], seg?: number, phiStart?: number, phiLength?: number) }
 

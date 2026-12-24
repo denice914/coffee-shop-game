@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { COUNTER_HEIGHT, COUNTER_Y, DOOR, QUEUE, WALL, MACHINE_DEPTH, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
 import { MACHINE_IDS, machineAt, machinesOn, type MachineId, type PrepId } from './kitchen.ts';
-import { MACHINE_HEIGHT, MACHINE_SCALE, STEAMY, machinePart, machineShape, ovenGlow, type Motion } from './scene/machines.ts';
+import { MACHINE_SCALE, STEAMY, type Motion } from './scene/machines.ts';
+import { machineModel } from './scene/gear.ts';
+import type { GearId } from './gear.ts';
 import { KINDS, SHOP_SCALE, type ItemKind, type PlayKind } from './furniture.ts';
 import { shelved, type GoodsId } from './goods.ts';
 import type { ItemId, StationId } from './menu.ts';
@@ -34,7 +36,7 @@ import { HAND, Shape, picture, solid } from './scene/shape.ts';
 import { SIGN_SIZE, SIGN_TURN, brandSign } from './scene/brand.ts';
 import { BRAND_COLORS, DEFAULT_BRAND } from './brand.ts';
 import type { Tier } from './tiers.ts';
-import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLocal, photoOfLook, photoOfSign, photoOfCup, photoOfFood, photoOfTerrace, photoOfCake, photoOfCakePart, type CakePart } from './scene/thumbs.ts';
+import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLocal, photoOfLook, photoOfMachine, photoOfSign, photoOfCup, photoOfFood, photoOfTerrace, photoOfCake, photoOfCakePart, type CakePart } from './scene/thumbs.ts';
 import type { Brand, CupId } from './brand.ts';
 import type { GuestPetId } from './pets.ts';
 import type { DecorId } from './decors.ts';
@@ -144,6 +146,8 @@ interface Stage {
   grid?: THREE.Mesh;
   /** 廚房的機器；跟著菜單出現 */
   machines: Record<MachineId, THREE.Group>;
+  /** 每台機器多高（放大前） */
+  heights: Record<MachineId, number>;
   /** 烤箱裡的火光，烤東西時才亮 */
   ovenLight: THREE.Mesh;
   /** 玻璃櫃裡的甜點，照備好的份數擺 */
@@ -487,20 +491,23 @@ export class View {
     }
     zones.visible = this.arranging;
     root.add(zones);
+    const models = Object.fromEntries(MACHINE_IDS.map((id) => [id, machineModel(id, shop.gear)])) as Record<MachineId, ReturnType<typeof machineModel>>;
+    const heights = Object.fromEntries(MACHINE_IDS.map((id) => [id, models[id].height])) as Record<MachineId, number>;
+    this.overlay.heights = heights;
     const machines = Object.fromEntries(
       MACHINE_IDS.map((id) => {
-        const group = new THREE.Group().add(machineShape(id).mesh());
+        const group = new THREE.Group().add(models[id].shape().mesh());
         group.position.set(machineAt(layout, id), 0, MACHINE_DEPTH / 2 - 0.02);
         group.scale.setScalar(MACHINE_SCALE);
         root.add(group);
         return [id, group];
       }),
     ) as Record<MachineId, THREE.Group>;
-    const ovenLight = new THREE.Mesh(ovenGlow().geometry(), new THREE.MeshStandardMaterial({ color: '#ff7a1a', emissive: '#ff5a0a', emissiveIntensity: 1.3 }));
+    const ovenLight = new THREE.Mesh(models.oven.glow!().geometry(), new THREE.MeshStandardMaterial({ color: '#ff7a1a', emissive: '#ff5a0a', emissiveIntensity: 1.3 }));
     machines.oven.add(ovenLight);
     const parts = Object.fromEntries(
       MACHINE_IDS.map((id) => {
-        const { shape, pivot, motion } = machinePart(id);
+        const { shape, pivot, motion } = models[id].part();
         const object: THREE.Object3D = shape.empty ? new THREE.Group() : shape.mesh();
         object.position.set(...pivot);
         machines[id].add(object);
@@ -551,6 +558,7 @@ export class View {
       goods,
       zones,
       machines,
+      heights,
       ovenLight,
       parts,
       display: caseSpots(stations.dessert.center).map(({ at, size }) => spot(at[0], at[1], at[2], size)),
@@ -983,6 +991,10 @@ export class View {
 
   petPhoto(id: PetId | GuestPetId, outfit?: PetOutfit, behind?: boolean): string {
     return photoOfPet(id, outfit, behind);
+  }
+
+  machinePhoto(machine: MachineId, gear?: GearId): string {
+    return photoOfMachine(machine, gear);
   }
 
   signPhoto(brand: Brand): string {
@@ -1428,7 +1440,7 @@ export class View {
 
   /** 機器跟著菜單出現；做東西時零件會動、會冒蒸氣，放太久冒灰煙，焦了冒黑煙。 */
   private updateMachines(state: GameState, dt: number): void {
-    const { machines, ovenLight, parts } = this.stage;
+    const { machines, heights, ovenLight, parts } = this.stage;
     const shown = machinesOn(state.menuDay);
     for (const id of MACHINE_IDS) {
       const group = machines[id];
@@ -1445,11 +1457,12 @@ export class View {
       if (running) {
         if (part.motion === 'spinX') part.object.rotation.x += dt * 4;
         else if (part.motion === 'spinY') part.object.rotation.y += dt * (id === 'mixer' ? 22 : 2.5);
+        else if (part.motion === 'spinZ') part.object.rotation.z -= dt * 2.2;
         else if (part.motion === 'shake') part.object.position.x += Math.sin(this.time * 40) * 0.012;
         else if (part.motion === 'bob') part.object.position.y += Math.abs(Math.sin(this.time * 9)) * 0.03;
       }
       if (!group.visible) continue;
-      const top = new THREE.Vector3(group.position.x, MACHINE_HEIGHT[id] * MACHINE_SCALE - 0.1, group.position.z + 0.1);
+      const top = new THREE.Vector3(group.position.x, heights[id] * MACHINE_SCALE - 0.1, group.position.z + 0.1);
       const chance = burnt ? 0.5 : smoke ? 0.35 : running && STEAMY[id] ? 0.12 : 0;
       if (Math.random() < chance * dt * 30) this.puff(top, burnt ? '#3a3036' : smoke ? '#9a9294' : '#ffffff', burnt || smoke ? 0.2 : 0.09);
     }
@@ -1582,7 +1595,7 @@ export class View {
     let best: { hit: Hit; distance: number } | null = null;
     for (const id of machinesOn(state.menuDay)) {
       const x = machineAt(this.stage.layout, id);
-      const at = ray.intersectBox(new THREE.Box3(new THREE.Vector3(x - 0.62, 0, 0), new THREE.Vector3(x + 0.62, MACHINE_HEIGHT[id] * MACHINE_SCALE, MACHINE_DEPTH + 0.15)), new THREE.Vector3());
+      const at = ray.intersectBox(new THREE.Box3(new THREE.Vector3(x - 0.62, 0, 0), new THREE.Vector3(x + 0.62, this.stage.heights[id] * MACHINE_SCALE, MACHINE_DEPTH + 0.15)), new THREE.Vector3());
       if (!at) continue;
       const distance = Math.hypot(at.x - ray.origin.x, at.y - ray.origin.y, at.z - ray.origin.z);
       if (!best || distance < best.distance) best = { hit: { kind: 'machine', machine: id }, distance };

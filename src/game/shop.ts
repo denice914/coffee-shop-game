@@ -2,6 +2,7 @@
 import { SET_SPENDING, STAR_PATIENCE, STAR_SPENDING, completeSets, starsOf } from './furniture.ts';
 import type { DecorId } from './decors.ts';
 import type { Brand } from './brand.ts';
+import type { Gears } from './gear.ts';
 import { buildLayout, growItems, roomOf, type Item, type Layout, type Room } from './layout.ts';
 import type { StationId } from './menu.ts';
 import { PET_COMFORT, type PetId } from './pets.ts';
@@ -24,6 +25,8 @@ export interface Shop {
   petWear?: PetOutfits;
   /** 店名、招牌、杯子圖案；沒有就是預設 */
   brand?: Brand;
+  /** 廚房機器換的造型；沒寫就是原本的樣子 */
+  gear?: Gears;
 }
 
 export interface Level {

@@ -33,7 +33,10 @@ import {
   type Pantry,
   type RawId,
   type StuffId,
+  MACHINE_IDS,
+  machinesOn,
 } from './game/kitchen.ts';
+import { GEAR, gearsOf, type GearId } from './game/gear.ts';
 import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, buyChance, highestPrice, shelfRoom, type GoodsId, type Stock } from './game/goods.ts';
 import { addDiaryPhoto, loadDiaryPhotos, loadPhotos, loadSave, newSave, newWeek, stopSaving, useCoopSlot, writeDiaryPhotos, writePhotos, writeSave, type DiaryPhoto, type Owned, type Photo, type Save } from './game/save.ts';
 import { FRIEND_PAGES, addLine, addPage, milestoneOf, writePage, type DayFacts, type DiaryPage } from './game/diary.ts';
@@ -1153,7 +1156,7 @@ function buy(price: number, change: Partial<Save>): void {
   showManage();
 }
 
-const MANAGE_TABS = { decor: '🎨 換裝潢', brand: '🏷️ 招牌杯子', room: '🔨 擴建搬家' };
+const MANAGE_TABS = { decor: '🎨 換裝潢', brand: '🏷️ 招牌杯子', gear: '🍳 廚房機器', room: '🔨 擴建搬家' };
 let managing: keyof typeof MANAGE_TABS = 'decor';
 
 function showManage(): void {
@@ -1214,7 +1217,7 @@ function showManage(): void {
       return button;
     }),
   );
-  $('manage-cards').replaceChildren(...(managing === 'decor' ? DECOR_IDS.map(decorCard) : managing === 'brand' ? brandCards() : [expand, terrace, ...moves]));
+  $('manage-cards').replaceChildren(...(managing === 'decor' ? DECOR_IDS.map(decorCard) : managing === 'brand' ? brandCards() : managing === 'gear' ? gearCards() : [expand, terrace, ...moves]));
   go('manage');
 }
 
@@ -1269,6 +1272,37 @@ function brandCards(): HTMLElement[] {
     return box;
   });
   return [name, colors, ...signs, ...cups];
+}
+
+// ---------- 廚房機器換造型 ----------
+
+function setGear(machine: MachineId, id: GearId | null, price = 0): void {
+  const { [machine]: _, ...others } = save.shop.gear ?? {};
+  buy(price, { shop: { ...save.shop, gear: { ...others, ...(id && { [machine]: id }) } }, ...(price > 0 && id && { gear: [...save.gear, id] }) });
+  if (price > 0) playEffect('sparkle');
+}
+
+/** 每種機器一排：原本的樣子和 3 款造型；還沒出現的機器先不列 */
+function gearCards(): HTMLElement[] {
+  const ready = machinesOn(save.day);
+  const cards = ready.flatMap((machine) => {
+    const now = save.shop.gear?.[machine];
+    const { name, icon } = MACHINES[machine];
+    const make = (id: GearId | null): HTMLElement => {
+      const on = (now ?? null) === id;
+      const title = id ? `${GEAR[id].icon} ${GEAR[id].name}` : `${icon} 原本的${name}`;
+      const lines = [id ? GEAR[id].about : '開店時就有的樣子'];
+      const owned = id === null || save.gear.includes(id);
+      const box = on ? card(title, [...lines, `現在的${name}`]) : card(title, lines, owned ? { label: '換上', price: 0, run: () => setGear(machine, id) } : { label: '買下', price: GEAR[id].price, run: () => setGear(machine, id, GEAR[id].price) });
+      box.prepend(Object.assign(document.createElement('img'), { src: view.machinePhoto(machine, id ?? undefined), alt: '', className: 'gear' }));
+      if (on) box.className = 'on';
+      return box;
+    };
+    return [make(null), ...gearsOf(machine).map(make)];
+  });
+  const later = MACHINE_IDS.length - ready.length;
+  if (later > 0) cards.push(card('🔒 還有別的機器', [`再 ${later} 種機器會跟著菜單出現`, '出現之後就能在這裡換造型']));
+  return cards;
 }
 
 /** 換裝潢，布局也跟著換；地點原本的樣子不記下來，搬家時才會跟著換。 */

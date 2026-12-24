@@ -80,6 +80,8 @@ export class Overlay {
   private readonly widths = new Map<string, number>();
   /** 新手教學：指著要點的那台機器 */
   guide: MachineId | null = null;
+  /** 每台機器多高；換造型後會變 */
+  heights: Record<MachineId, number> = MACHINE_HEIGHT;
 
   constructor(canvas: HTMLCanvasElement, project: Project) {
     this.canvas = canvas;
@@ -172,7 +174,7 @@ export class Overlay {
     const layout = layoutOf(state.shop);
     for (const id of machinesOn(state.menuDay)) this.machine(state, id, layout);
     // 機器上已經有泡泡時，手指放高一點。
-    if (this.guide) this.pointAt(machineAt(layout, this.guide), MACHINE_HEIGHT[this.guide] * MACHINE_SCALE + (state.machines[this.guide] ? 1.25 : 0.75));
+    if (this.guide) this.pointAt(machineAt(layout, this.guide), this.heights[this.guide] * MACHINE_SCALE + (state.machines[this.guide] ? 1.25 : 0.75));
     if (state.phase === 'open') {
       for (const id of Object.keys(layout.stations) as StationId[]) this.station(state, id, layout);
       state.dirty.forEach((dirty, seat) => {
@@ -274,7 +276,7 @@ export class Overlay {
     const x = machineAt(layout, id);
     const job = state.machines[id];
     // 相鄰的機器標籤一高一低，才不會疊在一起。
-    const top = this.project({ x, y: MACHINE_DEPTH * 0.5 }, MACHINE_HEIGHT[id] * MACHINE_SCALE + 0.12 + (MACHINE_IDS.indexOf(id) % 2) * 0.3);
+    const top = this.project({ x, y: MACHINE_DEPTH * 0.5 }, this.heights[id] * MACHINE_SCALE + 0.12 + (MACHINE_IDS.indexOf(id) % 2) * 0.3);
     const stock = recipesOn(id, state.menuDay).map((i) => {
       const { makes } = recipeOf(id, i)!;
       return `${stuffInfo(makes).icon}${have(state.pantry, makes)}`;

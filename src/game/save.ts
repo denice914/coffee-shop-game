@@ -21,6 +21,7 @@ import { FREE_TRACKS, TRACK_IDS, type TrackId } from './tracks.ts';
 import { SHOWCASE_SLOTS } from './showcase.ts';
 import { STYLE_IDS } from './furniture.ts';
 import type { PartyOffer } from './party.ts';
+import { GEAR_IDS, checkGears, type GearId } from './gear.ts';
 import { checkCakeJob, checkCakePages, type CakeJob, type CakePage } from './cakes.ts';
 import { BEAN_IDS, FIRST_BEAN, type BeanId } from './beans.ts';
 import { CHAPTERS, STORY_IDS, type StoryId } from './stories.ts';
@@ -141,6 +142,8 @@ export interface Save {
   /** 買過的招牌和杯子圖案（現在用的在 shop.brand） */
   signs: SignId[];
   cups: CupId[];
+  /** 買過的廚房機器造型（現在用的在 shop.gear） */
+  gear: GearId[];
   /** 社群帳號：追蹤人數和發過的文 */
   followers: number;
   posts: Post[];
@@ -180,7 +183,7 @@ export interface StaffSave {
 export const newWeek = (index: number): WeekSave => ({ index, tally: newWeekTally(), claimed: [], bonus: false });
 export const newStaff = (): StaffSave => ({ hired: Object.values(STARTERS), roles: { ...STARTERS }, looks: {}, xp: {}, lesson: {} });
 
-export const newSave = (): Save => ({ version: 4, day: 1, coins: 0, served: 0, shop: newShop(), plans: {}, places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petHome: [], petCare: {}, petClothes: [], garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, cake: null, cakePages: [], ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], followers: 0, posts: [], awards: [], contest: 0, diary: [] });
+export const newSave = (): Save => ({ version: 4, day: 1, coins: 0, served: 0, shop: newShop(), plans: {}, places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petHome: [], petCare: {}, petClothes: [], garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, cake: null, cakePages: [], ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], gear: [], followers: 0, posts: [], awards: [], contest: 0, diary: [] });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
@@ -381,8 +384,10 @@ export function parseSave(text: string): Save | null {
     const cups = [...new Set<CupId>([...FREE_CUPS, ...CUP_IDS.filter((id) => Array.isArray(data.cups) && data.cups.includes(id))])];
     const petClothes = PET_WEAR_IDS.filter((id) => Array.isArray(data.petClothes) && data.petClothes.includes(id));
     const petWear = checkOutfits(saved.petWear, petClothes);
+    const gear = GEAR_IDS.filter((id) => Array.isArray(data.gear) && data.gear.includes(id));
+    const gears = checkGears(saved.gear, gear);
     const brand = saved.brand ? checkBrand(saved.brand, signs, cups) : undefined;
-    const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(decor && { decor }), ...(terrace && { terrace }), ...(items && { items }), ...(pets.length > 0 && { pets }), ...(petWear && { petWear }), ...(brand && { brand }) };
+    const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(decor && { decor }), ...(terrace && { terrace }), ...(items && { items }), ...(pets.length > 0 && { pets }), ...(petWear && { petWear }), ...(brand && { brand }), ...(Object.keys(gears).length > 0 && { gear: gears }) };
     const beans = [...new Set<BeanId>([FIRST_BEAN, ...BEAN_IDS.filter((id) => Array.isArray(data.beans) && data.beans.includes(id))])];
     const stories = checkStories(data.stories);
     const reviews = checkReviews(data.reviews);
@@ -416,6 +421,7 @@ export function parseSave(text: string): Save | null {
       stories,
       finale: data.finale && STORY_IDS.includes(data.finale) && stories[data.finale] === CHAPTERS - 1 ? data.finale : null,
       signs,
+      gear,
       cups,
       followers: isCount(data.followers) ? data.followers : 0,
       posts: checkPosts(data.posts),

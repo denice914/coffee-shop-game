@@ -9,7 +9,7 @@ const BLACK = '#3a3340';
 const WHITE = '#ffffff';
 
 /** 機器底下的檯子：櫃子、門片和把手 */
-function cabinet(s: Shape, w: number, h: number, body: string, top: string, doors = 2): void {
+export function cabinet(s: Shape, w: number, h: number, body: string, top: string, doors = 2): void {
   s.box(w, 0.08, 0.78, BLACK, {}, 0.02).box(w, h - 0.08, 0.82, body, { at: [0, 0.06, 0] }, 0.05).box(w + 0.06, 0.06, 0.9, top, { at: [0, h - 0.02, 0] }, 0.03);
   for (let i = 0; i < doors; i++) {
     const x = (i - (doors - 1) / 2) * (w / doors);
@@ -49,7 +49,7 @@ function grinder(): Shape {
 }
 
 /** 低矮的爐台，上面有一圈爐火 */
-function stove(s: Shape, w: number): void {
+export function stove(s: Shape, w: number): void {
   cabinet(s, w, 0.62, STEEL, STEEL_DARK, 1);
   s.ring(0.17, 0.025, BLACK, { at: [0, 0.65, -0.02], rot: [Math.PI / 2, 0, 0] });
   for (const x of [-0.2, 0, 0.2]) s.ball(0.035, 0.035, 0.02, '#ff5c5c', { at: [x, 0.42, 0.45] }, 8);
@@ -141,7 +141,7 @@ function fryer(): Shape {
 const BUILD: Record<MachineId, () => Shape> = { roaster, grinder, kettle, pot, mixer, oven, steamer, fryer };
 
 /** 做東西時會動的零件：轉、晃、上下跳。pivot 是零件在機器裡的位置，零件本身以原點為中心。 */
-export type Motion = 'spinX' | 'spinY' | 'shake' | 'bob' | 'none';
+export type Motion = 'spinX' | 'spinY' | 'spinZ' | 'shake' | 'bob' | 'none';
 
 export interface MachinePart {
   shape: Shape;
@@ -201,8 +201,8 @@ const PARTS: Record<MachineId, () => MachinePart> = {
     const s = new Shape();
     for (const x of [-0.22, 0.22]) {
       s.box(0.26, 0.1, 0.34, '#c9d3dd', { at: [x, 0, -0.03] }, 0.02)
-        .tube(0.016, 0.016, 0.38, BLACK, { at: [x, 0.06, 0.14], rot: [-0.9, 0, 0] }, 8)
-        .tube(0.03, 0.03, 0.12, '#ff5c5c', { at: [x, 0.28, 0.32], rot: [-0.9, 0, 0] }, 10);
+        .tube(0.016, 0.016, 0.3, BLACK, { at: [x, 0.06, 0.12], rot: [0.9, 0, 0] }, 8)
+        .tube(0.03, 0.03, 0.12, '#ff5c5c', { at: [x, 0.23, 0.33], rot: [0.9, 0, 0] }, 10);
     }
     return { shape: s, pivot: [0, 0.84, -0.02], motion: 'bob' };
   },

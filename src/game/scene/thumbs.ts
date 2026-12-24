@@ -5,6 +5,9 @@ import type { GoodsId } from '../goods.ts';
 import { goodsShape } from './goods.ts';
 import type { PetId } from '../pets.ts';
 import type { PetOutfit } from '../petwear.ts';
+import type { MachineId } from '../kitchen.ts';
+import type { GearId } from '../gear.ts';
+import { machineModel } from './gear.ts';
 import { FOLKS, isFolk, type Folk, type FolkId } from '../folks.ts';
 import { LOCAL_IDS, LONG_HAIR, type LocalId } from '../locals.ts';
 import { Pet } from './pets.ts';
@@ -108,6 +111,26 @@ export function photoOfSign(brand: Brand): string {
     const { group } = brandSign(brand);
     group.rotation.y = 0.45;
     photos.set(key, (photo = shoot(group, [0, 0.55, 0], 1.1, 0.12, [360, 220])));
+  }
+  return photo;
+}
+
+/** 廚房機器的一款造型；gear 不寫就是原本的樣子 */
+export function photoOfMachine(machine: MachineId, gear?: GearId): string {
+  const key = `machine-${gear ?? machine}`;
+  let photo = photos.get(key);
+  if (!photo) {
+    const { shape, part, glow, height } = machineModel(machine, gear && { [machine]: gear });
+    const group = new THREE.Group().add(shape().mesh());
+    const moving = part();
+    if (!moving.shape.empty) {
+      const mesh = moving.shape.mesh();
+      mesh.position.set(...moving.pivot);
+      group.add(mesh);
+    }
+    if (glow) group.add(new THREE.Mesh(glow().geometry(), new THREE.MeshStandardMaterial({ color: '#ff7a1a', emissive: '#ff5a0a', emissiveIntensity: 0.9 })));
+    group.rotation.y = 0.3;
+    photos.set(key, (photo = shoot(group, [0, height / 2, 0], Math.max(0.78, height * 0.6), 0.28)));
   }
   return photo;
 }
