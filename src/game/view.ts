@@ -23,8 +23,9 @@ import { CakeStudio } from './scene/cake-studio.ts';
 import { CakeModel, CakeStand, Flights } from './scene/cake-stand.ts';
 import type { Cake } from './cakes.ts';
 import { pairLooks, passerby, schoolStyle, stylesOf } from './passersby.ts';
+import { elderOf, folkOf, folksOf, FOLKS, type Folk, type FolkId } from './folks.ts';
 import { LOCALS, LONG_HAIR, SHORT_HAIRS, localsOf, type LocalId } from './locals.ts';
-import { Mates } from './scene/mates.ts';
+import { Mates, STOOL_HEIGHT, stoolOf } from './scene/mates.ts';
 import { Person, isLoaded, prepareCostume, prepareOutfit, type Act, type Mood, type Pose } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildTerrace } from './scene/terrace.ts';
@@ -398,7 +399,7 @@ export class View {
     return photoOfTerrace(id);
   }
 
-  localPhoto(id: LocalId): Promise<string> {
+  localPhoto(id: LocalId | FolkId): Promise<string> {
     return photoOfLocal(id);
   }
 
@@ -1204,6 +1205,15 @@ export class View {
         headTurn: sitting ? Math.max(-0.6, Math.min(0.6, this.angles.yaw - angle)) : 0,
         ...pose,
       });
+      // 推嬰兒車的媽媽坐下來，寶寶就坐在對面
+      const { across } = actor.person;
+      const table = sitting && across ? this.stage.layout.tables[c.seat!] : undefined;
+      if (across && table) {
+        const at = stoolOf(table);
+        actor.person.updateMatrixWorld();
+        across.position.copy(actor.person.worldToLocal(new THREE.Vector3(at.x, STOOL_HEIGHT, at.y)));
+        across.rotation.y = (table.flip ? 0.75 : -0.75) - actor.person.rotation.y;
+      }
       if (c.mate) {
         const create = () => {
           const { mate: look, size } = this.guestLooks(c, state.day);
@@ -1278,7 +1288,7 @@ export class View {
   private prepareGuests(day: number, dt: number): void {
     const { styles } = this;
     if (styles.day !== day) {
-      const todo = [...[...stylesOf(day), schoolStyle(day)].map(({ body, color }) => () => prepareOutfit(body, color)), ...localsOf(decorOf(this.stage.shop)).map((id) => () => prepareCostume(id))];
+      const todo = [...[...stylesOf(day), schoolStyle(day)].map(({ body, color }) => () => prepareOutfit(body, color)), ...[...localsOf(decorOf(this.stage.shop)), ...folksOf(day)].map((id) => () => prepareCostume(id))];
       this.styles = { day, todo, wait: 1 };
     } else if (styles.todo.length > 0 && (styles.wait -= dt) <= 0) {
       styles.wait = 0.4;
@@ -1299,7 +1309,14 @@ export class View {
     const face = guests[look % guests.length]!;
     const models = AVATARS.filter(isLoaded);
     const dressed = passerby(day, id, face, models);
-    if (mate) return pairLooks(mate, day, id, dressed, guests[(look + 1 + (id % Math.max(1, guests.length - 1))) % guests.length]!, models);
+    // 各種年紀和體型的客人；帶小孩來的有時是爺爺奶奶
+    const folk = special || local ? null : mate === 'family' ? elderOf(day, id) : mate ? null : folkOf(day, id);
+    const folkLook = (who: FolkId): Look => {
+      const { hair, hairColor }: Folk = FOLKS[who];
+      return { face, hair: isLoaded(hair) ? hair : dressed.hair, ...(hairColor && { hairColor }), body: 'vivi', costume: who };
+    };
+    if (folk && !mate) return { lead: folkLook(folk), mate: dressed, size: 1 };
+    if (mate) return pairLooks(mate, day, id, folk ? folkLook(folk) : dressed, guests[(look + 1 + (id % Math.max(1, guests.length - 1))) % guests.length]!, models);
     // 特別客人和場景專屬客人穿戴固定的衣服和配件，一眼就認得出來。
     const lead: Look = special ? { face, hair: dressed.hair, ...SPECIALS[special].look } : local ? { face, hair: LONG_HAIR.includes(local) ? dressed.hair : (SHORT_HAIRS.filter(isLoaded)[id % 2] ?? 'vivi'), body: 'vivi', costume: local } : dressed;
     return { lead, mate: lead, size: 1 };

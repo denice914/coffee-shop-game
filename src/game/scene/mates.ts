@@ -241,6 +241,8 @@ export class Mates {
   }
 }
 
-const stoolOf = (table: Item): Point => ({ x: table.x + (table.flip ? -STOOL.x : STOOL.x), y: table.y + STOOL.y });
+/** 對面那張椅子的椅面多高 */
+export const STOOL_HEIGHT = 0.5 * SHOP_SCALE;
+export const stoolOf = (table: Item): Point => ({ x: table.x + (table.flip ? -STOOL.x : STOOL.x), y: table.y + STOOL.y });
 /** 椅子旁邊的走道：從靠近的那一頭進出 */
 const besideStool = (table: Item, from: Point): Point => ({ x: stoolOf(table).x, y: table.y + (from.y < table.y ? -1.05 : 1.05) });

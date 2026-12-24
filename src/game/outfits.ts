@@ -1,5 +1,6 @@
 // 人物造型目錄：臉、髮型、服裝、配件和顏色。模型在 scene/clothes.ts。
 // 臉、髮型和角色原本的衣服都能自由換；新的服裝和配件用金幣買，買過一次四個人都能穿。
+import type { FolkId } from './folks.ts';
 import type { LocalId } from './locals.ts';
 
 export const AVATARS = ['vivi', 'victoria', 'darkness', 'neko', 'shibu', 'shino', 'vita', 'fumiriya', 'boy'] as const;
@@ -160,8 +161,8 @@ export interface Look {
   hat?: AccessoryId | undefined;
   glasses?: AccessoryId | undefined;
   back?: AccessoryId | undefined;
-  /** 場景專屬客人的整套造型（scene/locals-*.ts）；有寫就蓋過 body 和 hat */
-  costume?: LocalId | undefined;
+  /** 場景專屬客人和各種體型客人的整套造型（scene/locals-*.ts、folks.ts）；有寫就蓋過 body 和 hat */
+  costume?: LocalId | FolkId | undefined;
 }
 
 export const plainLook = (name: AvatarName): Look => ({ face: name, hair: name, body: name });

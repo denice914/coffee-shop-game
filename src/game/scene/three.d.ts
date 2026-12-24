@@ -91,6 +91,7 @@ declare module 'three' {
     add(...o: Object3D[]): this;
     remove(...o: Object3D[]): this;
     updateMatrixWorld(force?: boolean): void;
+    worldToLocal(v: Vector3): Vector3;
     traverse(f: (o: Object3D) => void): void;
     lookAt(v: Vector3): void;
   }

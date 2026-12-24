@@ -5,6 +5,7 @@ import type { GoodsId } from '../goods.ts';
 import { goodsShape } from './goods.ts';
 import type { PetId } from '../pets.ts';
 import type { PetOutfit } from '../petwear.ts';
+import { FOLKS, isFolk, type Folk, type FolkId } from '../folks.ts';
 import { LOCAL_IDS, LONG_HAIR, type LocalId } from '../locals.ts';
 import { Pet } from './pets.ts';
 import type { AccessoryId, AvatarName, Look } from '../outfits.ts';
@@ -200,11 +201,11 @@ export function photoOfTerrace(decor: DecorId): string {
 }
 
 /** 場景專屬客人的全身照 */
-export async function photoOfLocal(id: LocalId): Promise<string> {
+export async function photoOfLocal(id: LocalId | FolkId): Promise<string> {
   const key = `local-${id}`;
   let photo = photos.get(key);
   if (photo) return photo;
-  const person = new Person({ face: 'vivi', hair: photoHair(id), body: 'vivi', costume: id });
+  const person = new Person({ face: 'vivi', ...(isFolk(id) ? { hair: FOLKS[id].hair, hairColor: (FOLKS[id] as Folk).hairColor } : { hair: photoHair(id) }), body: 'vivi', costume: id });
   await person.ready;
   person.rotation.y = 0.2;
   person.animate(0.5, { mood: 'smile' });
