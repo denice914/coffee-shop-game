@@ -19,6 +19,7 @@ import {
   NEEDS,
   PACK,
   PREP_IDS,
+  RAW_IDS,
   RAWS,
   WANT,
   MOST_PANTRY,
@@ -110,6 +111,7 @@ import { INCIDENTS } from './game/incidents.ts';
 import { encodeSave, decodeSave } from './backup.ts';
 import { TIER_GOALS, TIER_NAMES, TIER_PRICE, nextTierGoal, tierOf, tiersOf, type Tier } from './game/tiers.ts';
 import { TROPHIES, TROPHY_IDS, TROPHY_TEXT, isDone, measureOf, setGiftCount, type TrophyId } from './game/trophies.ts';
+import { DREAM_SECONDS, DREAM_STOCK, canDream, dream, nextDream, type DreamId } from './game/dreams.ts';
 import { THEME_IDS, THEME_REST, theme, themeFree, themeOn, type ThemeId } from './game/themes.ts';
 import { ACCESSORY_IDS, GIFTS, OUTFIT_IDS, accessory, type Look, type OwnedId } from './game/outfits.ts';
 import { isSoundOn, playEffect, playSong, setMusic, setSound, unlockSound } from './sound.ts';
@@ -223,12 +225,13 @@ function shelfStock(): Stock[] {
 /** 打烊後的店：沒有客人，照目前的店型和地點顯示。機器和菜單看明天的。 */
 function closedShop(): GameState {
   keepPantry();
-  return { ...createDay(Math.max(1, save.day - 1), 0, save.shop, playerIds(), shelfStock(), save.pantry, { showcase: plannedShowcase(), tiers: tiersOf(save.dishes), cake: readyCake() }), phase: 'closed', timeLeft: 0, menuDay: save.day };
+  return { ...createDay(Math.max(1, save.day - 1), 0, save.shop, playerIds(), shelfStock(), save.pantry, { showcase: plannedShowcase(), tiers: tiersOf(save.dishes), cake: readyCake(), theme: themeOn(save.theme, save.day) }), phase: 'closed', timeLeft: 0, menuDay: save.day };
 }
 
 /** 打烊後備的料：機器裡的先收好，再存進存檔。換掉打烊後的店之前一定要先做。 */
 function keepPantry(): void {
-  if (state?.phase !== 'closed') return;
+  // 夢裡的食材不是真的
+  if (state?.phase !== 'closed' || state.dream) return;
   // 店員：店裡的食材以店長送來的為準，只拿來顯示，不另外存
   if (COOP === 'guest') {
     save = { ...save, pantry: { ...state.pantry } };
@@ -258,6 +261,9 @@ function go(next: Screen): void {
   if (next !== 'evening' && next !== 'result' && next !== 'book') diaryBook.close();
   for (const name of ['title', 'scene', 'paused', 'result', 'evening', 'sit', 'manage', 'store', 'goods', 'pantry', 'arrange', 'wardrobe', 'trophies', 'book', 'garden', 'photo', 'contest', 'backup', 'cake'] as const) $(name).hidden = name !== next;
   if (next !== 'sit' && next !== 'photo') view.standUp();
+  $('sit-nap').hidden = COOP === 'guest' || !canDream(save.dream, save.day);
+  $('to-diary').hidden = state.dream !== null;
+  $('to-evening').textContent = state.dream ? '伸個懶腰' : '打烊收店';
   $('hud').hidden = next === 'title' || next === 'sit' || next === 'scene' || next === 'arrange' || next === 'wardrobe' || next === 'cake' || next === 'backup';
   if (next !== 'cake') view.bake(null);
   $('cake-pill').hidden = next !== 'evening' || !save.cake;
@@ -505,7 +511,7 @@ function guestReceive(message: Message): void {
         }
       }
       state = { ...(message.state as Omit<GameState, 'shop'>), shop };
-      if (state.phase === 'closed') save = { ...save, pantry: { ...state.pantry } };
+      if (state.phase === 'closed' && !state.dream) save = { ...save, pantry: { ...state.pantry } };
       pending = 0;
       waitingSnap = false;
       showEvents(message.events as GameEvent[]);
@@ -991,7 +997,7 @@ function keepDiaryPhoto(src: string, worth: number): void {
 
 /** 第一頁和節日：營業中趁客人坐著的時候，自動拍一張店裡的樣子 */
 function shootDay(): void {
-  if (dayShot || (diaryPhotos.length > 0 && !dayInfo(state.day).festival)) return;
+  if (state.dream || dayShot || (diaryPhotos.length > 0 && !dayInfo(state.day).festival)) return;
   const seated = state.customers.filter((c) => c.seat !== null && c.path.length === 0).length;
   const progress = 1 - state.timeLeft / DAY_SECONDS;
   if (progress < 0.2 || seated < (progress < 0.6 ? 3 : 1) || needsFix(state)) return;
@@ -1393,8 +1399,10 @@ let bought: SaleKind | null = null;
 
 const ownedOf = (kind: SaleKind) => layoutOf(save.shop).items.filter((i) => i.kind === kind);
 
-function progressOf({ kind, story }: Goal): number {
+function progressOf({ kind, story, dream: which }: Goal): number {
   switch (kind) {
+    case 'dream':
+      return save.dream.seen.includes(which!) ? 1 : 0;
     case 'story':
       return save.stories[story!] ?? 0;
     case 'served':
@@ -1410,7 +1418,8 @@ function progressOf({ kind, story }: Goal): number {
   }
 }
 
-const GOAL_TEXT: Record<Goal['kind'], (count: number, story?: StoryId) => string> = {
+const GOAL_TEXT: Record<Goal['kind'], (count: number, story?: StoryId, dream?: DreamId) => string> = {
+  dream: (_n, _story, which) => `打烊後坐下來打個盹，夢到「${dream(which!).name}」`,
   story: (n, story) => (n <= CHAPTERS ? `辦完「${STORIES[story!].finale.name}」` : `看完「${STORIES[story!].title}」的後來`),
   served: (n) => `累計服務 ${n} 位客人`,
   days: (n) => `營業滿 ${n} 天`,
@@ -1561,7 +1570,7 @@ function furnitureCard(kind: SaleKind): HTMLElement {
   if (owned >= mostOf(kind)) {
     box = card(name, [...notes, goal ? '已經領到了' : `同一款最多 ${mostOf(kind)} 件`]);
   } else if (goal) {
-    notes.push(`${GOAL_TEXT[goal.kind](goal.count, goal.story)}（${Math.min(progressOf(goal), goal.count)}/${goal.count}）`);
+    notes.push(`${GOAL_TEXT[goal.kind](goal.count, goal.story, goal.dream)}（${Math.min(progressOf(goal), goal.count)}/${goal.count}）`);
     box = card(name, notes, { label: canClaim(kind) ? '🎁 免費領取' : '🔒 還沒達成', price: 0, blocked: !canClaim(kind), run: () => takeHome(kind, 0) });
   } else {
     if (owned >= COMFORT_REPEAT) notes.push('再買不會加更多舒適度');
@@ -2948,6 +2957,82 @@ function sitDown(seat: number): void {
   playEffect('hello');
 }
 
+// ---------- 做夢 ----------
+
+/** 正在睡著或醒來，畫面蓋著 */
+let dozing = false;
+
+/** 畫面慢慢變暗，換好場景再亮起來 */
+function doze(text: string, change: () => void): void {
+  const cover = $('doze');
+  dozing = true;
+  cover.querySelector('p')!.textContent = text;
+  cover.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => cover.classList.add('on')));
+  setTimeout(() => {
+    change();
+    dozing = false;
+  }, 1700);
+  setTimeout(() => cover.classList.remove('on'), 2300);
+  setTimeout(() => (cover.hidden = true), 3200);
+}
+
+/** 坐著打個盹，到夢裡開一小段店 */
+function startDream(): void {
+  if (COOP === 'guest' || dozing || !canDream(save.dream, save.day)) return;
+  if (COOP === 'host' && coop?.connected && !friendReady) {
+    thinking = 0;
+    $('sit-text').textContent = '等朋友按「準備好了」，再一起去夢裡';
+    $('sit-text').classList.remove('off');
+    return;
+  }
+  doze('💤 眼皮好重……瞇一下下就好', () => {
+    friendReady = false;
+    keepPantry();
+    const id = nextDream(save.dream, save.day);
+    save = { ...save, dream: { ...save.dream, day: save.day } };
+    writeSave(save);
+    // 夢裡什麼食材都有，用掉也不會少
+    const pantry = Object.fromEntries([...RAW_IDS, ...PREP_IDS].map((stuff) => [stuff, DREAM_STOCK])) as Pantry;
+    const { crew, music, tiers } = dayExtras();
+    state = createDay(Math.max(1, save.day - 1), crypto.getRandomValues(new Uint32Array(1))[0]!, save.shop, playerIds(), [], pantry, { crew: crew!, music: music!, tiers: tiers!, dream: id });
+    go('playing');
+  });
+}
+
+/** 夢醒了：賺到的帶回來，第一次做的夢還會留下一件紀念品 */
+function wakeUp(id: DreamId): void {
+  const { name, icon, wake, gift } = dream(id);
+  const { sales, tips, served } = state.stats;
+  const first = !save.dream.seen.includes(id);
+  const page = save.diary[0];
+  save = {
+    ...save,
+    coins: save.coins + sales + tips,
+    dream: { ...save.dream, seen: first ? [...save.dream.seen, id] : save.dream.seen },
+    ...(first && page?.day === save.day - 1 && { diary: addLine(save.diary, `晚上在店裡睡著了，夢到${name}。${wake}`, shopNow(save)) }),
+  };
+  writeSave(save);
+  doze('🌅 ……嗯？原來是夢啊', () => {
+    $('result-title').textContent = '💤 夢醒了';
+    const rows: [string, string][] = [
+      ['昨晚夢到', `${icon} ${name}`],
+      ['夢裡招待了', `${served} 位`],
+      ['從夢裡帶回來', `🪙 ${sales + tips}`],
+      ...(first ? ([['枕頭邊多了一樣東西', `🎁 ${gift}`]] as [string, string][]) : []),
+    ];
+    $('result-table').replaceChildren(
+      ...rows.map((cells) => {
+        const row = document.createElement('tr');
+        row.append(...cells.map((text) => Object.assign(document.createElement('td'), { textContent: text })));
+        return row;
+      }),
+    );
+    $('result-note').textContent = [wake, first ? '🎁 到「家具商店」的「故事和夢的紀念品」免費領回家' : ''].filter(Boolean).join('｜');
+    go('result');
+  });
+}
+
 /** 字幕一句一句慢慢換 */
 function seatTalk(dt: number): void {
   thinking += dt;
@@ -2981,6 +3066,7 @@ for (const type of ['pointerup', 'pointercancel'] as const) {
   });
 }
 $('sit-up').addEventListener('click', showEvening);
+$('sit-nap').addEventListener('click', startDream);
 $('sit-photo').addEventListener('click', () => {
   if (posted()) alert('今天已經發過文了，明天再拍吧！');
   else takePhoto();
@@ -3325,15 +3411,15 @@ function setText(id: string, text: string): void {
 function updateHud(): void {
   const open = state.phase === 'open';
   const today = dayInfo(state.day);
-  setText('day', `第 ${state.day} 天 ${today.festival ? FESTIVALS[today.festival].icon : ''}${WEATHERS[today.weather].icon}${SEASONS[today.season].icon}${state.theme && state.phase === 'open' ? theme(state.theme).icon : ''}`);
+  setText('day', state.dream ? `${dream(state.dream).icon} ${dream(state.dream).name}` : `第 ${state.day} 天 ${today.festival ? FESTIVALS[today.festival].icon : ''}${WEATHERS[today.weather].icon}${SEASONS[today.season].icon}${state.theme && state.phase === 'open' ? theme(state.theme).icon : ''}`);
   setText('coins', `🪙 ${open ? save.coins + state.stats.sales + state.stats.tips + state.stats.goods : save.coins}`);
   const left = Math.ceil(state.timeLeft);
   const last = open && left <= LAST_ENTRY_SECONDS;
   const progress = 1 - state.timeLeft / DAY_SECONDS;
-  setText('clock-text', !open ? '已打烊' : `${last ? '快打烊 ' : clockIcon(progress)} ${clockText(progress)}`);
+  setText('clock-text', state.dream ? (last ? '快醒了……' : '💤 還在夢裡') : !open ? '已打烊' : `${last ? '快打烊 ' : clockIcon(progress)} ${clockText(progress)}`);
   $('clock').classList.toggle('last', last);
   $('dark').hidden = !(open && screen === 'playing' && isBlackout(state));
-  $('clock-fill').style.transform = `scaleX(${state.timeLeft / DAY_SECONDS})`;
+  $('clock-fill').style.transform = `scaleX(${state.timeLeft / (state.dream ? DREAM_SECONDS : DAY_SECONDS)})`;
 
   const news = newsText();
   const alerting = open && screen === 'playing' && performance.now() < alertUntil;
@@ -3356,6 +3442,7 @@ function alertFor(text: string): void {
 function eveningText(): string {
   // 第一次坐下來之前，提醒一下可以坐
   if (me().tasks.length === 0 && save.day > 4 && !sat) return '🪑 點一張椅子，可以坐下來看看自己的店';
+  if (me().tasks.length === 0 && COOP !== 'guest' && canDream(save.dream, save.day) && (save.theme || save.day % 2)) return '💤 今晚好睏……找張椅子坐下來，可以打個盹';
   if (me().tasks.length === 0 && save.day > 4 && !save.theme) return '🎭 手帳的「變裝日」可以選主題，讓大家一起打扮';
   if (me().tasks.length > 0 || save.day > 4) return '';
   if (rawsOn(save.day).some((id) => have(state.pantry, id) === 0)) return '有原料用完了，到「食材進貨」補貨';
@@ -3368,6 +3455,7 @@ const NEWS_SECONDS = 4;
 /** 今天的天氣或節日、外送單和新菜單，一則一則輪流出現；播完回傳 null */
 function newsText(): string | null {
   const fresh = newItems(state.day).map((id) => `${MENU[id].icon} ${MENU[id].name}`);
+  if (state.dream) return state.phase === 'open' ? (dream(state.dream).news[Math.floor((DREAM_SECONDS - state.timeLeft) / (NEWS_SECONDS * 1.5))] ?? null) : null;
   const { order, party, showcase } = state;
   const news = [
     dayInfo(state.day).news,
@@ -3467,9 +3555,10 @@ function frame(now: number): void {
       if (finaleWaiting && !art.active) playFinale(finaleWaiting);
       else shootDay();
     }
-    if (state.phase === 'closed') {
+    if (state.phase === 'closed' && !dozing) {
       pending = 0;
-      finishDay();
+      if (state.dream) wakeUp(state.dream);
+      else finishDay();
     }
   } else if ((screen === 'evening' || screen === 'sit') && !portrait.matches) {
     // 打烊後玩家可以在店裡走走、玩家具。

@@ -8,6 +8,8 @@ import { FOLKS, isFolk, type Folk, type FolkId } from '../folks.ts';
 import type { LocalId } from '../locals.ts';
 import { LOCALS_A } from './locals-a.ts';
 import { LOCALS_B } from './locals-b.ts';
+import { DREAMERS, isDreamer, type Dreamer, type DreamerId } from '../dreams.ts';
+import { DREAMER_COSTUMES } from './dreamers.ts';
 import { FOLK_COSTUMES, baby, babySeat, cane, stroller } from './folks.ts';
 import { Clothes, type BoneName, type Parts } from './tailor.ts';
 import { FoodSpot } from './food.ts';
@@ -458,8 +460,8 @@ export async function prepareOutfit(body: keyof typeof OUTFITS, color?: ColorId)
   outfits.drop(key);
 }
 
-type CostumeId = LocalId | FolkId;
-const COSTUMES = { ...LOCALS_A, ...LOCALS_B, ...FOLK_COSTUMES };
+export type CostumeId = LocalId | FolkId | DreamerId;
+const COSTUMES = { ...LOCALS_A, ...LOCALS_B, ...FOLK_COSTUMES, ...DREAMER_COSTUMES };
 const costumeKey = (id: CostumeId) => `local-${id}`;
 function costumeParts(id: CostumeId): Parts {
   const clothes = new Clothes();
@@ -563,7 +565,9 @@ export class Person extends THREE.Group {
   private readonly blushMaterial = new THREE.MeshBasicMaterial({ color: '#ff6f9a', transparent: true, opacity: 0, depthWrite: false });
   private readonly tearMaterial = new THREE.MeshBasicMaterial({ color: '#8fd8ff', transparent: true, opacity: 0, depthWrite: false });
   /** 特別的身材；一般人是 null */
-  private readonly figure: Folk | null = null;
+  private readonly figure: Folk | Dreamer | null = null;
+  /** 夢裡的客人：整顆頭都是另外做的，不畫臉和頭髮 */
+  private readonly masked: boolean = false;
   private readonly folk: FolkId | null = null;
   /** 站著、走路時才有的東西（拐杖、嬰兒車），和坐下來才有的（對面椅子上的寶寶） */
   private standing: THREE.Object3D | null = null;
@@ -589,6 +593,7 @@ export class Person extends THREE.Group {
     });
     const who = typeof look === 'string' ? undefined : look.costume;
     if (who && isFolk(who)) this.figure = FOLKS[(this.folk = who)];
+    else if (who && isDreamer(who)) [this.figure, this.masked] = [DREAMERS[who], true];
     const { wide = 1, tall = 1 } = this.figure ?? {};
     this.body.scale.set(SIZE * wide, SIZE * tall, SIZE * wide);
     this.lap.position.set(0, 0.7, 0.4);
@@ -649,14 +654,16 @@ export class Person extends THREE.Group {
     if (whole) this.mesh = bind(shape(body).geometry, body.material, body);
     else {
       this.mesh = bind(shape(face).parts.face, paintOf(face, 'eyes', look.eyeColor), face);
-      bind(shape(hair).parts.hair, paintOf(hair, 'hair', look.hairColor), hair, fit);
+      if (this.masked) this.mesh.visible = false;
+      else bind(shape(hair).parts.hair, paintOf(hair, 'hair', look.hairColor), hair, fit);
       const { body: outfit, bodyColor, costume } = look;
       if (costume || isOutfit(outfit)) {
         const key = costume ? costumeKey(costume) : outfitKey(outfit, bodyColor);
         const geometry = outfits.take(key, () => outfitGeometry(costume ? costumeParts(costume) : outfitParts(outfit as OutfitId, bodyColor ? COLORS[bodyColor] : OUTFITS[outfit as OutfitId].color), bones));
         this.borrowed.push(() => outfits.drop(key));
         bind(geometry, clothMaterial, body);
-        bind(shape(body).parts.hands, body.plain, body);
+        // 夢裡的客人有自己的手掌
+        if (!this.masked) bind(shape(body).parts.hands, body.plain, body);
       } else bind(shape(body).parts.body, paintOf(body, 'cloth', look.bodyColor), body);
     }
 

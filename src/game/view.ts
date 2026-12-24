@@ -41,7 +41,9 @@ import type { Brand, CupId } from './brand.ts';
 import type { GuestPetId } from './pets.ts';
 import type { DecorId } from './decors.ts';
 import { Horizon } from './scene/horizon.ts';
-import { crewLook, themeLook, themeStyles, type ThemeId } from './themes.ts';
+import { crewLook, themeLook, themeStyles, wearing, type ThemeId } from './themes.ts';
+import { dream, type DreamId } from './dreams.ts';
+import { buildDreamland, type Dreamland } from './scene/dreamland.ts';
 import { decorOf, layoutOf, type Shop } from './shop.ts';
 import { DAY_SECONDS, HELPER, cookSeconds, customerAt, isBlackout, isBurnt, isSmoking, isUseful, needsFix, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
 import { duskAt, sunAt } from './clock.ts';
@@ -361,6 +363,7 @@ export class View {
 
   /** 店裡的人現在穿什麼：平常的造型，或變裝日的打扮 */
   private dressed(role: Role, look = this.looks[role], who = ROLE_IDS.indexOf(role)): Look {
+    if (this.dreaming) return wearing(look, dream(this.dreaming).crew[who % 5]!);
     return this.theme ? crewLook(this.theme, look, who) : look;
   }
 
@@ -371,8 +374,35 @@ export class View {
     return this.dressed('me', own ?? this.looks.me, own ? 4 : 0);
   }
 
-  private changeTheme(next: ThemeId | null): void {
-    this.theme = next;
+  /** 現在在哪個夢裡 */
+  private dreaming: DreamId | null = null;
+  private dreamland: Dreamland | null = null;
+
+  /** 進夢裡或醒來：街景換成夢裡的樣子，大家換衣服 */
+  private fallAsleep(next: DreamId | null): void {
+    this.dreaming = next;
+    if (this.dreamland) {
+      const { root } = this.dreamland;
+      this.scene.remove(root);
+      root.traverse((object) => {
+        if (object instanceof THREE.Mesh || object instanceof THREE.Points) object.geometry.dispose();
+      });
+    }
+    this.dreamland = next && buildDreamland(next, this.stage.layout);
+    if (this.dreamland) this.scene.add(this.dreamland.root);
+    this.changeAll();
+  }
+
+  private dreamLight({ sky, sun, light, power }: Dreamland): void {
+    this.background.set(sky);
+    this.sun.color.set(sun);
+    this.sky.color.set(light);
+    [this.sun.intensity, this.sky.intensity] = power;
+    this.scene.environmentIntensity = 0.18;
+  }
+
+  /** 店裡的人全部重新換衣服 */
+  private changeAll(): void {
     for (const role of ['drink', 'dessert'] as const) this.redress(role);
     for (const key of [...this.people.keys()]) this.removeActor(key);
   }
@@ -836,18 +866,26 @@ export class View {
     }
     // 布置時用白天的光，才看得清楚；天氣和節日也先收起來。
     const today = dayInfo(state.day);
-    this.weather.set(this.arranging ? 'sunny' : today.weather, this.arranging ? null : today.festival, this.stage.layout, this.arranging ? null : state.theme);
+    if (state.dream !== this.dreaming) this.fallAsleep(state.dream);
+    const calm = this.arranging || this.dreaming !== null;
+    this.stage.place.root.visible = !this.dreamland;
+    this.dreamland?.update(this.time);
+    this.weather.set(calm ? 'sunny' : today.weather, calm ? null : today.festival, this.stage.layout, this.arranging ? null : state.theme);
     const open = state.phase === 'open' && !this.arranging;
     const { theatre } = this;
     if (theatre) this.lighting(theatre.light !== 'day', 'sunny', theatre.light === 'day' ? 0.2 : null, theatre.light === 'dark');
-    else this.lighting(state.phase === 'closed' && !this.arranging, this.arranging ? 'sunny' : today.weather, open ? 1 - state.timeLeft / DAY_SECONDS : null, open && isBlackout(state));
+    else this.lighting(state.phase === 'closed' && !this.arranging, calm ? 'sunny' : today.weather, this.dreamland ? 0.35 : open ? 1 - state.timeLeft / DAY_SECONDS : null, open && isBlackout(state));
+    if (this.dreamland) this.dreamLight(this.dreamland);
     this.stage.ship.visible = state.phase === 'open' && (state.order !== null || state.party !== null) && !this.arranging;
     if (live && !this.arranging) {
       this.crew.update(state, dt, this.time);
       this.updateShows(dt);
       this.weather.update(dt, this.time);
     }
-    if (state.theme !== this.theme) this.changeTheme(state.theme);
+    if (state.theme !== this.theme) {
+      this.theme = state.theme;
+      this.changeAll();
+    }
     this.prepareGuests(state.day, dt);
     this.updatePeople(state, dt);
     if (this.later.length > 0) {
@@ -1418,9 +1456,10 @@ export class View {
   private styles: { day: string; todo: (() => Promise<void>)[]; wait: number } = { day: '', todo: [], wait: 0 };
 
   private prepareGuests(day: number, dt: number): void {
-    const { styles, theme: id } = this;
-    const today = `${day}|${id}`;
-    if (styles.day !== today) {
+    const { styles, theme: id, dreaming } = this;
+    const today = `${day}|${id}|${dreaming}`;
+    if (styles.day !== today && dreaming) this.styles = { day: today, todo: dream(dreaming).guests.map((who) => () => prepareCostume(who)), wait: 0 };
+    else if (styles.day !== today) {
       const todo = [...[...(id ? themeStyles(id) : stylesOf(day)), schoolStyle(day)].map(({ body, color }) => () => prepareOutfit(body, color)), ...[...localsOf(decorOf(this.stage.shop)), ...folksOf(day)].map((id) => () => prepareCostume(id))];
       this.styles = { day: today, todo, wait: 1 };
     } else if (styles.todo.length > 0 && (styles.wait -= dt) <= 0) {
@@ -1444,6 +1483,11 @@ export class View {
 
   /** 結伴來的還有同伴的打扮 */
   private guestLooks(customer: Customer, day: number): { lead: Look; mate: Look; size: number } {
+    if (this.dreaming) {
+      const { guests } = dream(this.dreaming);
+      const look: Look = { face: 'vivi', hair: 'vivi', body: 'vivi', costume: guests[customer.id % guests.length]! };
+      return { lead: look, mate: look, size: 1 };
+    }
     const looks = this.plainLooks(customer, day);
     const { theme } = this;
     if (!theme) return looks;

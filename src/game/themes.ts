@@ -194,6 +194,10 @@ export function themeLook(id: ThemeId, look: Look, roll: (salt: number) => numbe
 
 /** 店裡的人的變裝；臉、髮型和髮色都是自己的 */
 export function crewLook(id: ThemeId, look: Look, who: number): Look {
-  const wear = theme(id).crew[who % 5]!;
+  return wearing(look, theme(id).crew[who % 5]!);
+}
+
+/** 換上整套打扮，臉和頭髮不動；沒寫的配件先拿下來 */
+export function wearing(look: Look, wear: Partial<Look>): Look {
   return { ...look, hat: undefined, glasses: undefined, back: undefined, ...(wear.body && { bodyColor: undefined }), ...wear };
 }

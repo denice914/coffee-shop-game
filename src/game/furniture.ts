@@ -3,6 +3,7 @@
 // 新增風格：寫一套目錄加進 STYLES，再寫一個模型檔加進 room.ts 的 MODELS。
 // 牆面裝飾（wall）掛在左牆、吧台小物（counter）擺在吧台後緣，能放的範圍看 layout.ts 的 wallRuns、counterRuns。
 import type { Box } from './nav.ts';
+import type { DreamId } from './dreams.ts';
 import type { StoryId } from './stories.ts';
 
 /** 店裡原本就有的家具，件數看擴建等級 */
@@ -31,10 +32,12 @@ export const WALL_LIFT = 1.15;
 
 /** 達成目標才能免費領的家具 */
 export interface Goal {
-  kind: 'served' | 'days' | 'level' | 'stars' | 'sold' | 'story';
+  kind: 'served' | 'days' | 'level' | 'stars' | 'sold' | 'story' | 'dream';
   count: number;
   /** kind 是 story 時：哪一個熟客故事要演完幾段 */
   story?: StoryId;
+  /** kind 是 dream 時：哪一個夢要做過 */
+  dream?: DreamId;
 }
 
 /** 貨架的一格：可以擺一種商品。y 是層板高度，商品排在左右 half 之間。 */
@@ -1501,6 +1504,7 @@ export type ArtKind = keyof typeof ART;
 export type BakeryKind = keyof typeof BAKERY;
 export type RobotKind = keyof typeof ROBOT;
 const told = (story: StoryId, count: number): Goal => ({ kind: 'story', story, count });
+const dreamt = (dream: DreamId): Goal => ({ kind: 'dream', dream, count: 1 });
 
 /** 熟客故事的紀念品：辦完大日子、故事走到最後，各免費領一件 */
 const KEEPSAKES = {
@@ -1512,6 +1516,9 @@ const KEEPSAKES = {
   kittenBasket: petcare('天狼一家的貓籃', '🐱', [1.4, 0.75, 0.5], 0, 14, 'cat', [[0.36, 0.13, 0.02]], told('stars', 7)),
   idolPoster: wall('小葵簽名海報', '🎤', [0.9, 1.2], 0, 12, told('idol', 4)),
   littleStage: big('最後一首歌的小舞台', '🎶', [1.5, 1.5, 1.7], 0, 20, { kind: 'spin', at: [0, 1.4, -0.03], speed: 0.6 }, told('idol', 7)),
+  dreamYarn: thing('toy', '夢裡的大毛線球', '🧶', [1.05, 1, 1.15], 0, 12, dreamt('cats')),
+  dreamWhale: thing('toy', '吹泡泡的小鯨魚', '🐋', [1.2, 0.85, 1.35], 0, 12, dreamt('sea')),
+  dreamPencil: thing('toy', '巨人的鉛筆燈', '✏️', [0.75, 0.75, 1.9], 0, 12, dreamt('desk')),
 } satisfies Record<string, Furniture>;
 
 export type KeepsakeKind = keyof typeof KEEPSAKES;
@@ -1619,7 +1626,7 @@ export const STYLES = {
   chocolate: { name: '🍫 巧克力工廠', kinds: Object.keys(CHOCOLATE) as SaleKind[] },
   unicorn: { name: '🦄 獨角獸夢幻', kinds: Object.keys(UNICORN) as SaleKind[] },
   fishing: { name: '🎣 釣魚碼頭', kinds: Object.keys(FISHING) as SaleKind[] },
-  keepsake: { name: '💞 熟客的紀念品', kinds: Object.keys(KEEPSAKES) as SaleKind[] },
+  keepsake: { name: '💞 故事和夢的紀念品', kinds: Object.keys(KEEPSAKES) as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);
