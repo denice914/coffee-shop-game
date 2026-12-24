@@ -6,6 +6,8 @@ declare module 'three' {
     set(x: number, y: number, z: number): this;
     copy(v: Vector3): this;
     clone(): Vector3;
+    lerpVectors(a: Vector3, b: Vector3, t: number): this;
+    distanceTo(v: Vector3): number;
     add(v: Vector3): this;
     addScaledVector(v: Vector3, s: number): this;
     setScalar(s: number): this;

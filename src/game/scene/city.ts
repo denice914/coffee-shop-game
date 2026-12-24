@@ -198,6 +198,18 @@ function building(s: Shape, glass: Shape, b: Building): void {
     body.box((bw - 0.2) / stripes, 0.06, 0.95, color, { at: [x, 1.62, front + 0.42], rot: [0.5, 0, 0] }, 0);
     body.ball((bw - 0.2) / stripes / 2, 0.1, 0.03, color, { at: [x, 1.42, front + 0.83] }, 8);
   }
+  // 兩側的牆也開窗，坐在店裡往旁邊看才不會是一整片空牆
+  for (const side of [-1, 1]) {
+    for (let floor = 1; floor < floors; floor++) {
+      const count = Math.max(1, Math.floor(bd / 1.7));
+      for (let i = 0; i < count; i++) {
+        const z = ((i + 0.5) / count - 0.5) * (bd - 0.4);
+        const y = 2.5 + (floor - 1) * FLOOR_HEIGHT + FLOOR_HEIGHT * 0.3;
+        body.box(0.06, 0.86, 0.72, '#fff6e6', { at: [side * (bw / 2 - 0.03), y, z] }, 0.02).box(0.12, 0.07, 0.84, trim, { at: [side * (bw / 2), y - 0.05, z] }, 0.01);
+        panes.box(0.05, 0.7, 0.56, '#8fd8f2', { at: [side * (bw / 2), y + 0.08, z] }, 0);
+      }
+    }
+  }
   // 櫥窗裡和門口的擺設
   for (let i = 0; i < 4; i++) {
     body.ball(0.14, 0.14, 0.1, ['#ff6b8a', '#ffd23f', '#ffffff', '#6bd08a'][i]!, { at: [-bw * 0.36 + i * bw * 0.125, 0.56, front + 0.08] }, 8);

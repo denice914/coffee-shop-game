@@ -130,6 +130,8 @@ export class Crew {
   readonly staff: Staff[];
   pets: PetBody[] = [];
   private layout: Layout | null = null;
+  /** 有人坐下來看店：坐在哪裡；寵物會跑過來 */
+  private sitter: Point | null = null;
   /** 走得到的格子 */
   private cells: Point[] = [];
   private readonly scene: THREE.Scene;
@@ -216,6 +218,39 @@ export class Crew {
     body.mood = 'happy';
     this.events.emote(body, 0.95, '❗');
     return body.id;
+  }
+
+  /** 有人坐下來了（null 是站起來）：最近的三隻寵物跑過來，蹲在椅子和桌子旁邊看著他 */
+  sitWith(at: Point | null, front = 1): void {
+    this.sitter = at;
+    if (!at || !this.layout) return;
+    const { nav } = this.layout;
+    const spots = [{ x: at.x + front * 0.75, y: at.y + 1.15 }, { x: at.x + front * 0.75, y: at.y - 1.15 }, { x: at.x + front * 2.3, y: at.y - 0.55 }];
+    [...this.pets].sort((a, b) => far(a, at) - far(b, at)).slice(0, 3).forEach((body, i) => {
+      this.hopDown(body);
+      const to = this.nearest(spots[i]!);
+      body.path = far(body, to) > 0.3 ? findPath(nav, body, [to]) : [];
+      body.back = undefined;
+      body.love = 5 + i * 2;
+      body.icon = 0.8 + i * 0.5;
+      body.mood = 'happy';
+    });
+  }
+
+  /** 坐著的人摸了摸身邊的寵物 */
+  stroke(index: number): PetId | null {
+    const body = this.pets[index];
+    if (!body) return null;
+    body.love = 4;
+    body.mood = 'happy';
+    this.events.emote(body, 0.95, '💗');
+    body.icon = 0.7;
+    return body.id;
+  }
+
+  /** 靠在坐著的人旁邊的寵物會看著他，不然看鏡頭 */
+  private facing(p: PetBody): number {
+    return this.sitter && far(p, this.sitter) < 3.2 ? toward(p, this.sitter) : CAMERA_ANGLE;
   }
 
   /** 摸摸、餵零食或丟球：寵物先跑過來，再做各自的反應 */
@@ -630,10 +665,11 @@ export class Crew {
     } else if (loved) {
       p.love -= dt;
       p.mood = 'happy';
-      p.angle = CAMERA_ANGLE;
+      p.angle = this.facing(p);
       if (p.love <= 0) {
         p.mood = 'sit';
-        p.wait = random(3, 6);
+        // 有人坐著陪牠，就多待一下
+        p.wait = this.sitter ? random(10, 22) : random(3, 6);
       }
     } else {
       p.wait -= dt;

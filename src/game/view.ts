@@ -40,6 +40,7 @@ import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, phot
 import type { Brand, CupId } from './brand.ts';
 import type { GuestPetId } from './pets.ts';
 import type { DecorId } from './decors.ts';
+import { Horizon } from './scene/horizon.ts';
 import { decorOf, layoutOf, type Shop } from './shop.ts';
 import { DAY_SECONDS, HELPER, cookSeconds, customerAt, isBlackout, isBurnt, isSmoking, isUseful, needsFix, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
 import { duskAt, sunAt } from './clock.ts';
@@ -54,7 +55,7 @@ import { awardShelf, breakerBox, puddle, shelfWidth } from './scene/awards.ts';
 import type { Place as AwardPlace } from './contest.ts';
 import { GRADES, gradeColor, gradeShader, savedGrade } from './grades.ts';
 
-export type Hit = { kind: 'menu'; station: StationId } | { kind: 'machine'; machine: MachineId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | Action;
+export type Hit = { kind: 'menu'; station: StationId } | { kind: 'machine'; machine: MachineId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | { kind: 'sit'; seat: number } | Action;
 
 /** 兩個人站得比這個近，畫面上就往旁邊讓一點；最多讓 SPREAD_MAX */
 const SPREAD = 0.62;
@@ -119,6 +120,10 @@ const VIEW = { yaw: 0, pitch: 0.62 };
 const ARRANGE_VIEW = { yaw: 0.42, pitch: 0.52 };
 const FOV = 24;
 /** 玩家可以縮小和放大到幾倍 */
+/** 坐下來看店：視野多大、眼睛多高、坐下要幾秒 */
+const SEAT_FOV = 58;
+const SEAT_EYE = 1.18;
+const SEAT_SECONDS = 1.1;
 const ZOOM_MIN = 0.8;
 const ZOOM_MAX = 2.6;
 /** 坐下時面向桌子，身體略轉向鏡頭才看得到臉 */
@@ -473,7 +478,7 @@ export class View {
       const index = counts.get(item.kind) ?? 0;
       counts.set(item.kind, index + 1);
       const object = itemObject(item, index, place.theme, room.glow, decorOf(shop));
-      putItem(object, item);
+      putItem(object, item, decorOf(shop));
       root.add(object.root);
       return object;
     });
@@ -766,7 +771,7 @@ export class View {
       const object = furniture[show.index]!;
       const { seconds, icons, every } = SHOWS[show.kind];
       show.age += dt;
-      putItem(object, item);
+      putItem(object, item, decorOf(this.stage.shop));
       if (show.age >= seconds) continue;
       moveShow(object.root, item, show.kind, show.age / seconds, show.age);
       show.icon -= dt;
@@ -825,10 +830,11 @@ export class View {
     }
     this.updateThings(state, live ? dt : 0);
     if (theatre) this.runScene(theatre, state, live ? dt : 0);
+    if (this.seat) this.aimSeat(live ? dt : 0);
     this.shadowTurn = !this.shadowTurn;
     this.renderer.shadowMap.needsUpdate = this.shadowTurn;
     this.renderer.render(this.scene, this.camera);
-    if (theatre) this.overlay.drawScene(live ? dt : 0);
+    if (theatre || this.seat) this.overlay.drawScene(live ? dt : 0);
     else this.overlay.draw(state, dt);
   }
 
@@ -949,6 +955,88 @@ export class View {
   /** 現在的鏡頭角度 */
   private get angles(): { yaw: number; pitch: number } {
     return this.arranging ? ARRANGE_VIEW : VIEW;
+  }
+
+  /** 坐下來看店：坐哪一桌、往哪裡看，k 從 0 到 1 是坐下的過程 */
+  private seat: { index: number; who: string; treat: ItemId; yaw: number; pitch: number; k: number; bob: number } | null = null;
+
+  private horizon: { sea: boolean; view: Horizon } | null = null;
+
+  /** 坐到這一桌的椅子上，用客人的眼睛看店 */
+  sitDown(index: number, who: string, treat: ItemId): void {
+    const table = this.stage.layout.tables[index];
+    if (!table) return;
+    const front = table.flip ? -1 : 1;
+    // 一開始看著桌子和吧台中間
+    this.seat = { index, who, treat, yaw: front * 2.15, pitch: -0.14, k: 0, bob: 0 };
+    const { width, depth } = this.stage.layout;
+    const sea = this.stage.shop.place === 'seaside';
+    if (this.horizon?.sea !== sea) this.horizon = { sea, view: new Horizon(sea) };
+    this.horizon.view.root.position.set(width / 2, 0, depth / 2);
+    this.scene.add(this.horizon.view.root);
+    this.crew.sitWith(chair(table), front);
+    this.overlay.stage(false);
+  }
+
+  /** 站起來，鏡頭回到原來的地方 */
+  standUp(): void {
+    if (!this.seat) return;
+    const me = this.people.get(`p-${this.seat.who}`);
+    if (me) me.person.visible = true;
+    this.seat = null;
+    if (this.horizon) this.scene.remove(this.horizon.view.root);
+    this.crew.sitWith(null);
+    Object.assign(this.camera, { fov: FOV, near: 1 });
+    this.placeCamera();
+  }
+
+  /** 坐著轉頭 */
+  lookAround(dx: number, dy: number): void {
+    if (!this.seat) return;
+    const turn = ((SEAT_FOV * Math.PI) / 180 / Math.max(1, this.height)) * 1.15;
+    this.seat.yaw += dx * turn;
+    this.seat.pitch = Math.max(-0.75, Math.min(0.5, this.seat.pitch + dy * turn));
+  }
+
+  /** 坐著的時候點到哪隻寵物，就摸摸牠 */
+  strokeAt(clientX: number, clientY: number): PetId | null {
+    const { ray } = this.aim(clientX, clientY);
+    let best = -1;
+    let nearest = Infinity;
+    this.crew.pets.forEach((p, i) => {
+      const at = ray.intersectBox(new THREE.Box3(new THREE.Vector3(p.x - 0.35, 0, p.y - 0.35), new THREE.Vector3(p.x + 0.35, 0.85, p.y + 0.35)), new THREE.Vector3());
+      const d = at ? at.distanceTo(ray.origin) : Infinity;
+      if (d < nearest) [best, nearest] = [i, d];
+    });
+    return best < 0 ? null : this.crew.stroke(best);
+  }
+
+  /** 每一格：先從上面飛下來，坐好以後呼吸般輕輕晃 */
+  private aimSeat(dt: number): void {
+    const seat = this.seat!;
+    const table = this.stage.layout.tables[seat.index];
+    if (!table) return this.standUp();
+    seat.k = Math.min(1, seat.k + dt / SEAT_SECONDS);
+    seat.bob += dt;
+    this.horizon?.view.update(this.time);
+    const ease = 1 - (1 - seat.k) ** 3;
+    const at = chair(table);
+    const eye = new THREE.Vector3(at.x + (table.flip ? -0.12 : 0.12), SEAT_EYE + Math.sin(seat.bob * 1.3) * 0.006, at.y);
+    const flat = Math.cos(seat.pitch);
+    const look = new THREE.Vector3(eye.x + Math.sin(seat.yaw) * flat, eye.y + Math.sin(seat.pitch), eye.z + Math.cos(seat.yaw) * flat);
+    Object.assign(this.camera, { fov: FOV + (SEAT_FOV - FOV) * ease, near: 0.08 });
+    this.placeCamera();
+    if (seat.k < 1) {
+      const from = this.camera.position.clone();
+      const start = new THREE.Vector3(this.baseTarget.x + this.pan.x, this.baseTarget.y, this.baseTarget.z + this.pan.z);
+      eye.lerpVectors(from, eye, ease);
+      look.lerpVectors(start, look, ease);
+    }
+    this.camera.position.copy(eye);
+    this.camera.lookAt(look);
+    this.camera.updateMatrixWorld(true);
+    const me = this.people.get(`p-${seat.who}`);
+    if (me) me.person.visible = false;
   }
 
   /** 鏡頭回到自動對好的位置 */
@@ -1077,7 +1165,7 @@ export class View {
 
   /** 照草稿移動家具；selected 那件腳下畫出範圍，綠色可以放、紅色不行。 */
   showItems(items: Item[], selected: number | null, ok: boolean): void {
-    items.forEach((item, i) => putItem(this.stage.furniture[i]!, item));
+    items.forEach((item, i) => putItem(this.stage.furniture[i]!, item, decorOf(this.stage.shop)));
     const item = selected === null ? null : items[selected]!;
     this.outline.visible = item !== null && !item.away;
     if (!item) return;
@@ -1592,7 +1680,9 @@ export class View {
     });
     layout.tables.forEach((_, seat) => {
       const served = customerAt(state, seat)?.order.filter((line) => line.served) ?? [];
-      plates[seat]!.forEach((spot, i) => spot.show(served[i]?.item ?? null));
+      // 坐下來的人面前也有一份
+      const own = this.seat?.index === seat ? this.seat.treat : null;
+      plates[seat]!.forEach((spot, i) => spot.show(served[i]?.item ?? (i === 0 ? own : null)));
       dishes[seat]!.visible = state.dirty[seat]!;
     });
   }
@@ -1693,6 +1783,11 @@ export class View {
       const [x0, y0, x1, y1] = boxOf(item);
       test({ kind: 'play', item: index }, x0, x1, y0, y1, height);
     });
+    // 打烊後點椅子：坐下來看店
+    if (state.phase === 'closed') this.stage.layout.tables.forEach((t, seat) => {
+      const sofa = chair(t);
+      test({ kind: 'sit', seat }, sofa.x - 0.45, sofa.x + 0.45, t.y - 0.42, t.y + 0.42, 0.95);
+    });
     if (best) return best;
     const { x, y } = this.floorAt(clientX, clientY);
     if (x < 0 || y < 0 || x > outer || y > depth) return null;
@@ -1757,9 +1852,12 @@ function shopPerson(look: Look): Person {
   return person;
 }
 
-function putItem({ root }: ItemObject, { x, y, flip, away, kind }: Item): void {
+/** 左牆的牆面凸出來多少（圓木、磚塊、石頭），牆上的裝飾要往外掛一點才不會被蓋住 */
+const WALL_FACE: Partial<Record<DecorId, number>> = { seaside: 0.07, forest: 0.125, tea: 0.08, magic: 0.06 };
+
+function putItem({ root }: ItemObject, { x, y, flip, away, kind }: Item, decor: DecorId): void {
   const { mount, lift = 0 } = KINDS[kind];
-  root.position.set(x, lift, y);
+  root.position.set(x + (mount === 'wall' ? (WALL_FACE[decor] ?? 0) : 0), lift, y);
   // 牆面裝飾的模型正面朝 +z，轉過來貼在左牆上。
   root.rotation.set(0, mount === 'wall' ? Math.PI / 2 : 0, 0);
   const size = mount ? 1 : SHOP_SCALE;

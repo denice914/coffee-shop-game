@@ -127,6 +127,13 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #evening .big:last-child { padding-right: clamp(9px, 1.4vw, 15px); }
 #evening .big:active { transform: none; box-shadow: none; filter: brightness(.88); }
 
+/* 坐下來看店：字幕在上、按鈕在下，中間整片留給畫面 */
+#sit { position: absolute; inset: 0; pointer-events: none; }
+#sit p { position: absolute; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%); margin: 0; width: max-content; max-width: 78vw; padding: 6px 18px; border-radius: 99px; background: rgba(48, 30, 52, .62); color: #fff; font-size: 15px; text-align: center; transition: opacity .5s; }
+#sit p.off { opacity: 0; }
+#sit .row { position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; }
+#sit .big { pointer-events: auto; font-size: 14px; padding: 6px 16px; min-height: 36px; white-space: nowrap; }
+
 .big.second { background: #2fa893; box-shadow: 0 4px 0 #1f7c6c; }
 
 .big.plain { background: #8a7466; box-shadow: 0 4px 0 #665348; }

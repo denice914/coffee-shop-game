@@ -118,7 +118,7 @@ function tailTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(canvas);
 }
 
-function dotTexture(): THREE.CanvasTexture {
+export function dotTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 32;
   const ctx = canvas.getContext('2d')!;

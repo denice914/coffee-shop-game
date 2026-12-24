@@ -9,6 +9,7 @@ import { INFLUENCER_FOLLOWERS, KEEP_PHOTOS, KEEP_POSTS, captionOf, followerArriv
 import { TRACKS, TRACK_IDS, effectOf, type TrackId } from './game/tracks.ts';
 import { DECOR_BONUS, DECOR_SHORT, PARTY_EVERY, PARTY_FROM, PARTY_SPENDING, linesText, partyName, partyOn, type PartyOffer } from './game/party.ts';
 import { SHOWCASE_SLOTS, showcaseText } from './game/showcase.ts';
+import { seatThoughts } from './game/seat.ts';
 import { FESTIVALS, SEASONS, WEATHERS, dayInfo, nextFestival } from './game/calendar.ts';
 import { GUEST_IDS, REGULARS, SPECIALS, SPECIAL_IDS, FAVOURITE_POINTS, VISIT_POINTS, favouriteOf, heartGift, heartsOf, type GuestId } from './game/guests.ts';
 import { TASKS, WEEK_BONUS, WEEK_KEYS, orderOf, tasksOf, weekOf, type WeekTally } from './game/orders.ts';
@@ -126,7 +127,7 @@ const playerIds = (): string[] => (COOP ? [HOST_ID, FRIEND] : [HOST_ID]);
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 
-type Screen = 'title' | 'scene' | 'playing' | 'paused' | 'result' | 'evening' | 'manage' | 'store' | 'goods' | 'pantry' | 'arrange' | 'wardrobe' | 'trophies' | 'book' | 'garden' | 'photo' | 'contest' | 'backup' | 'cake';
+type Screen = 'title' | 'scene' | 'playing' | 'paused' | 'result' | 'evening' | 'sit' | 'manage' | 'store' | 'goods' | 'pantry' | 'arrange' | 'wardrobe' | 'trophies' | 'book' | 'garden' | 'photo' | 'contest' | 'backup' | 'cake';
 
 let save: Save = (COOP === 'host' ? null : loadSave()) ?? newSave();
 /** 店員在雙人模式裡換過的造型另外記，不改到自己單人的店 */
@@ -253,8 +254,9 @@ function go(next: Screen): void {
   screen = next;
   if (next !== 'scene') stageplay.stop();
   if (next !== 'evening' && next !== 'result' && next !== 'book') diaryBook.close();
-  for (const name of ['title', 'scene', 'paused', 'result', 'evening', 'manage', 'store', 'goods', 'pantry', 'arrange', 'wardrobe', 'trophies', 'book', 'garden', 'photo', 'contest', 'backup', 'cake'] as const) $(name).hidden = name !== next;
-  $('hud').hidden = next === 'title' || next === 'scene' || next === 'arrange' || next === 'wardrobe' || next === 'cake' || next === 'backup';
+  for (const name of ['title', 'scene', 'paused', 'result', 'evening', 'sit', 'manage', 'store', 'goods', 'pantry', 'arrange', 'wardrobe', 'trophies', 'book', 'garden', 'photo', 'contest', 'backup', 'cake'] as const) $(name).hidden = name !== next;
+  if (next !== 'sit' && next !== 'photo') view.standUp();
+  $('hud').hidden = next === 'title' || next === 'sit' || next === 'scene' || next === 'arrange' || next === 'wardrobe' || next === 'cake' || next === 'backup';
   if (next !== 'cake') view.bake(null);
   $('cake-pill').hidden = next !== 'evening' || !save.cake;
   $('cake-pill').textContent = save.cake?.design ? '🎂 明天來拿' : '🎂 做蛋糕';
@@ -2863,6 +2865,80 @@ $('recenter').addEventListener('click', () => {
   showRecenter();
 });
 
+// ---------- 打烊後坐下來看店 ----------
+
+const THOUGHT_SECONDS = 6.5;
+/** 這支手機坐下來過了沒 */
+let sat = localStorage.getItem('coffee-sat') === '1';
+let thoughts: string[] = [];
+let thoughtAt = 0;
+let thinking = 0;
+/** 坐著的時候正在轉頭的那根手指 */
+let glance: { id: number; x: number; y: number; moved: boolean } | null = null;
+
+/** 坐到椅子上，端一份賣得最好的飲料，慢慢看自己的店 */
+function sitDown(seat: number): void {
+  const layout = layoutOf(state.shop);
+  const drinks = itemsFor('drink', state.day);
+  const treat = [...drinks].sort((a, b) => (save.dishes[b] ?? 0) - (save.dishes[a] ?? 0))[0] ?? 'americano';
+  glance = null;
+  sat = true;
+  localStorage.setItem('coffee-sat', '1');
+  go('sit');
+  view.sitDown(seat, ME, treat);
+  thoughts = seatThoughts({
+    layout,
+    table: layout.tables[seat]!,
+    weather: dayInfo(state.day).weather,
+    pets: (state.shop.pets ?? []).map((id) => PETS[id].name),
+    treat,
+    review: save.reviews.find((r) => r.stars >= 5)?.text ?? null,
+  });
+  thoughtAt = 0;
+  thinking = 0;
+  $('sit-text').textContent = thoughts[0]!;
+  $('sit-text').classList.remove('off');
+  playEffect('hello');
+}
+
+/** 字幕一句一句慢慢換 */
+function seatTalk(dt: number): void {
+  thinking += dt;
+  if (thinking > THOUGHT_SECONDS - 0.5) $('sit-text').classList.add('off');
+  if (thinking < THOUGHT_SECONDS) return;
+  thinking = 0;
+  thoughtAt = (thoughtAt + 1) % thoughts.length;
+  $('sit-text').textContent = thoughts[thoughtAt]!;
+  $('sit-text').classList.remove('off');
+}
+
+$('shop').addEventListener('pointerdown', (event) => {
+  if (screen !== 'sit' || glance) return;
+  glance = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+  $('shop').setPointerCapture(event.pointerId);
+});
+$('shop').addEventListener('pointermove', (event) => {
+  if (screen !== 'sit' || glance?.id !== event.pointerId) return;
+  if (!glance.moved && Math.hypot(event.clientX - glance.x, event.clientY - glance.y) < TAP_SLOP) return;
+  view.lookAround(event.clientX - glance.x, event.clientY - glance.y);
+  Object.assign(glance, { x: event.clientX, y: event.clientY, moved: true });
+});
+for (const type of ['pointerup', 'pointercancel'] as const) {
+  $('shop').addEventListener(type, (event) => {
+    if (glance?.id !== event.pointerId) return;
+    const still = !glance.moved && type === 'pointerup' && screen === 'sit';
+    glance = null;
+    if (!still) return;
+    const pet = view.strokeAt(event.clientX, event.clientY);
+    if (pet) playEffect(PETS[pet].voice);
+  });
+}
+$('sit-up').addEventListener('click', showEvening);
+$('sit-photo').addEventListener('click', () => {
+  if (posted()) alert('今天已經發過文了，明天再拍吧！');
+  else takePhoto();
+});
+
 /** 點了店裡的某個地方 */
 function tapShop(event: PointerEvent): void {
   const hit = view.hitTest(state, ME, event.clientX, event.clientY);
@@ -2881,6 +2957,8 @@ function tapShop(event: PointerEvent): void {
       playEffect(PETS[pet].voice);
       openPetMenu(hit.pet, pet);
     }
+  } else if (hit?.kind === 'sit') {
+    sitDown(hit.seat);
   } else if (hit?.kind === 'staff') {
     view.greet(hit.staff);
     playEffect('hello');
@@ -3229,6 +3307,8 @@ function alertFor(text: string): void {
 
 /** 打烊後的提示：前幾天教怎麼備料 */
 function eveningText(): string {
+  // 第一次坐下來之前，提醒一下可以坐
+  if (me().tasks.length === 0 && save.day > 4 && !sat) return '🪑 點一張椅子，可以坐下來看看自己的店';
   if (me().tasks.length > 0 || save.day > 4) return '';
   if (rawsOn(save.day).some((id) => have(state.pantry, id) === 0)) return '有原料用完了，到「食材進貨」補貨';
   return '打烊後可以點後面廚房的機器慢慢備料，明天就不用急';
@@ -3327,7 +3407,7 @@ function frame(now: number): void {
   last = now;
   if (COOP === 'guest') {
     // 店員：規則由店長算，這裡只先往前算一點，畫面才不會等網路；收到店長的狀況就換掉。
-    if ((screen === 'playing' || screen === 'evening') && !portrait.matches && coop?.connected) for (pending += dt; pending >= STEP; pending -= STEP) step(state, STEP);
+    if ((screen === 'playing' || screen === 'evening' || screen === 'sit') && !portrait.matches && coop?.connected) for (pending += dt; pending >= STEP; pending -= STEP) step(state, STEP);
   } else if (screen === 'playing' && !portrait.matches && !help.isOpen) {
     pending += dt;
     while (pending >= STEP && state.phase === 'open') {
@@ -3342,7 +3422,7 @@ function frame(now: number): void {
       pending = 0;
       finishDay();
     }
-  } else if (screen === 'evening' && !portrait.matches) {
+  } else if ((screen === 'evening' || screen === 'sit') && !portrait.matches) {
     // 打烊後玩家可以在店裡走走、玩家具。
     for (pending += dt; pending >= STEP; pending -= STEP) showEvents(step(state, STEP));
   }
@@ -3352,6 +3432,7 @@ function frame(now: number): void {
   updateHud();
   // 前兩天，玩家閒著時指出該點的機器。
   view.guide(screen === 'playing' && state.day <= 2 && me().tasks.length === 0 ? guideMachine() : null);
+  if (screen === 'sit') seatTalk(dt);
   stageplay.update(portrait.matches ? 0 : dt);
   view.draw(state, dt, screen !== 'paused' && screen !== 'photo' && !(screen === 'scene' && portrait.matches));
   // 按鈕要不要讓位，和螢幕大小、桌子位置有關；有變才重算。
