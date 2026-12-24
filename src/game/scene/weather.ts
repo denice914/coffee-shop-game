@@ -91,19 +91,23 @@ export class WeatherView {
 
   /** 換天氣或節日（或店面大小變了）才重做 */
   set(weather: Weather, festival: FestivalId | null, layout: Layout, theme: ThemeId | null = null, band = false): void {
-    const key = `${weather}|${festival}|${theme}|${band}|${layout.width}x${layout.depth}`;
+    const key = `${weather}|${festival}|${theme}|${!festival && theme !== null && band}|${layout.width}x${layout.depth}`;
     if (key === this.key) return;
     this.key = key;
     this.area = { width: layout.width, depth: layout.depth };
-    for (const f of this.flakes) this.root.remove(f.object);
-    for (const b of this.bursts) this.root.remove(b.object);
+    // 每天都會換，舊的要清掉才不會越積越多
+    for (const old of [...this.flakes.map((f) => f.object), ...this.bursts.map((b) => b.object), this.props]) {
+      this.root.remove(old);
+      old.traverse((o) => {
+        if (o instanceof THREE.Mesh || o instanceof THREE.Points) o.geometry.dispose();
+      });
+    }
     this.flakes = [];
     this.bursts = [];
     if (weather === 'rain') this.flakes.push(this.makePoints('rain', 900, '#d6e6ff', 1.2, this.streak));
     if (weather === 'snow') this.flakes.push(this.makePoints('snow', 800, '#ffffff', 0.6, this.dot));
     if (festival === 'sakura') this.flakes.push(this.makePoints('petal', 200, '#ffffff', 0.5, this.petal));
     this.fireworks = festival === 'fireworks';
-    this.root.remove(this.props);
     this.props = festival ? festivalProps(festival, layout, this.glow) : theme ? themeProps(theme, layout, this.glow, band) : new THREE.Group();
     // 地上的積雪或水窪，一眼就看得出天氣。
     if (weather === 'snow' || weather === 'rain') {
