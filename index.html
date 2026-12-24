@@ -23,8 +23,9 @@
       <!-- 提示放在上方資訊列的空位，不會蓋到店裡的客人 -->
       <p id="hint" hidden></p>
       <span id="coins" class="pill"></span>
-      <button id="contest-pill" class="pill" hidden>🏅 比賽</button>
+      <button id="contest-pill" class="pill" hidden>🏅<span> 比賽</span></button>
       <button id="cake-pill" class="pill" hidden></button>
+      <button id="trader-pill" class="pill" hidden>🐫<span> 商人</span></button>
       <!-- 右上角的按鈕收成一顆，按了才往下展開 -->
       <div id="menu">
         <button id="menu-pill" class="pill" aria-label="更多按鈕" aria-expanded="false">☰</button>
@@ -264,6 +265,20 @@
           <button id="close-store" class="big">完成</button>
         </header>
         <div id="store-cards" class="cards"></div>
+      </div>
+    </div>
+
+    <div id="trader" class="market" hidden>
+      <div class="top">
+        <span id="trader-info" class="pill"></span>
+        <button id="trader-place" class="big second" hidden>去擺放</button>
+      </div>
+      <div class="panel">
+        <header>
+          <h2>🐫 旅行商人</h2>
+          <button id="close-trader" class="big">完成</button>
+        </header>
+        <div id="trader-cards" class="cards"></div>
       </div>
     </div>
 

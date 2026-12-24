@@ -8,9 +8,11 @@ export interface MenuItem {
   price: number;
   /** 在吧台組合的秒數；從玻璃櫃拿的甜點很快 */
   time: number;
+  /** 熟客教的拿手點心：不跟著天數解鎖，學會了才會出現在菜單上 */
+  taught?: true;
 }
 
-/** 同一個吧台裡，越後面越晚解鎖。 */
+/** 同一個吧台裡，越後面越晚解鎖；最後八道是熟客教的（誰教哪一道在 recipes.ts）。 */
 export const MENU = {
   americano: { name: '美式咖啡', icon: '☕', station: 'drink', price: 48, time: 3 },
   matcha: { name: '抹茶拿鐵', icon: '🍵', station: 'drink', price: 66, time: 4 },
@@ -32,24 +34,37 @@ export const MENU = {
   pie: { name: '蘋果派', icon: '🥧', station: 'dessert', price: 90, time: 1.5 },
   waffle: { name: '格子鬆餅', icon: '🧇', station: 'dessert', price: 96, time: 5 },
   pancake: { name: '舒芙蕾鬆餅', icon: '🥞', station: 'dessert', price: 108, time: 6 },
+  tiramisu: { name: '提拉米蘇', icon: '🟫', station: 'dessert', price: 114, time: 3, taught: true },
+  macaron: { name: '調色盤馬卡龍', icon: '🍬', station: 'dessert', price: 102, time: 3, taught: true },
+  fruitTart: { name: '繽紛水果塔', icon: '🥝', station: 'dessert', price: 105, time: 3, taught: true },
+  scone: { name: '英式司康', icon: '🫓', station: 'dessert', price: 96, time: 2.5, taught: true },
+  dorayaki: { name: '貓掌銅鑼燒', icon: '🐾', station: 'dessert', price: 96, time: 2.5, taught: true },
+  canele: { name: '可麗露', icon: '🔔', station: 'dessert', price: 108, time: 2.5, taught: true },
+  starMousse: { name: '星空慕斯', icon: '🪐', station: 'dessert', price: 105, time: 3, taught: true },
+  puffTower: { name: '泡芙塔', icon: '🗼', station: 'dessert', price: 114, time: 3, taught: true },
 } satisfies Record<string, MenuItem>;
 
 export type ItemId = keyof typeof MENU;
 
 export const ITEM_IDS = Object.keys(MENU) as ItemId[];
+/** 熟客教的拿手點心 */
+export const isTaught = (id: ItemId): boolean => 'taught' in MENU[id];
+export const TAUGHT_IDS = ITEM_IDS.filter(isTaught);
+/** 跟著天數解鎖的餐點 */
+export const BASE_IDS = ITEM_IDS.filter((id) => !isTaught(id));
 
 /** 開店時每個吧台有幾種；之後每隔幾天各多一種 */
 const FIRST_ITEMS = 3;
 const DAYS_PER_ITEM = 3;
 
-const allFor = (station: StationId): ItemId[] => ITEM_IDS.filter((id) => MENU[id].station === station);
+const allFor = (station: StationId): ItemId[] => BASE_IDS.filter((id) => MENU[id].station === station);
 
-/** 這一天賣得出的餐點 */
-export function itemsFor(station: StationId, day: number): ItemId[] {
-  return allFor(station).slice(0, FIRST_ITEMS + Math.floor((day - 1) / DAYS_PER_ITEM));
+/** 這一天賣得出的餐點；learned 是跟熟客學會的 */
+export function itemsFor(station: StationId, day: number, learned: readonly ItemId[] = []): ItemId[] {
+  return [...allFor(station).slice(0, FIRST_ITEMS + Math.floor((day - 1) / DAYS_PER_ITEM)), ...learned.filter((id) => MENU[id].station === station)];
 }
 
-export const menuOf = (day: number): ItemId[] => [...itemsFor('drink', day), ...itemsFor('dessert', day)];
+export const menuOf = (day: number, learned: readonly ItemId[] = []): ItemId[] => [...itemsFor('drink', day, learned), ...itemsFor('dessert', day, learned)];
 
 /** 這一天才解鎖的餐點 */
 export function newItems(day: number): ItemId[] {
@@ -59,6 +74,6 @@ export function newItems(day: number): ItemId[] {
 
 /** 還要幾天才有新餐點；全部解鎖後是 null。 */
 export function daysToNewItem(day: number): number | null {
-  if (menuOf(day).length === ITEM_IDS.length) return null;
+  if (menuOf(day).length === BASE_IDS.length) return null;
   return DAYS_PER_ITEM - ((day - 1) % DAYS_PER_ITEM);
 }

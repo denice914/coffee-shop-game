@@ -1,7 +1,7 @@
 // 路過的客人穿什麼：看第幾天和客人編號決定，雙人時兩支手機會看到一樣的打扮。
 // 每天挑幾套衣服、幾張臉、幾款髮型當「今天街上流行的」，客人從裡面搭，模型才能先做好、開店時不會卡。
 // 熟客和特別客人有自己固定的造型（guests.ts），這裡不用他們的招牌服裝，才不會認錯。
-import { dayInfo, dayRandom, type Season } from './calendar.ts';
+import { dayInfo, dayRandom, type FestivalId, type Season } from './calendar.ts';
 import type { PairId } from './pairs.ts';
 import {
   AVATARS, COLOR_IDS, NEW_FACES, NEW_FACE_IDS, OUTFITS, OUTFIT_IDS, WIGS, WIG_IDS, isNewFace, isWig,
@@ -26,12 +26,18 @@ const DRESSES: OutfitId[] = ['maid', 'qipao', 'qipao', 'hanbok', 'hanbok', 'ball
 /** 當季的衣服；冬天滿街都是羽絨衣 */
 const IN_SEASON: Record<Season, OutfitId[]> = { spring: ['fairy', 'farmer'], summer: ['baseball', 'mermaid'], autumn: ['pumpkin', 'puffer'], winter: ['puffer', 'puffer', 'santa'] };
 /** 節日大家會特別打扮 */
-const PARTY: Record<string, OutfitId[]> = {
+const PARTY: Record<FestivalId, OutfitId[]> = {
   sakura: ['hanbok', 'qipao', 'fairy', 'ballet', 'bee', 'farmer', 'ninja', 'penguin', 'kitty', 'deckhand'],
   fireworks: ['qipao', 'hanbok', 'mermaid', 'pirate', 'baseball', 'ninja', 'farmer', 'bee', 'deckhand', 'pineapple'],
   halloween: ['pumpkin', 'bat', 'ninja', 'pirate', 'knight', 'penguin', 'fairy', 'bee', 'alien', 'kitty'],
   christmas: ['santa', 'puffer', 'santa', 'penguin', 'ballet', 'knight', 'puffer', 'maid', 'pajama', 'kitty'],
+  lantern: ['qipao', 'hanbok', 'ninja', 'fairy', 'kitty', 'qipao', 'bee', 'ballet', 'farmer', 'pumpkin'],
+  dragonboat: ['deckhand', 'pineapple', 'baseball', 'farmer', 'mermaid', 'deckhand', 'qipao', 'ninja', 'pirate', 'penguin'],
+  moon: ['hanbok', 'qipao', 'kitty', 'farmer', 'pajama', 'fairy', 'puffer', 'ninja', 'bat', 'maid'],
+  newyear: ['puffer', 'ballet', 'bat', 'alien', 'puffer', 'maid', 'knight', 'penguin', 'qipao', 'pirate'],
 };
+/** 這幾個節日還會戴應景的帽子 */
+const PARTY_HAT: Partial<Record<FestivalId, AccessoryId>> = { lantern: 'lanternHat', dragonboat: 'zongziHat', moon: 'pomeloHat', newyear: 'countdownHat' };
 /** 顏色就是特色的衣服，不換色 */
 const KEEP_COLOR: readonly OutfitId[] = ['bee', 'penguin', 'pumpkin', 'santa', 'knight', 'pineapple', 'alien'];
 
@@ -109,7 +115,7 @@ export function stylesOf(day: number): Style[] {
   };
   const styles: Style[] = [];
   for (let i = 0; i < DAY_STYLES; i++) {
-    const body = festival ? PARTY[festival]![i]! : pick(i < 2 ? IN_SEASON[season] : i % 2 ? DRESSES : ANYONE, i, styles);
+    const body = festival ? PARTY[festival][i]! : pick(i < 2 ? IN_SEASON[season] : i % 2 ? DRESSES : ANYONE, i, styles);
     const recolor = !KEEP_COLOR.includes(body) && roll(40 + i) < 0.6;
     styles.push({ body, ...(recolor && { color: COLOR_IDS[Math.floor(roll(60 + i) * COLOR_IDS.length)]! }) });
   }
@@ -133,6 +139,8 @@ export function passerby(day: number, id: number, face: FaceId, models: readonly
   const extras = (look: Look, glasses: number, back: number): Look => {
     if (roll(8) < glasses) look.glasses = weather === 'hot' && roll(9) < 0.7 ? 'sunglasses' : pick(GLASSES, 10);
     if (roll(11) < back) look.back = pick(BACKS, 12);
+    const special = festival && PARTY_HAT[festival];
+    if (special && roll(20) < 0.38) look.hat = special;
     return shaped(look, day);
   };
 

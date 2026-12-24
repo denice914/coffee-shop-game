@@ -27,6 +27,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   right: max(12px, env(safe-area-inset-right)); display: flex; gap: 10px; align-items: center; pointer-events: none;
 }
 #clock { position: relative; width: 150px; overflow: hidden; text-align: center; }
+/* 打烊後不用倒數，縮短一點，把位置讓給上面的按鈕 */
+#clock.shut { width: auto; }
+@media (max-width: 760px) { #clock.shut { display: none; } }
 #clock-fill { position: absolute; inset: 0; background: linear-gradient(#ff9d5c, #ff6b6b); transform-origin: left; }
 #clock.last #clock-fill { background: #ff2f4f; }
 #clock-text { position: relative; text-shadow: 0 1px 3px rgba(48, 20, 40, .8); }
@@ -204,12 +207,12 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .market .big { font-size: 15px; padding: 6px 16px; white-space: nowrap; }
 .market .cards { display: flex; gap: 8px; overflow-x: auto; }
 .market section { flex: 0 0 148px; display: flex; flex-direction: column; background: #ffeef2; border-radius: 14px; padding: 4px 8px 8px; text-align: center; }
-#store img { width: 88px; height: 88px; margin: 0 auto; display: block; }
+:is(#store, #trader) img { width: 88px; height: 88px; margin: 0 auto; display: block; }
 .market h3 { margin: 0; font-size: 15px; line-height: 1.3; }
-#store .buy { white-space: nowrap; padding: 4px 8px; font-size: 14px; }
-#store ul { list-style: none; margin: 0 0 5px; padding: 0; font-size: 12px; line-height: 1.35; }
+:is(#store, #trader) .buy { white-space: nowrap; padding: 4px 8px; font-size: 14px; }
+:is(#store, #trader) ul { list-style: none; margin: 0 0 5px; padding: 0; font-size: 12px; line-height: 1.35; }
 
-#goods h2, #pantry h2 { margin: 0 auto 0 0; font-size: 18px; }
+:is(#goods, #pantry, #trader) h2 { margin: 0 auto 0 0; font-size: 18px; }
 #pantry section { flex-basis: 112px; background: #f1ece4; padding: 4px 6px 6px; }
 #pantry section i { font-style: normal; font-size: 30px; line-height: 1.2; }
 #pantry p { margin: 0 0 4px; font-size: 12px; line-height: 1.3; }
@@ -240,7 +243,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
 
 /* 很矮的螢幕（小手機、有網址列時） */
-@media (max-height: 350px) { :root { --bar: 34px; } #store img { width: 66px; height: 66px; } #goods img { width: 50px; height: 50px; } }
+@media (max-height: 350px) { :root { --bar: 34px; } :is(#store, #trader) img { width: 66px; height: 66px; } #goods img { width: 50px; height: 50px; } }
 @media (max-width: 760px) { #store-tabs { gap: 0; scrollbar-width: none; } #store-tabs button { font-size: 13px; padding: 4px 6px; } }
 
 /* 人物造型 */
@@ -375,7 +378,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @keyframes egg-open { from { opacity: 0; transform: scale(.3); } }
 
 /* 每週比賽 */
-:is(#contest-pill, #cake-pill) { pointer-events: auto; min-height: 36px; background: #ffd23f; color: #6b3a00; font-weight: 700; animation: bob 1.2s ease-in-out infinite; }
+:is(#contest-pill, #cake-pill, #trader-pill) { pointer-events: auto; min-height: 36px; background: #ffd23f; color: #6b3a00; font-weight: 700; animation: bob 1.2s ease-in-out infinite; }
 #cake-pill.done { background: #ffe3ec; animation: none; }
 @keyframes bob { 50% { transform: translateY(-3px); } }
 #contest .card { max-width: 94vw; padding: 12px 18px; }

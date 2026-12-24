@@ -15,6 +15,7 @@ import { DREAMERS, isDreamer, type Dreamer, type DreamerId } from '../dreams.ts'
 import { DREAMER_COSTUMES } from './dreamers.ts';
 import type { PerformerId, Play } from '../shows.ts';
 import { PERFORMER_COSTUMES } from './performers.ts';
+import { TRADER_COSTUME } from './trader-wear.ts';
 import { FOLK_COSTUMES, baby, babySeat, cane, stroller } from './folks.ts';
 import { Clothes, SKIN, type BoneName, type Parts } from './tailor.ts';
 import { builder } from './builds.ts';
@@ -771,8 +772,8 @@ function seated(source: THREE.BufferGeometry, cloth: Cell[], bones: Header['bone
   return g;
 }
 
-export type CostumeId = LocalId | FolkId | DreamerId | PerformerId;
-const COSTUMES = { ...LOCALS_A, ...LOCALS_B, ...FOLK_COSTUMES, ...DREAMER_COSTUMES, ...PERFORMER_COSTUMES };
+export type CostumeId = LocalId | FolkId | DreamerId | PerformerId | 'trader';
+const COSTUMES = { ...LOCALS_A, ...LOCALS_B, ...FOLK_COSTUMES, ...DREAMER_COSTUMES, ...PERFORMER_COSTUMES, ...TRADER_COSTUME };
 const costumeKey = (id: CostumeId) => `local-${id}`;
 function costumeParts(id: CostumeId): Parts {
   const clothes = new Clothes();

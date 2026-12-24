@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { AccessoryId } from '../outfits.ts';
 import { MORE } from './accessories-more.ts';
 import { THEME_HATS } from './theme-wear.ts';
+import { TRADER_WEAR } from './trader-wear.ts';
 import { bow, flower, lathe, star } from './tailor.ts';
 import { Shape, type Vec } from './shape.ts';
 
@@ -18,6 +19,7 @@ const band = (color: string): Shape => new Shape().ring(0.262, 0.014, color, { a
 const MODELS: Record<AccessoryId, () => Shape> = {
   ...MORE,
   ...THEME_HATS,
+  ...TRADER_WEAR,
   catEars: () => {
     const s = band('#3a3142');
     for (const side of [-1, 1]) {

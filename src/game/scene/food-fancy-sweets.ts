@@ -4,7 +4,7 @@ import { BROWN, GOLD, LEAF, RED, WHITE, berry, croissant, donut, mint, petals, s
 import { Shape } from './shape.ts';
 import { around, bow, flower, plate as flat, star } from './tailor.ts';
 
-type SweetId = { [K in ItemId]: (typeof MENU)[K]['station'] extends 'dessert' ? K : never }[ItemId];
+type SweetId = { [K in ItemId]: (typeof MENU)[K]['station'] extends 'dessert' ? ((typeof MENU)[K] extends { taught: true } ? never : K) : never }[ItemId];
 
 /** 繞著中心站一圈、往外倒的花瓣；tilt 越大越平 */
 function petalRing(s: Shape, count: number, r: number, y: number, [w, h, d]: [number, number, number], tilt: number, color: string, from = 0): void {

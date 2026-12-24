@@ -12,6 +12,8 @@ import { PET_WEAR_IDS, checkOutfits, type PetWearId } from './petwear.ts';
 import { GUEST_IDS, SPECIAL_IDS, type GuestId, type SpecialId } from './guests.ts';
 import { LOCAL_IDS, type LocalId } from './locals.ts';
 import { ITEM_IDS, type ItemId } from './menu.ts';
+import { checkLearned } from './recipes.ts';
+import { checkStall, type Stall } from './merchant.ts';
 import { TASK_IDS, WEEK_KEYS, newWeekTally, type TaskId, type WeekTally } from './orders.ts';
 import { CREW_ROLES, STAFF_IDS, STARTERS, type CrewRole, type StaffId } from './staff.ts';
 import { LEVELS, PLACES, decorOf, newShop, type PlaceId, type Shop } from './shop.ts';
@@ -110,6 +112,8 @@ export interface Save {
   met: (GuestId | SpecialId | LocalId)[];
   /** 每道餐點累計賣出幾份（圖鑑） */
   dishes: Partial<Record<ItemId, number>>;
+  /** 跟熟客學會的拿手點心 */
+  learned: ItemId[];
   /** 這一週的任務進度 */
   week: WeekSave;
   /** 雇用的店員和排班 */
@@ -131,6 +135,8 @@ export interface Save {
   showcase: (ItemId | null)[];
   /** 這一天的包場預約：有沒有人想包場、接了沒 */
   party: PartySave | null;
+  /** 旅行商人最近一趟帶來的東西 */
+  trader: Stall | null;
   /** 最近一次（或明天）的變裝日，和辦過哪些主題 */
   theme: ThemeSave | null;
   themes: ThemeId[];
@@ -200,7 +206,7 @@ export interface StaffSave {
 export const newWeek = (index: number): WeekSave => ({ index, tally: newWeekTally(), claimed: [], bonus: false });
 export const newStaff = (): StaffSave => ({ hired: Object.values(STARTERS), roles: { ...STARTERS }, looks: {}, xp: {}, lesson: {} });
 
-export const newSave = (): Save => ({ version: 4, day: 1, coins: 0, served: 0, shop: newShop(), plans: {}, places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], theme: null, themes: [], capsules: NO_CAPSULES, dream: { day: 0, seen: [] }, looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, week: newWeek(0), staff: newStaff(), petHome: [], petCare: {}, petClothes: [], garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, cake: null, cakePages: [], ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], wares: [...FREE_WARES], gear: [], followers: 0, posts: [], awards: [], contest: 0, diary: [] });
+export const newSave = (): Save => ({ version: 4, day: 1, coins: 0, served: 0, shop: newShop(), plans: {}, places: ['city'], decors: [], goods: {}, sold: 0, owned: [...GIFTS], theme: null, themes: [], capsules: NO_CAPSULES, dream: { day: 0, seen: [] }, looks: DEFAULT_LOOKS, pantry: { ...STARTER }, record: newTally(), trophies: [], friends: {}, met: [], dishes: {}, learned: [], week: newWeek(0), staff: newStaff(), petHome: [], petCare: {}, petClothes: [], garden: Array(FIRST_PLOTS).fill(null), reviews: [], tracks: [...FREE_TRACKS], track: 'pop', showcase: Array(SHOWCASE_SLOTS).fill(null), party: null, trader: null, cake: null, cakePages: [], ratings: [], beans: [FIRST_BEAN], bean: FIRST_BEAN, beanCups: {}, stories: {}, finale: null, signs: [...FREE_SIGNS], cups: [...FREE_CUPS], wares: [...FREE_WARES], gear: [], followers: 0, posts: [], awards: [], contest: 0, diary: [] });
 
 const isPlace = (id: unknown): id is PlaceId => typeof id === 'string' && Object.hasOwn(PLACES, id);
 
@@ -416,6 +422,7 @@ export function parseSave(text: string): Save | null {
       friends: checkCounts(GUEST_IDS, data.friends),
       met: [...GUEST_IDS, ...SPECIAL_IDS, ...LOCAL_IDS].filter((id) => Array.isArray(data.met) && data.met.includes(id)),
       dishes: checkCounts(ITEM_IDS, data.dishes),
+      learned: checkLearned(data.learned),
       week: checkWeek(data.week, data.day!),
       staff: checkStaff(data.staff, wardrobe),
       petHome,
@@ -430,6 +437,7 @@ export function parseSave(text: string): Save | null {
         return id && ITEM_IDS.includes(id) ? id : null;
       }),
       party: checkParty(data.party),
+      trader: checkStall(data.trader),
       theme: checkTheme(data.theme),
       themes: THEME_IDS.filter((id) => Array.isArray(data.themes) && data.themes.includes(id)),
       capsules: checkCapsules(data.capsules),

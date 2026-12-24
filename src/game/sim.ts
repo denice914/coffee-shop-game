@@ -3,7 +3,8 @@
 //   step() 讓時間前進
 // state 是純資料，可以直接轉成 JSON。P2 由店長的手機執行這個檔案，店員只送 Action。
 
-import { MENU, menuOf, type ItemId, type StationId } from './menu.ts';
+import { LESSONS, lovedBy } from './recipes.ts';
+import { MENU, isTaught, menuOf, type ItemId, type StationId } from './menu.ts';
 import { MACHINES, MACHINE_IDS, NEEDS, canSupply, give, lacking, machineAt, machinesOn, makeWhole, recipeOf, recipesOn, stuffInfo, take, type MachineId, type Pantry, type PrepId, type StuffId } from './kitchen.ts';
 import { GOODS, buyChance, shelfRoom, shelved, visitChance, type GoodsId, type Stock } from './goods.ts';
 import { KINDS } from './furniture.ts';
@@ -243,6 +244,8 @@ export interface GameState {
   visits: Visit[];
   /** 今天送出去的餐點，給圖鑑用 */
   dishes: Partial<Record<ItemId, number>>;
+  /** 跟熟客學會的拿手點心，也在菜單上 */
+  learned: ItemId[];
   /** 升過級的餐點：外形更豪華，也賣得貴一點 */
   tiers: Tiers;
   /** 背景音樂的效果、口碑對來客的倍數、櫥窗裡的甜點 */
@@ -308,6 +311,7 @@ export interface DayExtras {
   stories?: Partial<Record<StoryId, number>>;
   finale?: Finale | null;
   tiers?: Tiers;
+  learned?: ItemId[];
   /** 做好了、今天要交給客人的訂製蛋糕 */
   cake?: { order: CakeOrder; design: Cake } | null;
 }
@@ -350,6 +354,22 @@ export type GameEvent =
   | { kind: 'oops'; x: number; y: number }
   | { kind: 'closed' };
 
+/** 今天的菜單：跟著天數解鎖的，加上跟熟客學會的 */
+const menuFor = (state: GameState): ItemId[] => menuOf(state.day, state.learned);
+
+/** 熟客點自己教的那一道的機會，其他時候點本來最愛的 */
+const OWN_DISH = 0.5;
+/** 點了拿手點心的客人比較願意等：這些點心用料多，做起來久一點 */
+const TAUGHT_PATIENCE = 1.2;
+
+/** 隨便點一樣。學會再多點心，飲料和甜點的比例也不變，備料才不會突然不夠 */
+function pickDish(state: GameState, choices: ItemId[]): ItemId {
+  const plain = choices.filter((id) => !isTaught(id));
+  if (plain.length === choices.length || plain.length === 0) return pick(state, choices);
+  const first = pick(state, plain);
+  return MENU[first].station === 'drink' ? first : pick(state, choices.filter((id) => MENU[id].station === 'dessert'));
+}
+
 export function createDay(day: number, seed: number, shop: Shop = newShop(), playerIds: string[] = ['solo'], goods: Stock[] = [], pantry: Pantry = {}, extras: DayExtras = {}): GameState {
   const order = orderOf(day);
   const layout = layoutOf(shop);
@@ -382,6 +402,7 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     visited: [],
     visits: [],
     dishes: {},
+    learned: [...(extras.learned ?? [])],
     tiers: { ...extras.tiers },
     music: effectOf(null),
     musicOn: false,
@@ -473,7 +494,7 @@ export function act(state: GameState, playerId: string, action: Action): boolean
   const player = state.players.find((p) => p.id === playerId);
   if (!player || playerId === HELPER || !isValidAction(layoutOf(state.shop), action)) return false;
   if (state.phase !== 'open' && !isIdle(action) && !isKitchen(action)) return false;
-  if (action.kind === 'make' && !menuOf(state.day).includes(action.item)) return false;
+  if (action.kind === 'make' && !menuFor(state).includes(action.item)) return false;
   if (isKitchen(action) && !machinesOn(state.menuDay).includes((action as { machine: MachineId }).machine)) return false;
   if (action.kind === 'start' && !recipesOn(action.machine, state.menuDay).includes(action.recipe)) return false;
   if (isIdle(player.tasks[0])) {
@@ -1017,7 +1038,8 @@ function moodPatience(state: GameState, customer: Customer): number {
   // 地板濕濕的大家有點煩；野貓在店裡大家看得好開心。
   const inc = needsFix(state) ? state.incident!.id : null;
   const event = inc === 'spill' ? SPILL_PATIENCE : inc === 'stray' ? STRAY_PATIENCE : 1;
-  return state.music.patience * (state.party ? PARTY_PATIENCE : 1) * (state.theme ? THEME_PATIENCE : 1) * (state.show ? SHOW_PATIENCE : 1) * (state.dream ? DREAM_PATIENCE : 1) * coffee * playdate * event;
+  const special = customer.order.some(({ item }) => isTaught(item)) ? TAUGHT_PATIENCE : 1;
+  return state.music.patience * special * (state.party ? PARTY_PATIENCE : 1) * (state.theme ? THEME_PATIENCE : 1) * (state.show ? SHOW_PATIENCE : 1) * (state.dream ? DREAM_PATIENCE : 1) * coffee * playdate * event;
 }
 
 // ---------- 客人的小願望 ----------
@@ -1043,7 +1065,7 @@ function stepWish(state: GameState, customer: Customer, dt: number, events: Game
     if (wish.id === 'clean' && !state.dirty.some(Boolean)) wish.id = 'water';
     if (wish.id === 'sweet') {
       const owed = owedItems(state);
-      const sweets = menuOf(state.day).filter((id) => MENU[id].station === 'dessert' && !customer.order.some((l) => l.item === id) && canSupply(state.pantry, owed, id));
+      const sweets = menuFor(state).filter((id) => MENU[id].station === 'dessert' && !customer.order.some((l) => l.item === id) && canSupply(state.pantry, owed, id));
       if (sweets.length === 0) wish.id = 'water';
       else customer.order.push({ item: pick(state, sweets), served: false });
     }
@@ -1208,7 +1230,7 @@ function pay(state: GameState, customer: Customer, events: GameEvent[]): void {
   state.stats.coffee += coffees;
   for (const { item } of customer.order) state.dishes[item] = (state.dishes[item] ?? 0) + 1;
   events.push({ kind: 'paid', amount: price + tip, tip, x, y });
-  const favourite = guest !== undefined && customer.order.some((line) => line.item === favouriteOf(guest, menuOf(state.day)));
+  const favourite = guest !== undefined && customer.order.some((line) => lovedBy(guest, line.item, menuFor(state)));
   if (customer.bean) {
     if (fan) {
       state.stats.fans++;
@@ -1221,7 +1243,7 @@ function pay(state: GameState, customer: Customer, events: GameEvent[]): void {
   state.visits.push({ guest, special, local, happy, favourite });
   if (customer.mate === 'story') {
     const { partner } = partnerOf(guest!)!;
-    state.visits.push({ guest: partner, special: undefined, local: undefined, happy, favourite: customer.order.some((line) => line.item === favouriteOf(partner, menuOf(state.day))) });
+    state.visits.push({ guest: partner, special: undefined, local: undefined, happy, favourite: customer.order.some((line) => lovedBy(partner, line.item, menuFor(state))) });
   }
   // 場景專屬的客人開心的話，會留一點謝禮。
   if (local && happy) {
@@ -1358,7 +1380,7 @@ function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
 
   // 只點還做得出來的；材料全用完就沒有客人上門。
   const owed = owedItems(state);
-  const menu = menuOf(state.day).filter((id) => canSupply(state.pantry, owed, id));
+  const menu = menuFor(state).filter((id) => canSupply(state.pantry, owed, id));
   if (menu.length === 0) return;
   // 熟客偶爾會來（一天最多幾位、每位一次），再來是特別客人，其他是一般客人。
   const awake = !state.dream;
@@ -1380,13 +1402,13 @@ function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
   const mate = partner ? 'story' : awake && plain && state.day >= PAIR_DAY && random(state) < PAIR_CHANCE ? (school && random(state) < 0.6 ? 'school' : pick(state, PAIR_IDS)) : undefined;
   // 天氣和節日推薦的餐點比較多人點；熟客點自己最愛的；也有人是被櫥窗吸引來的。
   const liked = menu.filter((id) => today.likes.includes(id));
-  const favourite = guest ? favouriteOf(guest, menu) : local && localLike(local, menu);
+  const favourite = guest ? (menu.includes(LESSONS[guest].item) && random(state) < OWN_DISH ? LESSONS[guest].item : favouriteOf(guest, menu)) : local && localLike(local, menu);
   const shown = menu.filter((id) => state.showcase.includes(id));
   // 放學時段的學生愛點甜的。
   const sweets = school && plain ? menu.filter(isSweet) : [];
   const first =
     favourite ??
-    (sweets.length > 0 && random(state) < STUDENT_SWEET ? pick(state, sweets) : shown.length > 0 && random(state) < SHOWCASE_CHANCE ? pick(state, shown) : liked.length > 0 && random(state) < LIKE_CHANCE ? pick(state, liked) : pick(state, menu));
+    (sweets.length > 0 && random(state) < STUDENT_SWEET ? pick(state, sweets) : shown.length > 0 && random(state) < SHOWCASE_CHANCE ? pick(state, shown) : liked.length > 0 && random(state) < LIKE_CHANCE ? pick(state, liked) : pickDish(state, menu));
   const order = [{ item: first, served: false }];
   const most = special ? SPECIALS[special].items : mate ? 2 : random(state) < (plain && state.day >= PAIR_DAY ? ALONE_TWO_ITEMS : TWO_ITEMS_CHANCE) ? 2 : 1;
   while (order.length < most) {
@@ -1398,7 +1420,7 @@ function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
     const theirs = partner && favouriteOf(partner, fresh);
     const choices = theirs ? [theirs] : other.length > 0 ? other : fresh;
     if (choices.length === 0) break;
-    order.push({ item: pick(state, choices), served: false });
+    order.push({ item: pickDish(state, choices), served: false });
   }
   if (guest) state.visited.push(guest);
   if (partner) state.visited.push(partner);

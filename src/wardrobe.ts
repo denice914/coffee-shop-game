@@ -198,7 +198,8 @@ export class Wardrobe {
       return [...sets, ...plain];
     }
     // 單買的先列，套裝附贈的帽子跟著服裝的順序排在後面。
-    const list = ACCESSORY_IDS.filter((id) => accessory(id).slot === tab && !accessory(id).set).sort((a, b) => accessory(a).price - accessory(b).price);
+    // 旅行商人的配件買到了才會列出來。
+    const list = ACCESSORY_IDS.filter((id) => accessory(id).slot === tab && (!accessory(id).set || (accessory(id).set === 'trader' && owned.includes(id)))).sort((a, b) => accessory(a).price - accessory(b).price);
     if (tab === 'hat') list.push(...BY_PRICE.map((id) => OUTFITS[id].hat));
     return list.map((id) => {
       const { name, price, set } = accessory(id);

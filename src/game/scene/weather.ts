@@ -6,6 +6,7 @@ import { COUNTER_HEIGHT, COUNTER_Y, DOOR, WALL, type Layout } from '../layout.ts
 import { GOLD, WHITE, ring, star } from './parts.ts';
 import type { ThemeId } from '../themes.ts';
 import { Shape, type Place } from './shape.ts';
+import { FESTIVAL_DOORS, FESTIVAL_STANDS, FESTIVAL_STRINGS, skyLantern, type NewFestival } from './festival-decor.ts';
 import { THEME_STANDS, THEME_STRINGS } from './theme-decor.ts';
 
 /** 圓圓的光點貼圖 */
@@ -36,15 +37,15 @@ function streakTexture(): THREE.CanvasTexture {
 }
 
 /** 花瓣貼圖：小小的橢圓 */
-function petalTexture(): THREE.CanvasTexture {
+function petalTexture(outer = '#ffb7d0', inner = '#ffd9e6'): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 32;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#ffb7d0';
+  ctx.fillStyle = outer;
   ctx.beginPath();
   ctx.ellipse(16, 16, 13, 8, 0.6, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#ffd9e6';
+  ctx.fillStyle = inner;
   ctx.beginPath();
   ctx.ellipse(13, 13, 6, 3, 0.6, 0, Math.PI * 2);
   ctx.fill();
@@ -80,6 +81,9 @@ export class WeatherView {
   private area = { width: 14, depth: 10 };
   private readonly dot = dotTexture();
   private readonly petal = petalTexture();
+  private readonly osmanthus = petalTexture('#ffc23a', '#ffe38a');
+  /** 往上飄的天燈：共用三種顏色的模型，各飄各的 */
+  private lanterns: { mesh: THREE.Mesh; phase: number }[] = [];
   private readonly streak = streakTexture();
   private readonly puddle = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.6, roughness: 0.1 });
   /** 會發光的小燈：不受光照影響，保留各自的顏色 */
@@ -90,8 +94,8 @@ export class WeatherView {
   }
 
   /** 換天氣或節日（或店面大小變了）才重做 */
-  set(weather: Weather, festival: FestivalId | null, layout: Layout, theme: ThemeId | null = null, band = false): void {
-    const key = `${weather}|${festival}|${theme}|${!festival && theme !== null && band}|${layout.width}x${layout.depth}`;
+  set(weather: Weather, festival: FestivalId | null, layout: Layout, theme: ThemeId | null = null, taken: readonly number[] = []): void {
+    const key = `${weather}|${festival}|${theme}|${festival !== null || theme !== null ? taken : ''}|${layout.width}x${layout.depth}`;
     if (key === this.key) return;
     this.key = key;
     this.area = { width: layout.width, depth: layout.depth };
@@ -107,8 +111,21 @@ export class WeatherView {
     if (weather === 'rain') this.flakes.push(this.makePoints('rain', 900, '#d6e6ff', 1.2, this.streak));
     if (weather === 'snow') this.flakes.push(this.makePoints('snow', 800, '#ffffff', 0.6, this.dot));
     if (festival === 'sakura') this.flakes.push(this.makePoints('petal', 200, '#ffffff', 0.5, this.petal));
-    this.fireworks = festival === 'fireworks';
-    this.props = festival ? festivalProps(festival, layout, this.glow) : theme ? themeProps(theme, layout, this.glow, band) : new THREE.Group();
+    if (festival === 'moon') this.flakes.push(this.makePoints('petal', 130, '#ffffff', 0.34, this.osmanthus));
+    this.fireworks = festival === 'fireworks' || festival === 'newyear';
+    this.props = festival ? festivalProps(festival, layout, this.glow, taken) : theme ? themeProps(theme, layout, this.glow, taken) : new THREE.Group();
+    this.lanterns = [];
+    if (festival === 'lantern') {
+      const colors = ['#ff7a3a', '#ffa52e', '#f0506a'].map((color) => skyLantern(new Shape(), color).geometry());
+      for (let i = 0; i < 12; i++) {
+        const mesh = new THREE.Mesh(colors[i % 3]!, this.glow);
+        // 店的兩側和後面往上飄，不擋住客人
+        const side = i % 3;
+        mesh.position.set(side === 0 ? -1.6 - (i % 4) * 0.7 : side === 1 ? layout.outer + 1.6 + (i % 4) * 0.6 : 1.5 + (i / 12) * (layout.width - 3), 0, side === 2 ? -2.2 - (i % 2) : 1 + ((i * 2.7) % (layout.depth - 1)));
+        this.lanterns.push({ mesh, phase: (i * 0.37) % 1 });
+        this.props.add(mesh);
+      }
+    }
     // 地上的積雪或水窪，一眼就看得出天氣。
     if (weather === 'snow' || weather === 'rain') {
       const ground = new Shape();
@@ -169,6 +186,12 @@ export class WeatherView {
         }
       }
       f.object.geometry.attributes.position!.needsUpdate = true;
+    }
+    for (const { mesh, phase } of this.lanterns) {
+      const t = (time / 26 + phase) % 1;
+      mesh.position.y = 0.4 + t * 9.5;
+      mesh.rotation.set(Math.sin(time * 0.7 + phase * 20) * 0.08, time * 0.2 + phase * 6, Math.sin(time * 0.9 + phase * 30) * 0.08);
+      mesh.scale.setScalar(Math.min(1, t * 9, (1 - t) * 9));
     }
     this.updateFireworks(dt);
   }
@@ -254,19 +277,27 @@ function festoon([s, glow]: [Shape, Shape], hang: Hang, rope: string, { from, to
 }
 
 /** 變裝日的吊飾和門外的擺設 */
-function themeProps(id: ThemeId, layout: Layout, glowMaterial: THREE.Material, band: boolean): THREE.Group {
-  const { hang, rope } = THEME_STRINGS[id];
+const themeProps = (id: ThemeId, layout: Layout, glowMaterial: THREE.Material, taken: readonly number[]): THREE.Group => dressUp(THEME_STRINGS[id], THEME_STANDS[id], new Shape(), new Shape(), layout, glowMaterial, taken);
+
+/** 右邊人行道放大擺設的位置（z）：最多兩座，避開 taken（旅行商人和現場演奏用掉的位置） */
+const standSpots = (depth: number, taken: readonly number[]): number[] =>
+  (depth > 12 ? [7.1, 10.3, 4.6] : [7.1, 4.5]).filter((z) => taken.every((t) => Math.abs(t - z) > 1.9)).slice(0, 2);
+
+/** 後牆和兩個櫃台掛上吊飾，右邊人行道放兩座大擺設；solid 和 lit 是本來就有的零件 */
+function dressUp({ hang, rope }: { hang: Hang; rope: string }, stand: (s: Shape, glow: Shape, x: number, z: number, index: number) => void, solid: Shape, lit: Shape, layout: Layout, glowMaterial: THREE.Material, taken: readonly number[]): THREE.Group {
   const { width, depth, outer, stations } = layout;
-  const solid = new Shape();
-  const lit = new Shape();
   festoon([solid, lit], hang, rope, { from: 1.6, to: width - 1.2, y: WALL - 0.3, z: 0.3, gap: 1, sag: 0.3, scale: 1.45 });
+  // 左牆也掛一條
+  const side: [Shape, Shape] = [new Shape(), new Shape()];
+  festoon(side, hang, rope, { from: 1.3 - DOOR.y, to: -1.4, y: WALL - 0.35, z: 0.24, gap: 1, sag: 0.35, scale: 1.45 });
+  const turned = { rot: [0, Math.PI / 2, 0] } satisfies Place;
+  solid.put(side[0], turned);
+  lit.put(side[1], turned);
   // 兩個櫃台前面也各掛一條，從客人那邊最顯眼
   for (const { left, right } of Object.values(stations)) festoon([solid, lit], hang, rope, { from: left + 0.1, to: right - 0.1, y: COUNTER_HEIGHT - 0.06, z: COUNTER_Y + 0.52, gap: 0.6, sag: 0.1, scale: 1.1 });
   // 大擺設放在右邊人行道上，不佔店裡的位子
   const stands: [Shape, Shape] = [new Shape(), new Shape()];
-  THEME_STANDS[id](...stands, outer + 0.95, 5.1, 0);
-  // 有現場演奏的那天，第二個位置讓給小舞台
-  if (!band || layout.terrace) THEME_STANDS[id](...stands, outer + 0.95, depth - 2.3, 1);
+  standSpots(depth, taken).forEach((z, i) => stand(...stands, outer + 0.95, z, i));
   const pavement = { at: [0, -0.3, 0] } satisfies Place;
   solid.put(stands[0], pavement);
   lit.put(stands[1], pavement);
@@ -277,14 +308,26 @@ function themeProps(id: ThemeId, layout: Layout, glowMaterial: THREE.Material, b
 }
 
 /** 門外的擺設和牆上的吊飾 */
-function festivalProps(festival: FestivalId, layout: Layout, glowMaterial: THREE.Material): THREE.Group {
+function festivalProps(festival: FestivalId, layout: Layout, glowMaterial: THREE.Material, taken: readonly number[]): THREE.Group {
   const { width } = layout;
   const outside = new Shape();
   const lit = new Shape();
   let wall: [Shape, Shape];
   // 門外靠牆的兩個位置
   const spots: [number, number][] = [[-0.8, DOOR.y - 1.55], [-0.8, DOOR.y + 1.4]];
-  switch (festival) {
+  if (Object.hasOwn(FESTIVAL_STANDS, festival)) {
+    const id = festival as NewFestival;
+    // 兩個小攤也擺到人行道上，擠在大擺設之間；放在門外會被牆擋住
+    const { outer, depth } = layout;
+    const used = [...taken, ...standSpots(depth, taken)];
+    const free = (depth > 12 ? [12.3, 8.7, 5.4] : [9, 2.8]).filter((z) => used.every((u) => Math.abs(u - z) > 1.5));
+    const street: [Shape, Shape] = [new Shape(), new Shape()];
+    free.slice(0, 2).forEach((z, i) => FESTIVAL_DOORS[id](...street, outer + 0.95, z, i));
+    outside.put(street[0], { at: [0, -0.3, 0] });
+    lit.put(street[1], { at: [0, -0.3, 0] });
+    return dressUp(FESTIVAL_STRINGS[id], FESTIVAL_STANDS[id], outside, lit, layout, glowMaterial, taken);
+  }
+  switch (festival as Exclude<FestivalId, NewFestival>) {
     case 'sakura': {
       wall = garland(width, (s, _g, _x, i) => {
         // 五瓣小櫻花

@@ -4,7 +4,7 @@ import type { ItemId } from './menu.ts';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export type Weather = 'sunny' | 'cloudy' | 'rain' | 'hot' | 'snow';
-export type FestivalId = 'sakura' | 'fireworks' | 'halloween' | 'christmas';
+export type FestivalId = 'sakura' | 'fireworks' | 'halloween' | 'christmas' | 'lantern' | 'dragonboat' | 'moon' | 'newyear';
 
 /** 一季幾天；四季輪一次是一年 */
 export const SEASON_DAYS = 7;
@@ -52,6 +52,8 @@ export interface FestivalInfo {
   name: string;
   icon: string;
   season: Season;
+  /** 單數年還是雙數年過；兩組節日每年輪流 */
+  year: 0 | 1;
   /** 這一季的第幾天 */
   on: number;
   likes: ItemId[];
@@ -59,10 +61,14 @@ export interface FestivalInfo {
 }
 
 export const FESTIVALS: Record<FestivalId, FestivalInfo> = {
-  sakura: { name: '櫻花祭', icon: '🌸', season: 'spring', on: 5, likes: ['matcha', 'cake', 'berryShake'], news: '櫻花祭！客人變多，抹茶和草莓甜點最搶手' },
-  fireworks: { name: '夏日煙火祭', icon: '🎆', season: 'summer', on: 5, likes: ['lemonade', 'bubbleTea', 'iceCream'], news: '晚上有煙火！客人變多，冰涼的最好賣' },
-  halloween: { name: '萬聖節', icon: '🎃', season: 'autumn', on: 5, likes: ['pie', 'mocha', 'cupcake'], news: '萬聖節！客人變多，南瓜色的派和摩卡最受歡迎' },
-  christmas: { name: '聖誕節', icon: '🎄', season: 'winter', on: 5, likes: ['cookie', 'latte', 'cake'], news: '聖誕快樂！客人變多，餅乾和蛋糕賣得最好' },
+  sakura: { name: '櫻花祭', icon: '🌸', season: 'spring', year: 0, on: 5, likes: ['matcha', 'cake', 'berryShake'], news: '櫻花祭！客人變多，抹茶和草莓甜點最搶手' },
+  fireworks: { name: '夏日煙火祭', icon: '🎆', season: 'summer', year: 0, on: 5, likes: ['lemonade', 'bubbleTea', 'iceCream'], news: '晚上有煙火！客人變多，冰涼的最好賣' },
+  halloween: { name: '萬聖節', icon: '🎃', season: 'autumn', year: 0, on: 5, likes: ['pie', 'mocha', 'cupcake'], news: '萬聖節！客人變多，南瓜色的派和摩卡最受歡迎' },
+  christmas: { name: '聖誕節', icon: '🎄', season: 'winter', year: 0, on: 5, likes: ['cookie', 'latte', 'cake'], news: '聖誕快樂！客人變多，餅乾和蛋糕賣得最好' },
+  lantern: { name: '元宵燈會', icon: '🏮', season: 'spring', year: 1, on: 5, likes: ['bubbleTea', 'matcha', 'pudding', 'dorayaki'], news: '元宵燈會！整條街掛滿燈籠，圓滾滾的珍珠和布丁最應景' },
+  dragonboat: { name: '端午節', icon: '🐲', season: 'summer', year: 1, on: 5, likes: ['fruitTea', 'lemonade', 'croissant', 'scone'], news: '端午節！划完龍舟的客人都來了，清涼的茶和現烤麵包最搶手' },
+  moon: { name: '中秋節', icon: '🥮', season: 'autumn', year: 1, on: 5, likes: ['fruitTea', 'pie', 'americano', 'starMousse'], news: '中秋節！大家烤肉賞月，圓圓的派配水果茶剛剛好' },
+  newyear: { name: '跨年夜', icon: '🎇', season: 'winter', year: 1, on: 5, likes: ['macchiato', 'berryShake', 'donut', 'puffTower'], news: '跨年夜！大家等著一起倒數，熱鬧的甜點和奶昔賣得最好' },
 };
 export const FESTIVAL_IDS = Object.keys(FESTIVALS) as FestivalId[];
 
@@ -72,13 +78,15 @@ export const FESTIVAL_SPENDING = 1.15;
 /** 客人點天氣或節日推薦餐點的機會 */
 export const LIKE_CHANCE = 0.45;
 
+/** 第幾年，從 0 開始 */
+export const yearOf = (day: number): number => Math.floor((day - 1) / YEAR_DAYS);
 export const seasonOf = (day: number): Season => SEASON_IDS[Math.floor((day - 1) / SEASON_DAYS) % 4]!;
 /** 這一季的第幾天，從 1 開始 */
 export const dayOfSeason = (day: number): number => ((day - 1) % SEASON_DAYS) + 1;
 
 export function festivalOf(day: number): FestivalId | null {
   const season = seasonOf(day);
-  return FESTIVAL_IDS.find((id) => FESTIVALS[id].season === season && FESTIVALS[id].on === dayOfSeason(day)) ?? null;
+  return FESTIVAL_IDS.find((id) => FESTIVALS[id].season === season && FESTIVALS[id].year === yearOf(day) % 2 && FESTIVALS[id].on === dayOfSeason(day)) ?? null;
 }
 
 /** 固定的亂數：同一天永遠一樣 */

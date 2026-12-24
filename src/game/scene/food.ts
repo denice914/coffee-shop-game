@@ -5,6 +5,7 @@ import type { Tier, Tiers } from '../tiers.ts';
 import type { WareId } from '../ware.ts';
 import { cupBadge } from './brand.ts';
 import { FANCY, type Badge } from './food-fancy.ts';
+import { LEARNED } from './food-learned.ts';
 import { Shape } from './shape.ts';
 import { CUP_TOP, badgeSpot, currentWare, onMat, setWare, wareCup, warePlate, wareTray, wareDirty } from './ware.ts';
 
@@ -41,6 +42,7 @@ const heart = (s: Shape, y: number): Shape =>
 const HOT: readonly ItemId[] = ['americano', 'matcha', 'latte', 'cappuccino', 'mocha'];
 
 const MODELS: Record<ItemId, () => Shape> = {
+  ...LEARNED,
   americano: () => cup('#ff5d73', '#5a2a14'),
   matcha: () =>
     cup('#fff6e0', '#8fd14f').ball(0.045, 0.008, 0.035, '#f6ffe6', { at: [0, 0.2, 0] }),

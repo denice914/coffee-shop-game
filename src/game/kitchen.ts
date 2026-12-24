@@ -128,6 +128,14 @@ export const NEEDS: Record<ItemId, Amounts> = {
   pie: { pies: 1 },
   waffle: { batter: 1, butter: 1 },
   pancake: { batter: 1, egg: 1 },
+  tiramisu: { ground: 1, sponge: 1, cream: 1 },
+  macaron: { egg: 1, sugar: 1, cream: 1 },
+  fruitTart: { cookies: 1, cream: 1, fruit: 1 },
+  scone: { dough: 1, butter: 1, berry: 1 },
+  dorayaki: { batter: 1, cream: 1 },
+  canele: { batter: 1, egg: 1, caramel: 1 },
+  starMousse: { cream: 1, choco: 1 },
+  puffTower: { dough: 1, cream: 1, caramel: 1 },
 };
 
 const amountsOf = (needs: Amounts) => Object.entries(needs) as [StuffId, number][];
@@ -161,6 +169,13 @@ function usedOn(day: number): { stuff: Set<StuffId>; machines: Set<MachineId> } 
   for (const item of menuOf(day)) chainOf(NEEDS[item], all.stuff, all.machines);
   usedCache.set(day, all);
   return all;
+}
+
+/** 這道點心要用的原料、備料和機器，這一天是不是都有了 */
+export function canCook(item: ItemId, day: number): boolean {
+  const used = usedOn(day);
+  const { stuff, machines } = chainOf(NEEDS[item]);
+  return [...stuff].every((id) => used.stuff.has(id)) && [...machines].every((id) => used.machines.has(id));
 }
 
 /** 跟著菜單出現的機器 */

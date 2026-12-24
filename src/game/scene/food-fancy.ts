@@ -2,6 +2,7 @@
 // 尺寸和 food.ts 一樣：原點在桌面，半徑大約 0.2、高度最多 0.42。
 import { MENU, type ItemId } from '../menu.ts';
 import { FANCY_SWEETS } from './food-fancy-sweets.ts';
+import { LEARNED_FANCY } from './food-learned.ts';
 import { BROWN, GOLD, RED, WHITE, berry, donut, mint, petals, slice, spoon, straw, swirl, tray, turn, umbrella, type Dish } from './food-parts.ts';
 import { Shape } from './shape.ts';
 import { around, bow, plate as flat, star } from './tailor.ts';
@@ -294,4 +295,4 @@ const DRINKS = {
   ],
 } satisfies Record<DrinkId, [Dish, Dish]>;
 
-export const FANCY: Record<ItemId, [Dish, Dish]> = { ...DRINKS, ...FANCY_SWEETS };
+export const FANCY: Record<ItemId, [Dish, Dish]> = { ...DRINKS, ...FANCY_SWEETS, ...LEARNED_FANCY };

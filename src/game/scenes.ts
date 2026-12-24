@@ -2,7 +2,8 @@
 // 位置以舞台中心為準（單位約等於公尺）：x 往右、y 往鏡頭。a 是故事裡的第一位熟客，b 是第二位。
 import type { EmoteId } from './emotes.ts';
 import type { GuestId } from './guests.ts';
-import type { ItemId } from './menu.ts';
+import { MENU, type ItemId } from './menu.ts';
+import { LESSONS, lessonTitle } from './recipes.ts';
 import type { Act, Mood } from './scene/people.ts';
 import type { PetMood } from './scene/pets.ts';
 import { CHAPTERS, STORIES, type StoryId } from './stories.ts';
@@ -15,7 +16,7 @@ export type PropId =
   | 'easel' | 'drawing' | 'papers' | 'manuscript' | 'cover' | 'signing'
   | 'crate' | 'telescope' | 'projector'
   | 'laptop' | 'pancakes' | 'podium' | 'micStand' | 'camera'
-  | 'invitation' | 'stroller' | 'bookstack' | 'original' | 'kittens' | 'album' | 'lightStick';
+  | 'recipe' | 'mixing' | 'invitation' | 'stroller' | 'bookstack' | 'original' | 'kittens' | 'album' | 'lightStick';
 
 export type Fx = 'confetti' | 'hearts' | 'sparkle' | 'stars' | 'meteors';
 export type Sound = 'boing' | 'sparkle' | 'hello' | 'cat' | 'clap' | 'shutter' | 'song';
@@ -339,7 +340,26 @@ const AFTER_SCRIPTS: Record<StoryId, [Script, Script, Script]> = {
 /** 要演的一齣戲：故事的某一章，或打烊後的大合照。傳給朋友的手機也用這個格式 */
 export type Programme =
   | { kind: 'story'; story: StoryId; chapter: number; crowd: GuestId[] }
-  | { kind: 'photo'; icon: string; title: string; text: string; crowd: GuestId[] };
+  | { kind: 'photo'; icon: string; title: string; text: string; crowd: GuestId[] }
+  /** 打烊後熟客教店長做拿手點心 */
+  | { kind: 'lesson'; guest: GuestId; crowd: GuestId[] };
+
+/** 教點心：拿出食譜、一起攪拌、端出成品。a 是熟客，b 是店長 */
+function lessonScene(guest: GuestId): Scene {
+  const { item, lines } = LESSONS[guest];
+  const run = guest === 'runner';
+  return {
+    icon: '📜',
+    title: `${lessonTitle(guest)}：${MENU[item].name}`,
+    light: 'night',
+    audience: false,
+    beats: [
+      { text: lines[0], seconds: 4, a: { from: [-4.6, 0], to: L, ...(run && { run: true as const }), act: 'carry', mood: 'happy', talk: true }, b: { from: R, to: R, act: 'gasp', mood: 'wow', icon: '❔' }, props: { recipe: 'a' }, sound: 'sparkle' },
+      { text: lines[1], seconds: 4, a: { to: [-0.75, 0], act: 'work', mood: 'smile', talk: true, icon: '💡' }, b: { to: [0.75, 0], act: 'work', mood: guest === 'blogger' ? 'worried' : 'calm' }, props: { recipe: null, mixing: [0, 0.2] } },
+      { text: lines[2], seconds: 4.4, a: { to: L, act: 'clap', mood: 'laugh', talk: true, icon: '💗' }, b: { to: R, act: 'carry', mood: 'love', hold: item, face: 'front' }, props: { mixing: null }, fx: 'confetti', sound: 'clap', close: true },
+    ],
+  };
+}
 
 const CHAPTER_NAMES = ['第一章', '第二章', '第三章'];
 
@@ -357,6 +377,7 @@ export function sceneOf(programme: Programme): Scene {
       ],
     };
   }
+  if (programme.kind === 'lesson') return lessonScene(programme.guest);
   const { icon, title, finale, after } = STORIES[programme.story];
   const later = programme.chapter - CHAPTERS;
   if (later >= 0) return { icon: '🌷', title: `${title}・後來：${after[later]!.title}`, audience: later === after.length - 1, later: true, ...AFTER_SCRIPTS[programme.story][later]! };
@@ -369,5 +390,5 @@ export function sceneOf(programme: Programme): Scene {
   };
 }
 
-/** 這齣戲的兩位主角；大合照沒有主角 */
-export const starsOf = (programme: Programme): [GuestId, GuestId] | null => (programme.kind === 'story' ? STORIES[programme.story].pair : null);
+/** 這齣戲的主角；教點心時另一位是店長，大合照沒有主角 */
+export const starsOf = (programme: Programme): readonly GuestId[] => (programme.kind === 'story' ? STORIES[programme.story].pair : programme.kind === 'lesson' ? [programme.guest] : []);

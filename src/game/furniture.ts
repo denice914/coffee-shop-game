@@ -32,7 +32,8 @@ export const WALL_LIFT = 1.15;
 
 /** 達成目標才能免費領的家具 */
 export interface Goal {
-  kind: 'served' | 'days' | 'level' | 'stars' | 'sold' | 'story' | 'dream' | 'minis';
+  /** trader：只有旅行商人會帶來賣，家具商店買不到 */
+  kind: 'served' | 'days' | 'level' | 'stars' | 'sold' | 'story' | 'dream' | 'minis' | 'trader';
   count: number;
   /** kind 是 story 時：哪一個熟客故事要演完幾段 */
   story?: StoryId;
@@ -1526,6 +1527,32 @@ const KEEPSAKES = {
 } satisfies Record<string, Furniture>;
 
 export type KeepsakeKind = keyof typeof KEEPSAKES;
+
+const TRADED: Goal = { kind: 'trader', count: 1 };
+/** 旅行商人每週帶來的獨家家具，外形在 scene/trader-goods.ts */
+const TRADER = {
+  elephantSeat: seat('大象轎座', '🐘', 1500, 18, TRADED),
+  parasolDining: dining('紙傘桌椅', '☂️', 1450, 18, TRADED),
+  peacockRug: { ...rug('孔雀開屏毯', '🦚', 2.6, 2.1, 520, 8), sale: { category: 'rug', price: 520, goal: TRADED } },
+  baobab: thing('plant', '猴麵包樹', '🌳', [0.95, 0.95, 1.7], 650, 10, TRADED),
+  clogPlanter: thing('plant', '大木鞋花盆', '👞', [0.8, 1, 0.95], 560, 9, TRADED),
+  mosaicLamps: thing('lamp', '馬賽克彩燈', '🏮', [1.05, 0.6, 1.95], 780, 11, TRADED),
+  genieLamp: thing('lamp', '神燈精靈燈', '🧞', [1.05, 0.6, 1.8], 860, 12, TRADED),
+  matryoshka: thing('toy', '俄羅斯娃娃一家', '🪆', [1.3, 0.7, 1], 900, 13, TRADED),
+  moai: thing('toy', '摩艾石像', '🗿', [1.2, 0.8, 1.6], 1100, 15, TRADED),
+  sphinxCat: thing('toy', '貓咪人面獅身像', '🐈', [1.3, 0.95, 1.05], 1050, 15, TRADED),
+  carnivalMasks: wall('嘉年華面具', '🎭', [1.25, 1.2], 580, 8, TRADED),
+  cuckooClock: { ...wall('布穀鳥咕咕鐘', '🕰️', [0.8, 1.2], 620, 9, TRADED), motion: { kind: 'bob', at: [0, 0.82, 0.2], speed: 2.4 } },
+  luckyCat: { ...counter('招財貓', '🐱', [0.36, 0.3, 0.55], 450, 6, TRADED), motion: { kind: 'rock', at: [0.13, 0.24, 0.05], speed: 3 } },
+  snowGlobe: counter('環遊世界雪花球', '🔮', [0.4, 0.4, 0.45], 420, 6, TRADED),
+  pyramidBed: petcare('金字塔貓窩', '🔺', [1, 1, 0.9], 700, 10, 'cat', [[0, 0.17, 0.24]], TRADED),
+  yurtBed: petcare('蒙古包狗窩', '⛺', [1.3, 1.25, 0.85], 740, 10, 'dog', [[0, 0.18, 0.2]], TRADED),
+  travelBalloon: big('環遊世界熱氣球', '🎈', [1.3, 1.3, 2.4], 3900, 28, { kind: 'bob', at: [0, 0.32, 0], speed: 1.1 }, TRADED),
+  puppetTheatre: big('旋轉木偶劇場', '🤴', [1.65, 0.75, 2.3], 3800, 28, { kind: 'spin', at: [0, 0.69, 0], speed: 0.9 }, TRADED),
+} satisfies Record<string, Furniture>;
+export type TraderKind = keyof typeof TRADER;
+export const TRADER_KINDS = Object.keys(TRADER) as TraderKind[];
+export const isTraded = (kind: ItemKind): kind is TraderKind => Object.hasOwn(TRADER, kind);
 export type WestKind = keyof typeof WEST;
 export type SweetPlusKind = keyof typeof SWEETS_PLUS;
 export type StarPlusKind = keyof typeof STARS_PLUS;
@@ -1568,10 +1595,10 @@ export type PandaKind = keyof typeof PANDA;
 export type ChocolateKind = keyof typeof CHOCOLATE;
 export type UnicornKind = keyof typeof UNICORN;
 export type FishingKind = keyof typeof FISHING;
-export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind | SweetPlusKind | StarPlusKind | ForestPlusKind | TeaPlusKind | SkyPlusKind | GardenPlusKind | WinterPlusKind | MagicPlusKind | OceanPlusKind | RetroPlusKind | CircusPlusKind | SpacePlusKind | ChinesePlusKind | JunglePlusKind | ToyboxPlusKind | LibraryPlusKind | DesertPlusKind | SteamPlusKind | FarmPlusKind | MusicPlusKind | DinoPlusKind | TikiPlusKind | PalacePlusKind | NordicPlusKind | SpookyPlusKind | SportsPlusKind | ArtPlusKind | BakeryPlusKind | RobotPlusKind | WestPlusKind | HoneyKind | PolarKind | FruitKind | TrainKind | ArcadeKind | CampingKind | PandaKind | ChocolateKind | UnicornKind | FishingKind | KeepsakeKind;
+export type SaleKind = SweetKind | StarKind | ForestKind | TeaKind | SkyKind | GardenKind | WinterKind | MagicKind | OceanKind | RetroKind | CircusKind | SpaceKind | ChineseKind | JungleKind | ToyboxKind | LibraryKind | DesertKind | SteamKind | FarmKind | MusicKind | DinoKind | TikiKind | PalaceKind | NordicKind | SpookyKind | SportsKind | ArtKind | BakeryKind | RobotKind | WestKind | SweetPlusKind | StarPlusKind | ForestPlusKind | TeaPlusKind | SkyPlusKind | GardenPlusKind | WinterPlusKind | MagicPlusKind | OceanPlusKind | RetroPlusKind | CircusPlusKind | SpacePlusKind | ChinesePlusKind | JunglePlusKind | ToyboxPlusKind | LibraryPlusKind | DesertPlusKind | SteamPlusKind | FarmPlusKind | MusicPlusKind | DinoPlusKind | TikiPlusKind | PalacePlusKind | NordicPlusKind | SpookyPlusKind | SportsPlusKind | ArtPlusKind | BakeryPlusKind | RobotPlusKind | WestPlusKind | HoneyKind | PolarKind | FruitKind | TrainKind | ArcadeKind | CampingKind | PandaKind | ChocolateKind | UnicornKind | FishingKind | KeepsakeKind | TraderKind;
 export type ItemKind = BaseKind | SaleKind;
 
-const FULL_SIZE: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS, ...CIRCUS_PLUS, ...SPACE_PLUS, ...CHINESE_PLUS, ...JUNGLE_PLUS, ...TOYBOX_PLUS, ...LIBRARY_PLUS, ...DESERT_PLUS, ...STEAM_PLUS, ...FARM_PLUS, ...MUSIC_PLUS, ...DINO_PLUS, ...TIKI_PLUS, ...PALACE_PLUS, ...NORDIC_PLUS, ...SPOOKY_PLUS, ...SPORTS_PLUS, ...ART_PLUS, ...BAKERY_PLUS, ...ROBOT_PLUS, ...WEST_PLUS, ...HONEY, ...POLAR, ...FRUIT, ...TRAIN, ...ARCADE, ...CAMPING, ...PANDA, ...CHOCOLATE, ...UNICORN, ...FISHING, ...KEEPSAKES };
+const FULL_SIZE: Record<ItemKind, Furniture> = { ...BASE, ...SWEETS, ...STARS_SET, ...FOREST , ...TEA , ...SKY , ...GARDEN , ...WINTER , ...MAGIC , ...OCEAN , ...RETRO, ...CIRCUS, ...SPACE, ...CHINESE, ...JUNGLE, ...TOYBOX, ...LIBRARY, ...DESERT, ...STEAM, ...FARM, ...MUSIC, ...DINO, ...TIKI, ...PALACE, ...NORDIC, ...SPOOKY, ...SPORTS, ...ART, ...BAKERY, ...ROBOT, ...WEST, ...SWEETS_PLUS, ...STARS_PLUS, ...FOREST_PLUS, ...TEA_PLUS, ...SKY_PLUS, ...GARDEN_PLUS, ...WINTER_PLUS, ...MAGIC_PLUS, ...OCEAN_PLUS, ...RETRO_PLUS, ...CIRCUS_PLUS, ...SPACE_PLUS, ...CHINESE_PLUS, ...JUNGLE_PLUS, ...TOYBOX_PLUS, ...LIBRARY_PLUS, ...DESERT_PLUS, ...STEAM_PLUS, ...FARM_PLUS, ...MUSIC_PLUS, ...DINO_PLUS, ...TIKI_PLUS, ...PALACE_PLUS, ...NORDIC_PLUS, ...SPOOKY_PLUS, ...SPORTS_PLUS, ...ART_PLUS, ...BAKERY_PLUS, ...ROBOT_PLUS, ...WEST_PLUS, ...HONEY, ...POLAR, ...FRUIT, ...TRAIN, ...ARCADE, ...CAMPING, ...PANDA, ...CHOCOLATE, ...UNICORN, ...FISHING, ...KEEPSAKES, ...TRADER };
 
 /** 店裡的人、寵物和落地家具一起縮小一點，座位之間才有空隙。吧台、機器、牆面和吧台上的東西維持原來的大小 */
 export const SHOP_SCALE = 0.91;
@@ -1631,6 +1658,7 @@ export const STYLES = {
   unicorn: { name: '🦄 獨角獸夢幻', kinds: Object.keys(UNICORN) as SaleKind[] },
   fishing: { name: '🎣 釣魚碼頭', kinds: Object.keys(FISHING) as SaleKind[] },
   keepsake: { name: '💞 故事、夢和扭蛋', kinds: Object.keys(KEEPSAKES) as SaleKind[] },
+  trader: { name: '🐫 旅行商人', kinds: TRADER_KINDS as SaleKind[] },
 };
 export type StyleId = keyof typeof STYLES;
 export const SALE_KINDS = Object.values(STYLES).flatMap((style) => style.kinds);

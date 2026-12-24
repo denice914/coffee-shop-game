@@ -9,6 +9,9 @@ import type { GearId } from './gear.ts';
 import type { WareId } from './ware.ts';
 import { performer, showNow, type PerformerId } from './shows.ts';
 import { STAGE_TOP, bandStage } from './scene/performers.ts';
+import { GREETINGS, isTraderDay } from './merchant.ts';
+import { traderCart } from './scene/merchant.ts';
+import { Pet } from './scene/pets.ts';
 import { CASES, type MiniId } from './capsules.ts';
 import { setMinis } from './scene/minis.ts';
 import { KINDS, SHOP_SCALE, type ItemKind, type PlayKind } from './furniture.ts';
@@ -64,7 +67,7 @@ import type { Place as AwardPlace } from './contest.ts';
 import { Sharpness, finest } from './sharp.ts';
 import { GRADES, gradeColor, gradeShader, savedGrade } from './grades.ts';
 
-export type Hit = { kind: 'menu'; station: StationId } | { kind: 'machine'; machine: MachineId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | { kind: 'sit'; seat: number } | Action;
+export type Hit = { kind: 'menu'; station: StationId } | { kind: 'machine'; machine: MachineId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | { kind: 'sit'; seat: number } | { kind: 'trader' } | Action;
 
 /** 兩個人站得比這個近，畫面上就往旁邊讓一點；最多讓 SPREAD_MAX */
 const SPREAD = 0.62;
@@ -731,9 +734,10 @@ export class View {
     // 後來的幾段，照那時候的樣子打扮；嬰兒車是台上的道具
     const then = programme.kind === 'story' ? programme.chapter : 0;
     const dressed = (id: GuestId): Look => ({ ...REGULARS[id].look, ...lookAfter(id, then), prop: undefined });
-    const pair = stars && ([dressed(stars[0]), dressed(stars[1])] as [Look, Look]);
+    const [first, second] = stars;
+    const pair: [Look, Look] | null = first ? [dressed(first), second ? dressed(second) : this.playerLook(state.players[0]!.id)] : null;
     const staff = this.everyone ? [this.dressed('drink'), this.dressed('dessert')] : [];
-    this.onStage = new Set([...(stars ?? []), ...programme.crowd]);
+    this.onStage = new Set([...stars, ...programme.crowd]);
     this.overlay.stage(true);
     this.later = [];
     this.theatre = new Theatre(scene, { pair, crowd: [...players, ...staff, ...looks(programme.crowd)], pets: this.everyone ? (state.shop.pets ?? []) : [], petWear: state.shop.petWear }, this.stage.layout, (at, height, icon) => this.overlay.cue(at, height, icon));
@@ -904,6 +908,67 @@ export class View {
     band.person.animate(this.time, now.playing ? { act: play, mood: Math.sin(this.time * 0.7) > 0 ? 'happy' : 'smile', sway: true } : { act: bowing ? 'bow' : greeting ? 'wave' : undefined, mood: 'smile', talk: greeting, since: this.time - band.since });
   }
 
+  /** 右邊人行道哪些位置（z）今天有小舞台或旅行商人；商人排在最後 */
+  private outside(state: GameState): number[] {
+    const show = state.phase === 'open' && state.show !== null && !this.stage.layout.terrace;
+    return [...(show ? [PAVEMENT] : []), ...(isTraderDay(state.day) ? [show ? PAVEMENT - 2.7 : PAVEMENT] : [])];
+  }
+
+  /** 旅行商人的攤車：每週來一天，打烊後還在 */
+  private trader: { root: THREE.Group; person: Person; pet: Pet; waved: number } | null = null;
+
+  private updateTrader(state: GameState): void {
+    if (!isTraderDay(state.day) || this.arranging || this.dreaming) {
+      if (!this.trader) return;
+      const { root, person } = this.trader;
+      this.scene.remove(root);
+      root.traverse((o) => o instanceof THREE.Mesh && !within(person, o) && o.geometry.dispose());
+      person.dispose();
+      this.trader = null;
+      return;
+    }
+    if (!this.trader) {
+      const { solid: wood, lit } = traderCart();
+      const person = shopPerson({ face: 'boy', hair: 'boy', body: 'vivi', costume: 'trader', skin: 'wheat' });
+      const pet = new Pet('alpaca');
+      const root = new THREE.Group();
+      root.add(wood.mesh(), new THREE.Mesh(lit.geometry(), BULBS), person, pet);
+      person.position.set(-0.28, 0.02, 0.72);
+      pet.position.set(0.5, 0.02, 0.78);
+      pet.rotation.y = -0.45;
+      pet.scale.setScalar(SHOP_SCALE);
+      this.scene.add(root);
+      this.trader = { root, person, pet, waved: -9 };
+    }
+    const { root, person, pet, waved } = this.trader;
+    root.position.set(this.stage.layout.outer + 0.95, -0.3, this.outside(state).at(-1)!);
+    root.rotation.y = -0.3;
+    const greeting = this.time - waved < 2 || Math.sin(this.time * 0.55) > 0.72;
+    person.animate(this.time, { act: greeting ? 'wave' : undefined, mood: greeting ? 'happy' : 'smile', sway: true });
+    pet.animate(this.time, this.time - waved < 2 ? 'happy' : 'stand');
+  }
+
+  /** 店外有演奏、商人或節日擺設時，鏡頭拉遠一點點，小店面才不會被切到畫面外 */
+  private visitors: [number, number, number][] = [];
+  private showVisitors(festival: boolean): void {
+    const { layout } = this.stage;
+    const spots = [this.band && !layout.terrace ? this.band.root : null, this.trader?.root ?? null].flatMap((root): [number, number, number][] => (root ? [[root.position.x, 0, root.position.z]] : []));
+    if (spots.length === 0 && festival) spots.push([layout.outer + 0.9, 0, PAVEMENT]);
+    if (spots.join() === this.visitors.join() || this.theatre || this.seat) return;
+    this.visitors = spots;
+    this.frameRoom();
+  }
+
+  /** 點了商人：揮揮手、說一句話 */
+  greetTrader(): string {
+    if (this.trader) {
+      this.trader.waved = this.time;
+      const { x, z } = this.trader.root.position;
+      for (const icon of ['👋', '🐪']) this.overlay.emote({ x: x + (Math.random() - 0.5) * 0.6, y: z + 0.4 }, 1.9 + Math.random() * 0.3, icon);
+    }
+    return GREETINGS[Math.floor(Math.random() * GREETINGS.length)]!;
+  }
+
   /** 打烊時先把開店會用到的畫面程式（客人、水攤、外送箱）準備好，開店那一下才不會卡 */
   warm(): void {
     this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
@@ -947,7 +1012,7 @@ export class View {
     const calm = this.arranging || this.dreaming !== null;
     this.stage.place.root.visible = !this.dreamland;
     this.dreamland?.update(this.time);
-    this.weather.set(calm ? 'sunny' : today.weather, calm ? null : today.festival, this.stage.layout, this.arranging ? null : state.theme, state.phase === 'open' && state.show !== null);
+    this.weather.set(calm ? 'sunny' : today.weather, calm ? null : today.festival, this.stage.layout, this.arranging ? null : state.theme, this.outside(state));
     const open = state.phase === 'open' && !this.arranging;
     const { theatre } = this;
     if (theatre) this.lighting(theatre.light !== 'day', 'sunny', theatre.light === 'day' ? 0.2 : null, theatre.light === 'dark');
@@ -958,6 +1023,8 @@ export class View {
       this.crew.update(state, dt, this.time);
       this.updateShows(dt);
       this.updateBand(state, dt);
+      this.updateTrader(state);
+      this.showVisitors(!calm && today.festival !== null);
       this.weather.update(dt, this.time);
     }
     if (state.theme !== this.theme) {
@@ -1019,6 +1086,7 @@ export class View {
       [0.2, 1.9, 1.4], [0.2, 0, front], [2.4, 3.6, 0], [width - 1.4, 3.4, 0], [width - 0.9, 0.7, 1.3],
       ...tables.flatMap((t) => [[t.x + 0.8, 0, t.y + 0.85], [t.x - 0.8, 0, t.y + 0.85]] as const),
       ...toys,
+      ...(this.arranging ? [] : this.visitors.map(([x, , z]) => [x + 0.75, 0, z] as const)),
       ...(this.arranging ? ([[outer - 0.1, 0, depth - 0.1], [0.1, 0, depth - 0.1]] as const) : []),
     ] as const;
     // 布置時上方有工具列，多留一點空間。
@@ -2002,6 +2070,10 @@ export class View {
       const sofa = chair(t);
       test({ kind: 'sit', seat }, sofa.x - 0.45, sofa.x + 0.45, t.y - 0.42, t.y + 0.42, 0.95);
     });
+    if (this.trader) {
+      const { x, z } = this.trader.root.position;
+      test({ kind: 'trader' }, x - 0.95, x + 0.95, z - 0.6, z + 1.1, 1.9);
+    }
     if (best) return best;
     const { x, y } = this.floorAt(clientX, clientY);
     if (x < 0 || y < 0 || x > outer || y > depth) return null;
@@ -2059,10 +2131,14 @@ function moveShow(root: THREE.Group, { x, y, flip }: Item, kind: PlayKind, k: nu
   }
 }
 
+/** 右邊人行道最空的地方：小舞台和旅行商人的攤車停在這裡；兩個都來的那天，商人停後面一點 */
+const PAVEMENT = 7.1;
+
 /** 店裡的人和家具一樣縮小一點；試衣間和演故事時維持原來的大小 */
 /** 演奏的小舞台放哪裡，每種手機都看得到：平常在右邊人行道；有露台的店放在露台後面那塊空地 */
-const bandAt = ({ width, outer, terrace }: Layout): [number, number, number] => (terrace ? [width + 2.3, -0.3, 2.2] : [outer + 0.86, -0.3, 7.1]);
+const bandAt = ({ width, outer, terrace }: Layout): [number, number, number] => (terrace ? [width + 2.3, -0.3, 2.2] : [outer + 0.86, -0.3, PAVEMENT]);
 const BULBS = new THREE.MeshBasicMaterial({ vertexColors: true });
+const within = (parent: THREE.Object3D, o: THREE.Object3D): boolean => o === parent || (o.parent !== null && within(parent, o.parent));
 
 function shopPerson(look: Look): Person {
   const person = new Person(look, 'shop');

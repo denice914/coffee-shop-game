@@ -1,7 +1,7 @@
 // 每週比賽：每 7 天打烊後，輪流辦咖啡飲品大賽和甜點評比。挑一道參賽、做拉花或擺盤，
 // 三位評審各給 10 分。得獎拿獎金，獎盃擺在店裡，路過的人更願意進來。
 
-import { MENU, itemsFor, type ItemId, type StationId } from './menu.ts';
+import { MENU, isTaught, itemsFor, type ItemId, type StationId } from './menu.ts';
 import { BEANS, isCoffee, type BeanId } from './beans.ts';
 
 export const CONTEST_EVERY = 7;
@@ -19,12 +19,12 @@ export const contestKind = (day: number): StationId => (Math.floor(day / CONTEST
 // ---------- 口味主題 ----------
 
 export const FLAVOURS = {
-  fruity: { name: '水果風味', icon: '🍓', items: ['fruitTea', 'lemonade', 'berryShake', 'cake', 'pie', 'iceCream'] },
-  milky: { name: '濃濃奶香', icon: '🥛', items: ['matcha', 'latte', 'bubbleTea', 'cappuccino', 'pudding', 'iceCream', 'pancake'] },
-  coffee: { name: '咖啡香', icon: '☕', items: ['americano', 'latte', 'cappuccino', 'mocha', 'macchiato'] },
-  sweet: { name: '甜蜜蜜', icon: '🍯', items: ['bubbleTea', 'berryShake', 'mocha', 'macchiato', 'pudding', 'donut', 'cupcake', 'iceCream', 'waffle'] },
-  baked: { name: '剛出爐', icon: '🥐', items: ['cookie', 'croissant', 'pie', 'waffle', 'pancake', 'cupcake', 'cake'] },
-  cute: { name: '可愛造型', icon: '🎀', items: ['bubbleTea', 'berryShake', 'donut', 'cupcake', 'iceCream', 'cake'] },
+  fruity: { name: '水果風味', icon: '🍓', items: ['fruitTea', 'lemonade', 'berryShake', 'cake', 'pie', 'iceCream', 'fruitTart', 'scone'] },
+  milky: { name: '濃濃奶香', icon: '🥛', items: ['matcha', 'latte', 'bubbleTea', 'cappuccino', 'pudding', 'iceCream', 'pancake', 'tiramisu', 'puffTower', 'starMousse'] },
+  coffee: { name: '咖啡香', icon: '☕', items: ['americano', 'latte', 'cappuccino', 'mocha', 'macchiato', 'tiramisu'] },
+  sweet: { name: '甜蜜蜜', icon: '🍯', items: ['bubbleTea', 'berryShake', 'mocha', 'macchiato', 'pudding', 'donut', 'cupcake', 'iceCream', 'waffle', 'canele', 'macaron', 'puffTower'] },
+  baked: { name: '剛出爐', icon: '🥐', items: ['cookie', 'croissant', 'pie', 'waffle', 'pancake', 'cupcake', 'cake', 'scone', 'canele', 'dorayaki', 'fruitTart'] },
+  cute: { name: '可愛造型', icon: '🎀', items: ['bubbleTea', 'berryShake', 'donut', 'cupcake', 'iceCream', 'cake', 'macaron', 'dorayaki', 'starMousse'] },
 } as const satisfies Record<string, { name: string; icon: string; items: readonly ItemId[] }>;
 
 export type FlavourId = keyof typeof FLAVOURS;
@@ -38,8 +38,8 @@ export function themeOf(day: number, entries: ItemId[]): FlavourId {
   return list[Math.floor(day / CONTEST_EVERY) % list.length]!;
 }
 
-/** 可以參賽的餐點：這個吧台已經解鎖的 */
-export const entriesOf = (day: number): ItemId[] => itemsFor(contestKind(day), day);
+/** 可以參賽的餐點：這個吧台已經解鎖的，加上跟熟客學會的 */
+export const entriesOf = (day: number, learned: readonly ItemId[] = []): ItemId[] => itemsFor(contestKind(day), day, learned);
 
 // ---------- 評分 ----------
 
@@ -96,7 +96,7 @@ export function judge(entry: Entry): { judges: Judge[]; total: number; place: Pl
   const { item, theme, bean, grade, cup, practice, stars, luck } = entry;
   const kind = MENU[item].station;
   const all = itemsFor(kind, 999);
-  const rank = all.indexOf(item) / Math.max(1, all.length - 1);
+  const rank = isTaught(item) ? 1 : all.indexOf(item) / Math.max(1, all.length - 1);
   const themed = hasFlavour(theme, item);
   const beanBonus = isCoffee(item) ? Math.min(3, Math.round(BEANS[bean].price / 1300)) : 0;
   const tasteLines = [`${MENU[item].name}的基本分 ${5 + Math.round(rank * 2)}`, ...(themed ? [`符合主題「${FLAVOURS[theme].name}」+2`] : []), ...(beanBonus > 0 ? [`${BEANS[bean].name}豆 +${beanBonus}`] : [])];

@@ -82,12 +82,13 @@ export type BuildId = keyof typeof BUILDS;
 export const BUILD_IDS = Object.keys(BUILDS) as BuildId[];
 
 export type Slot = 'hat' | 'glasses' | 'back';
+export const SLOT_NAMES: Record<Slot, string> = { hat: '頭飾', glasses: '眼鏡', back: '背飾' };
 
 export interface Accessory {
   slot: Slot;
   name: string;
   price: number;
-  /** 跟著哪一套服裝附贈，不單獨賣 */
+  /** 跟著哪一套服裝附贈，不單獨賣；trader 是只有旅行商人會帶來賣 */
   set?: string;
 }
 
@@ -166,11 +167,23 @@ export const ACCESSORIES = {
   anchor: { slot: 'back', name: '大船錨', price: 700 },
   grapes: { slot: 'back', name: '葡萄背包', price: 700 },
   broom: { slot: 'back', name: '飛天掃帚', price: 900 },
+  lanternHat: { slot: 'hat', name: '元宵燈籠帽', price: 900, set: 'trader' },
+  zongziHat: { slot: 'hat', name: '粽子帽', price: 800, set: 'trader' },
+  pomeloHat: { slot: 'hat', name: '柚子帽', price: 800, set: 'trader' },
+  countdownHat: { slot: 'hat', name: '跨年星星高帽', price: 1000, set: 'trader' },
+  fez: { slot: 'hat', name: '流蘇圓筒帽', price: 800, set: 'trader' },
+  featherHat: { slot: 'hat', name: '冒險家羽毛帽', price: 1000, set: 'trader' },
+  featherMask: { slot: 'glasses', name: '嘉年華羽毛面具', price: 900, set: 'trader' },
+  snorkel: { slot: 'glasses', name: '浮潛面鏡', price: 800, set: 'trader' },
+  bedroll: { slot: 'back', name: '旅行捲毯背包', price: 1200, set: 'trader' },
+  paperUmbrella: { slot: 'back', name: '油紙傘', price: 1300, set: 'trader' },
 } satisfies Record<string, Accessory>;
 
 export type AccessoryId = keyof typeof ACCESSORIES;
 export const ACCESSORY_IDS = Object.keys(ACCESSORIES) as AccessoryId[];
 export const accessory = (id: AccessoryId): Accessory => ACCESSORIES[id];
+/** 只有旅行商人賣的配件 */
+export const TRADER_WEAR_IDS = ACCESSORY_IDS.filter((id) => accessory(id).set === 'trader');
 
 export interface Outfit {
   name: string;
@@ -251,7 +264,7 @@ export interface Look {
   glasses?: AccessoryId | undefined;
   back?: AccessoryId | undefined;
   /** 場景專屬客人和各種體型客人的整套造型（scene/locals-*.ts、folks.ts）；有寫就蓋過 body 和 hat */
-  costume?: LocalId | FolkId | DreamerId | PerformerId | undefined;
+  costume?: LocalId | FolkId | DreamerId | PerformerId | 'trader' | undefined;
   /** 隨身推著的東西（熟客故事的後來才有） */
   prop?: 'stroller' | undefined;
   /** 手上戴著戒指 */
