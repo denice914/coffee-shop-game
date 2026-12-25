@@ -2,7 +2,7 @@
 // 雙胞胎的動作一模一樣；小孩個子小、手上抱著小熊；情侶牽著愛心氣球。
 import * as THREE from 'three';
 import { EYE_HEIGHT, SHOP_SCALE } from '../furniture.ts';
-import type { Item, Layout, Point } from '../layout.ts';
+import { facingOf, spotOn, type Item, type Layout, type Point } from '../layout.ts';
 import { PAIRS, type PairId } from '../pairs.ts';
 import type { Look } from '../outfits.ts';
 import type { Customer } from '../sim.ts';
@@ -158,11 +158,11 @@ export class Mates {
     else if (table) m.sitting = true;
 
     const walking = time - m.movedAt < 0.08;
-    const rest = m.sitting ? (table!.flip ? 1.05 : -1.05) : 0.35;
+    const rest = m.sitting ? STOOL_ANGLES[facingOf(table!)]! : 0.35;
     m.person.turn(walking ? m.heading : rest, dt);
     m.person.position.set(m.x, m.sitting ? HIP * (1 - m.size) + 0.015 : 0.03, m.y);
     if (m.prop) m.prop.visible = !m.sitting || kind === 'couple';
-    m.person.animate(time, { ...this.pose(m, c, pose, walking, time), walking, sitting: m.sitting, headTurn: m.sitting ? (table!.flip ? -0.35 : 0.35) : 0, look: walking ? null : (pose.look ?? { x: c.x, y: EYE_HEIGHT, z: c.y }) });
+    m.person.animate(time, { ...this.pose(m, c, pose, walking, time), walking, sitting: m.sitting, headTurn: m.sitting ? [0.35, 0.3, -0.35, 0][facingOf(table!)]! : 0, look: walking ? null : (pose.look ?? { x: c.x, y: EYE_HEIGHT, z: c.y }) });
     if (!walking && time > m.icon && !c.angry) {
       m.icon = time + 6 + Math.random() * 6;
       this.emote(m, (m.sitting ? 1.5 : 1.75) * m.size + 0.35, pick(PAIRS[kind].chat));
@@ -248,6 +248,11 @@ export class Mates {
 
 /** 對面那張椅子的椅面多高 */
 export const STOOL_HEIGHT = 0.5 * SHOP_SCALE;
-export const stoolOf = (table: Item): Point => ({ x: table.x + (table.flip ? -STOOL.x : STOOL.x), y: table.y + STOOL.y });
+export const stoolOf = (table: Item): Point => spotOn(table, STOOL.x, STOOL.y);
+/** 對面那張椅子面向哪裡：和沙發相對 */
+export const STOOL_ANGLES = [-1.05, 2.7, 1.05, 0.05];
 /** 椅子旁邊的走道：從靠近的那一頭進出 */
-const besideStool = (table: Item, from: Point): Point => ({ x: stoolOf(table).x, y: table.y + (from.y < table.y ? -1.05 : 1.05) });
+const besideStool = (table: Item, from: Point): Point => {
+  const [a, b] = [-1.05, 1.05].map((dy) => spotOn(table, STOOL.x, dy)) as [Point, Point];
+  return far(from, a) < far(from, b) ? a : b;
+};

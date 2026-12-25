@@ -10,12 +10,24 @@ interface Options {
   note?: string;
   /** 要玩家打字：一開始填什麼、最多幾個字 */
   input?: { value: string; most: number };
+  /** 幾個選一個：點了就決定 */
+  choices?: Choice[];
 }
+
+export interface Choice {
+  id: string;
+  icon: string;
+  name: string;
+  about: string;
+  /** 現在用的 */
+  on: boolean;
+}
+let picked: string | null = null;
 
 const field = $<HTMLInputElement>('dialog-input');
 let answer: ((yes: boolean) => void) | null = null;
 
-function open(text: string, { yes = '好', no, icon = '☕', note = '', input }: Options): Promise<boolean> {
+function open(text: string, { yes = '好', no, icon = '☕', note = '', input, choices }: Options): Promise<boolean> {
   close(false);
   $('dialog-icon').textContent = icon;
   $('dialog-text').textContent = text;
@@ -25,6 +37,21 @@ function open(text: string, { yes = '好', no, icon = '☕', note = '', input }:
   $('dialog-no').textContent = no ?? '';
   $('dialog-no').hidden = !no;
   field.hidden = !input;
+  picked = null;
+  $('dialog-choices').hidden = !choices;
+  $('dialog-yes').hidden = !!choices;
+  $('dialog-choices').replaceChildren(
+    ...(choices ?? []).map(({ id, icon: face, name, about, on }) => {
+      const button = document.createElement('button');
+      button.classList.toggle('on', on);
+      button.append(...([['i', face], ['b', name], ['small', about]] as const).map(([tag, words]) => Object.assign(document.createElement(tag), { textContent: words })));
+      button.addEventListener('click', () => {
+        picked = id;
+        close(true);
+      });
+      return button;
+    }),
+  );
   if (input) Object.assign(field, { value: input.value, maxLength: input.most });
   $('dialog').classList.toggle('typing', !!input);
   $('dialog').hidden = false;
@@ -44,6 +71,9 @@ export const dismiss = (): void => close(false);
 
 /** 問一個問題；按「好」回傳 true */
 export const ask = (text: string, options: Options = {}): Promise<boolean> => open(text, { no: '先不要', ...options });
+
+/** 幾個選一個；不想改就回傳 null */
+export const choose = async (text: string, choices: Choice[], icon: string, note = ''): Promise<string | null> => ((await open(text, { choices, icon, note, no: '不改了' })) ? picked : null);
 
 /** 只是告訴玩家一件事 */
 export const notice = async (text: string, icon = '💡', note = ''): Promise<void> => void (await open(text, { yes: '知道了', icon, ...(note && { note }) }));

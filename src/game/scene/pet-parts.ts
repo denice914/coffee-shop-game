@@ -27,6 +27,8 @@ export interface Model {
   eyes: { x: number; y: number; z: number; size: number; color?: string };
   /** 腳：左右、前腳和後腳的位置、長度、粗細 */
   leg: { x: number; front: number; back: number; length: number; r: number; color: string; paw: string; pom?: number; /** 只有兩隻腳（鴨子），站在 front 的位置 */ two?: true };
+  /** 毛有多蓬：1 是毛茸茸，0.3 是光滑的皮膚或殼 */
+  coat?: number;
   tail(s: Shape): void;
   tailAt: Vec;
 }
@@ -36,7 +38,7 @@ export const SIDES = [-1, 1] as const;
 /** 兩頰的腮紅 */
 export const blush = (s: Shape, x: number, y: number, z: number) => SIDES.forEach((side) => s.ball(0.035, 0.02, 0.015, PINK, { at: [side * x, y, z], rot: [0, side * 0.6, 0] }, 7));
 export const whiskers = (s: Shape, x: number, y: number, z: number) =>
-  SIDES.forEach((side) => [-0.02, 0.015].forEach((dy) => s.box(0.13, 0.006, 0.006, WHITE, { at: [side * x, y + dy, z], rot: [0, side * 0.35, side * dy * 8] }, 0.002)));
+  SIDES.forEach((side) => [-0.02, 0.015].forEach((dy) => s.box(0.13, 0.006, 0.006, WHITE, { at: [side * x, y + dy, z], rot: [0, side * 0.35, side * dy * 8] }, 0.002).mark(0)));
 
 /** 豎起來的三角耳：w 是寬，h 是高，lean 是往外倒多少 */
 export function earUp(s: Shape, x: number, y: number, w: number, h: number, lean: number, color: string, round = 0.008): void {

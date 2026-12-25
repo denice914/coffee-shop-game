@@ -22,10 +22,10 @@ declare module 'three' {
     project(camera: Camera): this;
   }
   export class Vector2 { constructor(x?: number, y?: number); x: number; y: number; set(x: number, y: number): this }
-  export class Euler { constructor(x?: number, y?: number, z?: number); setFromQuaternion(q: Quaternion): this; x: number; y: number; z: number; set(x: number, y: number, z: number): this }
-  export class Quaternion { setFromEuler(e: Euler): this; setFromAxisAngle(axis: Vector3, angle: number): this; setFromUnitVectors(from: Vector3, to: Vector3): this; premultiply(q: Quaternion): this }
+  export class Euler { constructor(x?: number, y?: number, z?: number); order: string; setFromQuaternion(q: Quaternion): this; x: number; y: number; z: number; set(x: number, y: number, z: number): this }
+  export class Quaternion { copy(q: Quaternion): this; setFromEuler(e: Euler): this; setFromAxisAngle(axis: Vector3, angle: number): this; setFromUnitVectors(from: Vector3, to: Vector3): this; premultiply(q: Quaternion): this }
   export class Matrix4 { copy(m: Matrix4): this; invert(): this; multiplyMatrices(a: Matrix4, b: Matrix4): this; makeTranslation(x: number, y: number, z: number): this; compose(p: Vector3, q: Quaternion, s: Vector3): this; scale(s: Vector3): this }
-  export class Color { constructor(c?: string | number); r: number; g: number; b: number; set(c: string | number): this; lerp(c: Color, t: number): this; getHex(): number }
+  export class Color { getHexString(): string; constructor(c?: string | number); r: number; g: number; b: number; set(c: string | number): this; lerp(c: Color, t: number): this; getHex(): number }
   export class Box3 { constructor(min?: Vector3, max?: Vector3) }
   export class Ray { intersectBox(box: Box3, target: Vector3): Vector3 | null; origin: Vector3; direction: Vector3 }
   export class Raycaster { ray: Ray; setFromCamera(p: Vector2, camera: Camera): void }
@@ -43,7 +43,8 @@ declare module 'three' {
     clone(): BufferGeometry;
     deleteAttribute(name: string): this;
     setAttribute(name: string, a: BufferAttribute): this;
-    setIndex(a: BufferAttribute): this;
+    setIndex(a: BufferAttribute | number[]): this;
+    computeVertexNormals(): void;
     morphAttributes: Record<string, BufferAttribute[]>;
     morphTargetsRelative: boolean;
     applyMatrix4(m: Matrix4): this;

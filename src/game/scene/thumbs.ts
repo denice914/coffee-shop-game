@@ -21,7 +21,7 @@ import { buildRoom, itemObject } from './room.ts';
 import { TERRACES, buildTerrace } from './terrace.ts';
 import type { Cake, CakeBase, CreamId, TopperId, ToppingId } from '../cakes.ts';
 import { baseSample, cakeShape, creamSample, topperShape, toppingShape } from './cake.ts';
-import { Shape, solid, type Vec } from './shape.ts';
+import { SHARED, Shape, glaze, type Vec } from './shape.ts';
 import { BRAND_COLORS, type Brand, type CupId } from '../brand.ts';
 import { brandSign } from './brand.ts';
 import type { WareId } from '../ware.ts';
@@ -67,7 +67,7 @@ function shoot(object: THREE.Object3D, [cx, cy, cz]: Vec, radius: number, angle:
   object.traverse((part) => {
     if (!(part instanceof THREE.Mesh)) return;
     part.geometry.dispose();
-    if (part.material === solid || part.material === glow) return;
+    if (SHARED.has(part.material) || part.material === glow) return;
     part.material.map?.dispose();
     part.material.dispose();
   });
@@ -142,7 +142,7 @@ export function photoOfMachine(machine: MachineId, gear?: GearId): string {
 export function photoOfFood(item: ItemId, tier: Tier): string {
   const key = `food-${item}-${tier}`;
   let photo = photos.get(key);
-  if (!photo) photos.set(key, (photo = shoot(foodShape(item, tier).mesh(), [0, 0.18, 0], 0.26, 0.32)));
+  if (!photo) photos.set(key, (photo = shoot(foodShape(item, tier).mesh(glaze), [0, 0.18, 0], 0.26, 0.32)));
   return photo;
 }
 
@@ -150,7 +150,7 @@ export function photoOfFood(item: ItemId, tier: Tier): string {
 export function photoOfWare(ware: WareId): string {
   const key = `ware-${ware}`;
   let photo = photos.get(key);
-  if (!photo) photos.set(key, (photo = shoot(warePreview(ware).mesh(), [0, 0.07, 0.02], 0.42, 0.75)));
+  if (!photo) photos.set(key, (photo = shoot(warePreview(ware).mesh(glaze), [0, 0.07, 0.02], 0.42, 0.75)));
   return photo;
 }
 
@@ -166,7 +166,7 @@ export const forgetCases = (): void => Object.keys(CASES).forEach((kind) => phot
 export function photoOfCup(cup: CupId, color: number): string {
   const key = `cup-${cup}-${color}`;
   let photo = photos.get(key);
-  if (!photo) photos.set(key, (photo = shoot(cupPreview(cup, BRAND_COLORS[color]!).mesh(), [0, 0.12, 0], 0.2, 0.2)));
+  if (!photo) photos.set(key, (photo = shoot(cupPreview(cup, BRAND_COLORS[color]!).mesh(glaze), [0, 0.12, 0], 0.2, 0.2)));
   return photo;
 }
 

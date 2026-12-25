@@ -105,7 +105,7 @@ export class Grounding {
 
   /** 家具的位置或收起來的樣子變了才重算 */
   update(): void {
-    const now = this.movable.map(({ visible, position, scale }) => (visible ? `${position.x.toFixed(2)},${position.z.toFixed(2)},${scale.x > 0}` : '')).join('|');
+    const now = this.movable.map(({ visible, position, scale, rotation }) => (visible ? `${position.x.toFixed(2)},${position.z.toFixed(2)},${scale.x > 0},${rotation.y.toFixed(1)}` : '')).join('|');
     if (now === this.seen) return;
     this.seen = now;
     const { width: w, height: h } = this.canvas;

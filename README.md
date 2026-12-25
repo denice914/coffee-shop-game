@@ -64,6 +64,10 @@ npm run dev
 | `src/game/wishes.ts` | 客人的小願望：種類、多久冒出來、做到的獎勵（規則在 `sim.ts` 的 `stepWish`） |
 | `src/game/incidents.ts` | 突發小事件的文字、時間和獎勵（規則在 `sim.ts` 的 `stepIncident`；模型在 `scene/happenings.ts`，水攤、電箱、獎盃在 `scene/awards.ts`） |
 | `src/game/nooks.ts` | 座位的特色（音樂旁、花草邊……）怎麼算、哪位客人喜歡哪一種 |
+| `src/game/pace.ts` | 營業的步調（悠閒、一般、熱鬧）：來客多快、等多久、小費 |
+| `src/game/teamwork.ts` | 雙人模式的默契：兩人今天各幫了什麼、接力幾次，結算時列出來 |
+| `src/game/scene/admire.ts` | 客人欣賞布置：看、指、拍照，剛買的家具和新裝潢最吸引人（只影響畫面） |
+| `src/game/scene/unveil.ts` | 店面亮相：換裝潢拉開布幕、擴建剪綵、露台掀開大布 |
 | `src/game/ranks.ts` | 店的星等：每一星的條件和獎勵；升星後多出來的東西在 `scene/honours.ts` |
 | `src/game/review-lines.ts` | 評論的句子和一般客人的稱呼 |
 | `src/game/cakes.ts`、`src/cake-bench.ts` | 訂製蛋糕的材料、訂單、願望和報酬，和做蛋糕的畫面；模型在 `scene/cake.ts`，甜點櫃上的蛋糕和送餐氣球在 `scene/cake-stand.ts` |
@@ -98,7 +102,7 @@ npm run dev
 | `src/game/scene/wigs.ts` | 自製的 12 款髮型（一束一束的髮絲、辮子、捲髮） |
 | `src/game/scene/faces.ts` | 自製的 9 張臉：拿現成的臉推五官、重畫貼圖 |
 | `src/game/scene/builds.ts` | 4 種身材：照骨頭把身體和衣服推成不同形狀 |
-| `src/game/scene/finish.ts`、`fabrics.ts` | 整體質感：皮膚、頭髮光澤、布料紋路、車線、木紋和人物補光；`fabrics.ts` 是每套衣服用哪種布料 |
+| `src/game/scene/finish.ts`、`fabrics.ts` | 整體質感：皮膚、頭髮光澤、布料紋路、車線、木紋和人物補光，還有餐點（烤色、亮面）和寵物（毛流、毛邊）；`fabrics.ts` 是每套衣服用哪種布料 |
 | `src/game/scene/grounding.ts` | 家具、櫃台和機器底下的柔和陰影（整間店共用一張小貼圖，家具搬動才重算） |
 | `src/game/passersby.ts` | 路過的客人每天怎麼搭配（臉、髮型、髮色、膚色、身材、衣服、配件） |
 | `src/sound.ts` | 用程式合成的音樂和音效（公版曲），沒有音檔 |

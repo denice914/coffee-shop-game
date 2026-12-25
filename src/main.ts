@@ -52,7 +52,7 @@ import { LESSONS, LESSON_HEARTS, lessonTitle, lessonToday, teacherOf } from './g
 import { Coop } from './coop.ts';
 import { Help } from './help.ts';
 import { dressPage, lookReady } from './game/icons.ts';
-import { ask, askText, dismiss, notice } from './dialog.ts';
+import { ask, askText, choose, dismiss, notice } from './dialog.ts';
 import { emptyPurse, flyCoins, rolling } from './purse.ts';
 import { lastReceipt, playReceipt, readReceipt, writeReceipt, type Line } from './receipt.ts';
 import type { Message } from './net/protocol.ts';
@@ -86,7 +86,7 @@ import {
   type SaleKind,
   type StyleId,
 } from './game/furniture.ts';
-import { COUNTER_BACK, flipped, isShelfBlocked, problem, resetItems, seatLimit, snapped, type Item } from './game/layout.ts';
+import { COUNTER_BACK, isShelfBlocked, problem, resetItems, seatLimit, snapped, turned, type Item } from './game/layout.ts';
 import {
   DAY_SECONDS,
   LAST_ENTRY_SECONDS,
@@ -119,6 +119,8 @@ import { clockIcon, clockText } from './game/clock.ts';
 import { CONTESTS, CONTEST_EVERY, FLAVOURS, PLACES as AWARD_PLACES, awardArrival, contestKind, entriesOf, hasFlavour, isContestDay, judge, shownAwards, themeOf, type Award } from './game/contest.ts';
 import { INCIDENTS } from './game/incidents.ts';
 import { NOOKS, NOOK_IDS, TASTES, nookKinds, nooksOf, type Plot as FloorPlan } from './game/nooks.ts';
+import { PACES, PACE_IDS, isPace } from './game/pace.ts';
+import { helpedLine, relayText } from './game/teamwork.ts';
 import { RANKS, RANK_TIP, canRise, rankOf, stepsTo } from './game/ranks.ts';
 import { encodeSave, decodeSave } from './backup.ts';
 import { TIER_GOALS, TIER_NAMES, TIER_PRICE, nextTierGoal, tierOf, tiersOf, type Tier } from './game/tiers.ts';
@@ -128,7 +130,7 @@ import { DREAM_SECONDS, DREAM_STOCK, canDream, dream, nextDream, type DreamId } 
 import { THEME_IDS, THEME_REST, theme, themeFree, themeOn, type ThemeId } from './game/themes.ts';
 import { ACCESSORY_IDS, GIFTS, OUTFIT_IDS, SLOT_NAMES, accessory, type AccessoryId, type Look, type OwnedId } from './game/outfits.ts';
 import { PERFORMERS, PERFORMER_IDS, SHOW_THANKS, fullName, showNow, showOn, type PerformerId } from './game/shows.ts';
-import { isSoundOn, playEffect, playLive, playSong, stopLive, setMusic, setSound, unlockSound } from './sound.ts';
+import { isSoundOn, playCue, playEffect, playLive, playSong, playWork, stopLive, setMusic, setSound, unlockSound, workEvery } from './sound.ts';
 
 const STEP = 1 / 30;
 /** 雙人模式：host 是自己開店（店長），guest 是加入朋友的店（店員）；null 是單人 */
@@ -176,12 +178,41 @@ function newDay(): GameState {
 }
 
 /** 排班店員的個性，和今天有幾隻開心的寵物 */
+/** 兩位玩家今天各幫了什麼 */
+function duoLines(): Line[] {
+  if (!COOP) return [];
+  const line = (who: string, id: string): Line => {
+    const { title, text } = helpedLine(state.helped[id]);
+    return ['duo', `${who}｜${title}`, text];
+  };
+  return [line('👑 店長', HOST_ID), line('💞 朋友', FRIEND), ['duo', `🤝 接力 ${state.relays} 次`, relayText(state.relays)]];
+}
+
+/** 選營業的步調；選的時候店裡先停一下 */
+let pacing = false;
+async function pickPace(): Promise<void> {
+  const now = save.pace ?? 'normal';
+  pacing = true;
+  const id = await choose('今天想要什麼步調？', PACE_IDS.map((pace) => ({ id: pace, icon: PACES[pace].icon, name: PACES[pace].name, about: PACES[pace].about, on: pace === now })), '⏱️', '隨時可以換，換了馬上有用');
+  pacing = false;
+  if (!isPace(id) || id === now) return;
+  const { pace: _, ...rest } = save;
+  save = { ...rest, ...(id !== 'normal' && { pace: id }) };
+  writeSave(save);
+  state.pace = id;
+  showPace();
+  tell(`${PACES[id].icon} 換成「${PACES[id].name}」了`);
+}
+const showPace = () => void ($('pace-pill').textContent = `${PACES[save.pace ?? 'normal'].icon} ${PACES[save.pace ?? 'normal'].name}`);
+
 function dayExtras(): DayExtras {
   const crew = Object.fromEntries(CREW_ROLES.map((role) => [role, staffTraits(save.staff.roles[role])]));
   const lure = (save.shop.pets ?? []).filter((id) => careOf(save.petCare, id).mood >= HAPPY_MOOD).length;
   return {
     crew,
     lure,
+    pace: save.pace,
+    fresh: save.fresh?.day === save.day ? { kinds: save.fresh.kinds, decor: save.fresh.decor } : undefined,
     music: save.track ? effectOf(save.track) : null,
     fame: fameArrival(fameOfRatings(save.ratings)),
     party: partyToday(),
@@ -315,6 +346,9 @@ function go(next: Screen): void {
   $('sound').hidden = next !== 'playing' && next !== 'evening';
   $('emote-pill').hidden = next !== 'playing' && next !== 'evening';
   $('help-pill').hidden = next !== 'playing' && next !== 'evening';
+  // 雙人模式的步調由店長決定
+  $('pace-pill').hidden = $('help-pill').hidden || COOP === 'guest';
+  showPace();
   showRecenter();
   $('lock-view').hidden = !looking();
   showEmotes(false);
@@ -614,7 +648,7 @@ function showTreat(index: number, treat: PetTreat, who: string): void {
 
 /** 店長的畫面：營業、暫停、結算或打烊後 */
 function hostScreen(): string {
-  if (screen === 'playing') return help.isOpen ? 'paused' : 'playing';
+  if (screen === 'playing') return help.isOpen || pacing ? 'paused' : 'playing';
   if (screen === 'paused' || screen === 'result' || (screen === 'scene' && !replaying)) return screen;
   return 'evening';
 }
@@ -946,6 +980,7 @@ function finishDay(): void {
     ['stat', regulars > 0 ? `客人（熟客 ${regulars} 位）` : '服務客人', `${served} 位`],
     ['stat', '等太久離開', `${lost} 位`],
     ...(said.length > 0 ? ([['stat', `${said.length} 則評論`, `⭐ ${average}`]] as Line[]) : []),
+    ...duoLines(),
     ...news([
       ...themeRows,
       ...showRows,
@@ -1259,7 +1294,7 @@ function pay(price: number, change: Partial<Save>): boolean {
   }
   if (COOP === 'guest') return guestPay(price, change);
   const before = save;
-  save = { ...save, ...change, coins: save.coins - price };
+  save = freshen({ ...save, ...change, coins: save.coins - price }, before.shop);
   if (!writeSave(save)) {
     save = before;
     void notice('這支手機不能存檔（可能是無痕模式），所以沒有扣款', '⚠️');
@@ -1271,6 +1306,19 @@ function pay(price: number, change: Partial<Save>): boolean {
     if (save.theme !== before.theme) state.theme = themeOn(save.theme, save.day);
   }
   return true;
+}
+
+/** 記下今晚新買的家具和換的場景：明天的客人會注意到 */
+function freshen(next: Save, { place, decor, items }: Shop): Save {
+  const { shop } = next;
+  if (shop.items === items && shop.decor === decor && shop.place === place) return next;
+  const owned = new Set((items ?? []).map((i) => i.kind));
+  // 搬家會換成另一間店的擺法，不算新買的
+  const added = shop.place === place ? (shop.items ?? []).filter((i) => !owned.has(i.kind)).map((i) => i.kind) : [];
+  const decorated = shop.decor !== decor || shop.place !== place;
+  if (added.length === 0 && !decorated) return next;
+  const before = next.fresh?.day === next.day ? next.fresh : null;
+  return { ...next, fresh: { day: next.day, kinds: [...new Set([...(before?.kinds ?? []), ...added])], decor: decorated || before?.decor === true } };
 }
 
 /** 要花錢的事先問一聲。問的時候朋友剛好動了店面，就請玩家看過再買，才不會蓋掉朋友的 */
@@ -3013,6 +3061,7 @@ function showArrange(message?: string): void {
   $('arrange-info').classList.toggle('bad', drag !== null && trouble !== null);
   if (drag) $('arrange-info').textContent = trouble ?? '放開就會擺在這裡';
   $('arrange-flip').hidden = !item;
+  $('arrange-flip').textContent = item && KINDS[item.kind].mount ? '翻轉' : '轉向';
   $('arrange-store').hidden = !item;
   const plan: FloorPlan = { ...baseOf(plot()), items: draft, tables: draft.filter((i) => KINDS[i.kind].seat && !i.away) };
   const kinds = nookKinds(plan);
@@ -3048,6 +3097,18 @@ function tryItem(index: number, change: Partial<Item>, done: string): void {
   const trouble = problem(baseOf(plot()), draft);
   if (trouble) draft[index] = before;
   showArrange(trouble ?? placedText(done));
+}
+
+/** 轉 90 度；轉過去會卡到旁邊的話，先在附近找得下的位置 */
+function turnItem(index: number): void {
+  const base = baseOf(plot());
+  const before = draft[index]!;
+  const next = turned(base, before);
+  const near = [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5].flatMap((r) => (r === 0 ? [[0, 0]] : [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]])) as [number, number][];
+  const spot = near.map(([dx, dy]) => (dx || dy ? snapped(base, { ...next, x: next.x + dx, y: next.y + dy }) : next)).find((to) => problem(base, draft.map((i, n) => (n === index ? to : i))) === null);
+  if (!spot) return showArrange('這裡太擠，轉不過去；先拖到寬一點的地方再轉');
+  draft[index] = spot;
+  showArrange(placedText(KINDS[before.kind].mount ? '翻轉好了' : '轉好了，再按一次會繼續轉'));
 }
 
 function bringOut(index: number): void {
@@ -3139,7 +3200,7 @@ function dragEnd(event: PointerEvent): void {
   const trouble = event.type === 'pointercancel' ? '已取消這次移動' : problem(baseOf(plot()), draft);
   if (trouble) draft[selected] = from;
   drag = null;
-  showArrange(trouble ? `${trouble}，已放回原位` : KINDS[from.kind].seat ? undefined : placedText('擺好了；可以翻轉，或繼續搬別的'));
+  showArrange(trouble ? `${trouble}，已放回原位` : KINDS[from.kind].seat ? undefined : placedText('擺好了；可以轉向，或繼續搬別的'));
 }
 
 // ---------- 操作 ----------
@@ -3270,6 +3331,9 @@ function showEvents(events: GameEvent[]): void {
     if (e.kind === 'prepped') playEffect('sparkle');
     if (e.kind === 'made' && e.player === ME && screen === 'playing' && picking === null) art.start(e.item);
     if (e.kind === 'flair' && e.perfect) playEffect('sparkle');
+    if (e.kind === 'paid') playCue('coin');
+    if (e.kind === 'relay') playEffect('hello');
+    if (e.kind === 'burnt' || e.kind === 'oops') playCue('oops');
     if (e.kind === 'party' || e.kind === 'cake') playEffect('sparkle');
     if (e.kind === 'story' && COOP !== 'guest' && state.finale) finaleWaiting = state.finale.story;
     // 點歌：點唱機放一首，太常點就只響一聲。
@@ -3658,7 +3722,7 @@ $('open-arrange').addEventListener('click', startArrange);
 $('arrange-done').addEventListener('click', () => endArrange(true));
 $('arrange-cancel').addEventListener('click', () => endArrange(false));
 $('arrange-flip').addEventListener('click', () => {
-  if (selected !== null) tryItem(selected, flipped(draft[selected]!), '翻轉好了');
+  if (selected !== null) turnItem(selected);
 });
 $('arrange-store').addEventListener('click', () => {
   if (selected === null) return;
@@ -3726,6 +3790,7 @@ $('leave-coop').addEventListener('click', () => {
   location.reload();
 });
 $('title-help').addEventListener('click', () => help.open());
+$('pace-pill').addEventListener('click', () => void pickPace());
 $('help-pill').addEventListener('click', () => {
   showEmotes(false);
   help.open();
@@ -3956,6 +4021,7 @@ function eveningText(): string {
     ...(save.day > 4 && !sat ? ['🪑 點一張椅子，可以坐下來看看自己的店'] : []),
     ...(save.day > 2 && spinToday() ? ['🥚 今天還可以免費轉一次扭蛋，在手帳裡'] : []),
     ...(COOP !== 'guest' && canDream(save.dream, save.day) && (save.theme || save.day % 2) ? ['💤 今晚好睏……找張椅子坐下來，可以打個盹'] : []),
+    ...(COOP !== 'guest' && save.day > 5 && !save.pace && save.day % 4 === 2 ? ['⏱️ 想慢慢來或想熱鬧一點？右上角 ☰ 可以換步調'] : []),
     ...(save.day > 4 && !save.theme ? ['🎭 手帳的「變裝日」可以選主題，讓大家一起打扮'] : []),
   ];
   if (hints.length > 0) return hints[Math.floor(performance.now() / 6000) % hints.length]!;
@@ -4072,8 +4138,55 @@ function updateLive(): void {
   liveSong = song;
 }
 
+/** 上一格的樣子；和這一格比，就知道剛剛發生了什麼聲音 */
+const heard = { chore: '', step: -1, hands: 0, busy: new Set<string>(), cooking: 0, guests: 0, door: 0 };
+
+/** 手上在做的事、機器做好、拿起放下餐點、客人推門的聲音。聲音關著就完全不算 */
+function kitchenSounds(): void {
+  if (!isSoundOn() || (screen !== 'playing' && screen !== 'evening') || pacing || help.isOpen) return;
+  const now = view.choreOfPlayer(ME);
+  const step = now ? Math.floor(now.t / workEvery(now.id)) : -1;
+  if (now && (now.id !== heard.chore || step !== heard.step)) playWork(now.id, step);
+  Object.assign(heard, { chore: now?.id ?? '', step });
+
+  // 機器：這一格剛好做完的
+  const busy = new Set(MACHINE_IDS.filter((id) => (state.machines[id]?.left ?? 0) > 0) as string[]);
+  if (MACHINE_IDS.some((id) => heard.busy.has(id) && !busy.has(id) && state.machines[id])) playCue('ding');
+  heard.busy = busy;
+  const cooking = Object.values(state.stations).flat().filter((slot) => slot && slot.left > 0).length;
+  const ready = Object.values(state.stations).flat().filter((slot) => slot && slot.left <= 0).length;
+  if (cooking < heard.cooking && ready > 0) playCue('ready');
+  heard.cooking = cooking;
+
+  const hands = me().hands.length;
+  if (hands !== heard.hands) playCue(hands > heard.hands ? 'pick' : 'serve');
+  heard.hands = hands;
+
+  const guests = state.nextId;
+  if (screen === 'playing' && guests > heard.guests && performance.now() - heard.door > 2500) {
+    heard.door = performance.now();
+    playCue('door');
+  }
+  heard.guests = guests;
+}
+
 /** 朋友在手帳裡升了星，這邊也一起慶祝 */
 let shownRank: number | null = null;
+/** 上次在店裡看到的店面：擴建、換裝潢、搬家、蓋露台回到店裡時，辦一場亮相 */
+let shownShop: Shop | null = null;
+function watchShop(): void {
+  if (screen === 'title') shownShop = null;
+  if (screen !== 'evening' || trial || (COOP === 'guest' && !coop?.connected)) return;
+  const [before, { shop }] = [shownShop, state];
+  shownShop = shop;
+  if (!before || before === shop) return;
+  const decorated = decorOf(before) !== decorOf(shop) || before.place !== shop.place;
+  const kind = decorated ? 'curtain' : shop.level > before.level ? 'ribbon' : shop.terrace && !before.terrace ? 'cloth' : null;
+  if (!kind) return;
+  playEffect('clap');
+  view.unveil(kind, state, kind === 'curtain' ? `✨ ${before.place !== shop.place ? PLACES[shop.place].name : DECOR_INFO[decorOf(shop)].name}，亮相！` : kind === 'ribbon' ? `🎀 ${LEVELS[shop.level]!.name}，剪綵開張！` : '⛱️ 露台蓋好了！');
+}
+
 function watchRank(): void {
   const here = screen === 'evening' && !trial;
   const now = rankOf(state.shop);
@@ -4093,7 +4206,7 @@ function frame(now: number): void {
   if (COOP === 'guest') {
     // 店員：規則由店長算，這裡只先往前算一點，畫面才不會等網路；收到店長的狀況就換掉。
     if ((screen === 'playing' || screen === 'evening' || screen === 'sit') && !portrait.matches && coop?.connected) for (pending += dt; pending >= STEP; pending -= STEP) step(state, STEP);
-  } else if (screen === 'playing' && !portrait.matches && !help.isOpen) {
+  } else if (screen === 'playing' && !portrait.matches && !help.isOpen && !pacing) {
     pending += dt;
     while (pending >= STEP && state.phase === 'open') {
       pending -= STEP;
@@ -4117,6 +4230,8 @@ function frame(now: number): void {
   contestArt.update(screen === 'contest' ? dt : 0);
   updateHud(dt);
   watchRank();
+  watchShop();
+  kitchenSounds();
   // 前兩天，玩家閒著時指出該點的機器。
   view.guide(screen === 'playing' && state.day <= 2 && me().tasks.length === 0 ? guideMachine() : null);
   if (screen === 'sit') seatTalk(dt);

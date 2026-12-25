@@ -20,11 +20,15 @@ export interface Station {
   center: number;
 }
 
+export type Turn = 1 | 2 | 3;
+
 /** 一件可以搬動的家具 */
 export interface Item extends Point {
   kind: ItemKind;
   /** 左右翻轉 */
   flip: boolean;
+  /** 再順時針轉幾個 90 度；沒寫就是沒轉 */
+  turn?: Turn;
   /** 收進倉庫，不擺出來 */
   away?: boolean;
 }
@@ -228,10 +232,12 @@ function shelvesOf(items: Item[], nav: Nav): Shelf[] {
   if (racked.length === 0) return [];
   const reach = isReachable(nav, START);
   return racked.map(({ item, index }) => {
-    const [x0, y0, x1, y1] = boxOf(item);
+    // 用貨架自己的方向來算，轉過去的正面也跟著轉
+    const [x0, y0, x1, y1] = KINDS[item.kind].box;
     const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
-    const front = [-0.3, 0.3].map((dx) => ({ x: cx + dx, y: y1 + BROWSE }));
-    const around = [{ x: x0 - BROWSE, y: cy }, { x: x1 + BROWSE, y: cy }, { x: cx, y: y0 - BROWSE }];
+    const at = (x: number, y: number) => spotOn(item, x, y);
+    const front = [-0.3, 0.3].map((dx) => at(cx + dx, y1 + BROWSE));
+    const around = [at(x0 - BROWSE, cy), at(x1 + BROWSE, cy), at(cx, y0 - BROWSE)];
     // 正面走得到就站正面，不然才從旁邊看。
     const spots = [front, around].map((list) => list.filter(reach)).find((list) => list.length > 0) ?? [];
     return { index, slots: KINDS[item.kind].racks!.length, spots };
@@ -255,9 +261,21 @@ function navFor({ width, depth, outer, terrace, stations, trash, ship }: Room, i
 }
 
 /** 家具的範圍換成店內座標，翻轉時左右對調；掛牆和放吧台的翻轉只換模型方向。 */
-function placed([x0, y0, x1, y1]: Box, { x, y, flip, kind }: Item): Box {
-  return flip && !KINDS[kind].mount ? [x - x1, y + y0, x - x0, y + y1] : [x + x0, y + y0, x + x1, y + y1];
+function placed([x0, y0, x1, y1]: Box, item: Item): Box {
+  if (KINDS[item.kind].mount) return [item.x + x0, item.y + y0, item.x + x1, item.y + y1];
+  const [a, b] = [spotOn(item, x0, y0), spotOn(item, x1, y1)];
+  return [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)];
 }
+
+/** 家具自己的方向裡，離中心 (dx, dy) 的地方，在店裡是哪裡；翻轉和轉向都算進去 */
+export function spotOn({ x, y, flip, turn }: Pick<Item, 'x' | 'y' | 'flip' | 'turn'>, dx: number, dy: number): Point {
+  let [a, b] = [flip ? -dx : dx, dy];
+  for (let i = 0; i < (turn ?? 0); i++) [a, b] = [-b, a];
+  return { x: x + a, y: y + b };
+}
+
+/** 坐在沙發上面向哪一邊：0 右、1 前（鏡頭）、2 左、3 後 */
+export const facingOf = ({ flip, turn }: Pick<Item, 'flip' | 'turn'>): number => ((flip ? 2 : 0) + (turn ?? 0)) % 4;
 
 export const boxOf = (item: Item): Box => placed(KINDS[item.kind].box, item);
 
@@ -266,6 +284,15 @@ export function flipped(item: Item): Item {
   if (KINDS[item.kind].mount) return { ...item, flip: !item.flip };
   const [x0, , x1] = boxOf(item);
   return { ...item, x: Math.round((x0 + x1 - item.x) * 100) / 100, flip: !item.flip };
+}
+
+/** 原地順時針轉 90 度，中心不動；掛牆和放吧台的只能左右翻 */
+export function turned(base: Pick<Room, 'outer' | 'depth'>, item: Item): Item {
+  if (KINDS[item.kind].mount) return flipped(item);
+  const { turn, ...rest } = item;
+  const next: Item = { ...rest, ...(turn !== 3 && { turn: ((turn ?? 0) + 1) as Turn }) };
+  const [a, b] = [boxOf(item), boxOf(next)];
+  return snapped(base, { ...next, x: cm(next.x + (a[0] + a[2] - b[0] - b[2]) / 2), y: cm(next.y + (a[1] + a[3] - b[1] - b[3]) / 2) });
 }
 
 // ---------- 擺放檢查 ----------
@@ -430,7 +457,7 @@ export function growItems(from: Room, to: Room, items: Item[]): Item[] {
     const { seat } = KINDS[i.kind];
     for (const patio of seat ? [false, true] : [false]) {
       const like = (d: Item) => (seat ? KINDS[d.kind].seat && (d.kind === 'patio') === patio : d.kind === i.kind);
-      const at = from.items.filter(like).findIndex((d) => d.x === i.x && d.y === i.y && d.flip === i.flip);
+      const at = from.items.filter(like).findIndex((d) => d.x === i.x && d.y === i.y && d.flip === i.flip && !i.turn);
       if (at >= 0) return to.items.filter(like)[at];
     }
     return undefined;
@@ -503,15 +530,13 @@ export function repairItems(base: Room, items: Item[]): Item[] {
 
 // ---------- 走路 ----------
 
-const side = (table: Item, dx: number) => table.x + (table.flip ? -dx : dx);
-
 /** 店員服務一張桌子可以站的位置 */
-const standsAt = (table: Item): Point[] => [-1.15, 1.15].map((dy) => ({ x: table.x, y: table.y + dy }));
+const standsAt = (table: Item): Point[] => [-1.15, 1.15].map((dy) => spotOn(table, 0, dy));
 /** 客人從沙發和桌子之間的縫進出 */
 const GAP = -0.52 * SHOP_SCALE;
-const seatEntries = (table: Item): Point[] => [-1.15, 1.15].map((dy) => ({ x: side(table, GAP), y: table.y + dy }));
+const seatEntries = (table: Item): Point[] => [-1.15, 1.15].map((dy) => spotOn(table, GAP, dy));
 
-export const chair = (table: Item): Point => ({ x: side(table, (SOFA_OFFSET + 0.08) * SHOP_SCALE), y: table.y });
+export const chair = (table: Item): Point => spotOn(table, (SOFA_OFFSET + 0.08) * SHOP_SCALE, 0);
 export const atCounter = (x: number): Point => ({ x, y: COUNTER_AISLE_Y });
 
 export const pathToTable = ({ nav }: Layout, from: Point, table: Item): Point[] => findPath(nav, from, standsAt(table));
@@ -531,12 +556,12 @@ export function pathToQueue(from: Point, spot: Point): Point[] {
 
 export function pathToSeat({ nav }: Layout, from: Point, table: Item): Point[] {
   const inside = enter(from);
-  return [...inside, ...findPath(nav, inside[0] ?? from, seatEntries(table)), { x: side(table, GAP), y: table.y }, chair(table)];
+  return [...inside, ...findPath(nav, inside[0] ?? from, seatEntries(table)), spotOn(table, GAP, 0), chair(table)];
 }
 
 /** 吃完起身，走去貨架前 */
 export const pathToShelf = ({ nav }: Layout, table: Item, spot: Point): Point[] => [
-  { x: side(table, GAP), y: table.y },
+  spotOn(table, GAP, 0),
   ...[spot, ...findPath(nav, spot, seatEntries(table))].reverse(),
 ];
 
@@ -549,5 +574,5 @@ export function pathOut({ nav }: Layout, from: Point, table: Item | null): Point
   if (!table) return from.x < 0 ? [DOOR] : [...findPath(nav, from, [INSIDE]), DOOR];
   // 從門口往座位找路再倒過來走，就會選離門口近的那一側。
   const back = [INSIDE, ...findPath(nav, INSIDE, seatEntries(table))].reverse();
-  return [{ x: side(table, GAP), y: table.y }, ...back, DOOR];
+  return [spotOn(table, GAP, 0), ...back, DOOR];
 }

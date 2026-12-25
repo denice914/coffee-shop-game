@@ -44,7 +44,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #coins { margin-left: auto; }
 /* 提示很長時只會擠提示自己，旁邊的天數和金幣不換行 */
 #hud > .pill, #hud > #menu { flex-shrink: 0; white-space: nowrap; }
-#pause, #sound, #trophy, #book-pill, #photo-pill, #emote-pill, #help-pill { pointer-events: auto; min-width: 44px; min-height: 36px; }
+#pause, #sound, #trophy, #book-pill, #photo-pill, #emote-pill, #help-pill, #pace-pill { pointer-events: auto; min-width: 44px; min-height: 36px; }
 #emote-pill.on { background: #ff86ab; }
 #menu { position: relative; pointer-events: auto; }
 #menu-pill { min-width: 44px; min-height: 36px; font-size: 18px; position: relative; }
@@ -52,6 +52,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 /* 收起來時，裡面有可以領的獎勵就亮一個小紅點 */
 #menu-pill.ready::after { content: ''; position: absolute; top: -3px; right: -3px; width: 12px; height: 12px; border-radius: 50%; background: #ff3b5c; border: 2px solid #fff; }
 #menu-pills { position: absolute; top: calc(100% + 6px); right: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; z-index: 6; }
+/* 螢幕矮的手機放不下一整排：多的排到左邊第二排，不要蓋到右下角的鎖定視角 */
+@media (max-height: 430px) { #menu-pills { flex-wrap: wrap-reverse; align-items: flex-start; align-content: flex-start; max-height: calc(100vh - 112px); } }
 #menu-pills[hidden] { display: none; }
 #menu-pills .pill { white-space: nowrap; }
 
@@ -164,6 +166,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #result-news li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 8px; border-radius: 9px; }
 #result-news li:nth-child(odd) { background: #fbf0e2; }
 #result-news li > b { flex: none; max-width: 55%; text-align: right; }
+#result-news .duo { justify-content: flex-start; align-items: baseline; background: #ffeef4 !important; margin-bottom: 3px; }
+#result-news .duo b { flex: none; max-width: none; color: #c23a6b; text-align: left; }
 #result-news .said { justify-content: flex-start; background: #e6f6ec !important; margin-top: 3px; }
 #result-news .said.bad { background: #fdeaea !important; }
 #result-news .said span { flex: none; font-weight: 700; -webkit-text-stroke: var(--bold); }
@@ -216,6 +220,15 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #dialog-text { margin: 2px 0 6px; font-size: 18px; font-weight: 700; -webkit-text-stroke: var(--bold); line-height: 1.4; white-space: pre-line; text-wrap: balance; }
 #dialog-note { margin: 0 0 12px; font-size: 13.5px; line-height: 1.6; color: #8a5a3b; text-wrap: balance; white-space: pre-line; }
 #dialog-input { font: inherit; font-size: 20px; width: 100%; margin: 4px 0 8px; padding: 7px 14px; text-align: center; color: inherit; background: #fff; border: 2.5px solid #ffc2a0; border-radius: 14px; outline: none; user-select: text; -webkit-user-select: text; }
+/* 幾個選一個 */
+#dialog-choices { display: flex; gap: 8px; margin: 0 0 12px; }
+#dialog-choices button { flex: 1; min-width: 0; padding: 8px 8px 9px; border-radius: 16px; background: #fff1dc; border: 3px solid transparent; font: inherit; color: inherit; }
+#dialog-choices button.on { background: #fff; border-color: #35c9b5; }
+#dialog-choices :is(i, b, small) { display: block; font-style: normal; }
+#dialog-choices i { font-size: 28px; line-height: 1.2; }
+#dialog-choices b { font-size: 16px; }
+#dialog-choices small { margin-top: 3px; font-size: 12px; line-height: 1.4; color: #8a5a3b; }
+@media (max-height: 360px) { #dialog-icon { font-size: 30px; } #dialog-choices { margin-bottom: 8px; } #dialog-choices i { font-size: 24px; } #dialog .card { padding-bottom: 12px; } }
 #dialog-input:focus { border-color: #e07a5f; }
 #dialog .row { display: flex; gap: 12px; justify-content: center; }
 #dialog .big { font-size: 17px; padding: 8px 24px; white-space: nowrap; }
@@ -262,7 +275,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #arrange-info { margin-right: auto; font-size: 14px; }
 #arrange-info.bad { background: rgba(214, 40, 66, .92); }
 #arrange-comfort { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); font-size: 14px; }
-#arrange-away { pointer-events: auto; position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); display: flex; gap: 8px; max-width: 68%; overflow-x: auto; padding-bottom: 4px; }
+/* 倉庫裡有東西時，下面整排留給它，舒適度往上一點 */
+#arrange-away:not(:empty) + #arrange-comfort { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 46px); }
+#arrange-away { pointer-events: auto; position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); display: flex; gap: 8px; right: max(12px, env(safe-area-inset-right)); overflow-x: auto; padding-bottom: 4px; }
 #arrange-away button { background: #fffaf3; border-radius: 99px; font-weight: 700; -webkit-text-stroke: var(--bold); box-shadow: 0 2px 8px rgba(60, 30, 40, .4); }
 
 #manage {

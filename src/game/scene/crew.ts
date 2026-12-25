@@ -2,7 +2,7 @@
 // 只影響畫面，不影響規則，所以用一般的亂數就好。
 import type * as THREE from 'three';
 import { EYE_HEIGHT, KINDS, SHOP_SCALE } from '../furniture.ts';
-import { COUNTER_Y, DOOR, KITCHEN, START, atMachine, boxOf, chair, type Layout, type Point } from '../layout.ts';
+import { COUNTER_Y, DOOR, KITCHEN, START, atMachine, boxOf, chair, spotOn, type Item, type Layout, type Point } from '../layout.ts';
 import { machineAt, machinesFor, machinesOn, recipesOn, type MachineId } from '../kitchen.ts';
 import type { StationId } from '../menu.ts';
 import { findPath, reachableCells } from '../nav.ts';
@@ -224,11 +224,12 @@ export class Crew {
   }
 
   /** 有人坐下來了（null 是站起來）：最近的三隻寵物跑過來，蹲在椅子和桌子旁邊看著他 */
-  sitWith(at: Point | null, front = 1): void {
+  sitWith(table: Item | null): void {
+    const at = table && chair(table);
     this.sitter = at;
-    if (!at || !this.layout) return;
+    if (!table || !at || !this.layout) return;
     const { nav } = this.layout;
-    const spots = [{ x: at.x + front * 0.75, y: at.y + 1.15 }, { x: at.x + front * 0.75, y: at.y - 1.15 }, { x: at.x + front * 2.3, y: at.y - 0.55 }];
+    const spots = [spotOn(table, -0.1, 1.15), spotOn(table, -0.1, -1.15), spotOn(table, 1.45, -0.55)];
     [...this.pets].sort((a, b) => far(a, at) - far(b, at)).slice(0, 3).forEach((body, i) => {
       this.hopDown(body);
       const to = this.nearest(spots[i]!);
@@ -398,7 +399,7 @@ export class Crew {
     let at = this.beside.get(seat);
     if (!at) {
       const spot = chair(this.layout!.tables[seat]!);
-      at = this.nearest({ x: spot.x + 0.55, y: spot.y + 0.55 });
+      at = this.nearest(this.layout!.tables[seat]!.turn ? spotOn(this.layout!.tables[seat]!, -0.4, 1.1) : { x: spot.x + 0.55, y: spot.y + 0.55 });
       this.beside.set(seat, at);
     }
     return at;
@@ -583,7 +584,7 @@ export class Crew {
     if (guest.length > 0) {
       const table = tables[pick(guest).seat!]!;
       const face = chair(table);
-      const visit: Visit = { at: this.nearest({ x: table.x, y: table.y + 1.15 }), face, act: 'wave', mood: 'smile', icon: '😊', seconds: 3.5 };
+      const visit: Visit = { at: this.nearest(spotOn(table, 0, 1.15)), face, act: 'wave', mood: 'smile', icon: '😊', seconds: 3.5 };
       options.push(visit, visit);
     }
     const pet = this.pets.find((p) => p.path.length === 0 && p.love <= 0);
@@ -737,7 +738,7 @@ export class Crew {
       const rest = KINDS[item.kind].rest;
       if (!rest || item.away || (rest.for !== 'any' && rest.for !== (kind === 'critter' ? 'dog' : kind))) return [];
       return rest.spots.flatMap(([sx, h, sy]) => {
-        const at = { x: item.x + (item.flip ? -sx : sx), y: item.y + sy };
+        const at = spotOn(item, sx, sy);
         if (this.pets.some((o) => o !== p && o.bed && far(o.bed.at, at) < 0.2)) return [];
         const from = this.nearest(at);
         return far(from, at) < 1.6 ? [{ from, at, h }] : [];

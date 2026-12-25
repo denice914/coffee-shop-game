@@ -875,6 +875,8 @@ export interface Pose {
   look?: Sight | null;
   /** 正在做的事（磨豆、打蛋、端烤盤……）和做了幾秒 */
   chore?: { id: ChoreId; t: number } | null;
+  /** 拍照或指給別人看：做了幾秒、總共幾秒、往哪邊（正的是自己的左邊）；坐著也可以 */
+  gesture?: { kind: 'snap' | 'point'; t: number; seconds: number; aim: number } | null;
 }
 
 /** 叉子和叉起來的那一口；大家共用模型 */
@@ -1241,7 +1243,9 @@ export class Person extends THREE.Group {
     this.pose(time, pose);
     if (!this.mesh) return;
     this.dine(pose.meal ?? null);
-    if (pose.chore && !pose.walking && !pose.sitting) (this.belt ??= new Toolbelt(this.bones, this.joints)).work(pose.chore.id, pose.chore.t);
+    const { gesture } = pose;
+    if (gesture && !pose.walking) (this.belt ??= new Toolbelt(this.bones, this.joints))[gesture.kind](gesture.t, gesture.seconds, gesture.aim);
+    else if (pose.chore && !pose.walking && !pose.sitting) (this.belt ??= new Toolbelt(this.bones, this.joints)).work(pose.chore.id, pose.chore.t);
     else this.belt?.hide();
   }
 

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { fillLight } from './scene/finish.ts';
 import { Grounding } from './scene/grounding.ts';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { COUNTER_HEIGHT, COUNTER_Y, DOOR, QUEUE, WALL, MACHINE_DEPTH, atMachine, boxOf, chair, keepClear, type Item, type Layout, type Point } from './layout.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, DOOR, QUEUE, WALL, MACHINE_DEPTH, atMachine, boxOf, chair, facingOf, keepClear, spotOn, type Item, type Layout, type Point } from './layout.ts';
 import { MACHINE_IDS, machineAt, machinesOn, type MachineId, type PrepId } from './kitchen.ts';
 import { MACHINE_SCALE, STEAMY, type Motion } from './scene/machines.ts';
 import { machineModel } from './scene/gear.ts';
@@ -41,12 +41,14 @@ import { buildOf, facesOf, pairLooks, passerby, schoolStyle, shaped, stylesOf, w
 import { elderOf, folkOf, folksOf, FOLKS, type Folk, type FolkId } from './folks.ts';
 import { LOCALS, LONG_HAIR, SHORT_HAIRS, localsOf, type LocalId } from './locals.ts';
 import { Mates, STOOL_HEIGHT, stoolOf } from './scene/mates.ts';
+import { buildReveal, type Reveal, type RevealShow } from './scene/unveil.ts';
+import { WAY_SECONDS, decorLine, freshLine, pickCharm, pickWay, turnTo, type Admire } from './scene/admire.ts';
 import { SIDE_ANGLE, SIDE_STEP, collectChore, counterChore, startChore, watchChore, type ChoreId } from './scene/chores.ts';
 import { Person, isLoaded, prepareBody, prepareCostume, prepareFace, prepareOutfit, prepareWig, type Act, type Mood, type Pose, type Sight } from './scene/people.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildTerrace } from './scene/terrace.ts';
 import { buildRoom, caseSpots, floorGrid, itemObject, wallEnd, type ItemObject, type Room } from './scene/room.ts';
-import { HAND, Shape, picture, solid } from './scene/shape.ts';
+import { HAND, SHARED, Shape, picture } from './scene/shape.ts';
 import { SIGN_SIZE, SIGN_TURN, brandSign } from './scene/brand.ts';
 import { Burst } from './scene/fx.ts';
 import { Happenings } from './scene/happenings.ts';
@@ -105,6 +107,11 @@ interface Actor {
   chore: Chore | null;
   /** 側著身子時往旁邊站一點 */
   aside: number;
+  /** 這一格手上在做什麼、做了幾秒 */
+  doing: { id: ChoreId; t: number } | null;
+  /** 正在欣賞的布置，和下次抬頭看的時間 */
+  admire: Admire | null;
+  gaze: number;
 }
 
 interface Chore {
@@ -169,8 +176,9 @@ export interface ViewSpot {
 const ZOOM_MIN = 0.8;
 const ZOOM_MAX = 2.6;
 /** 坐下時面向桌子，身體略轉向鏡頭才看得到臉 */
-const SIT_ANGLE = 1.25;
-const FLIPPED_ANGLE = -0.75;
+const SIT_ANGLES = [1.25, 0.1, -0.75, 2.75];
+/** 寶寶坐在對面時面向哪裡 */
+const BABY_ANGLES = [-0.75, 2.75, 0.75, 0.1];
 const STATION_IDS: StationId[] = ['drink', 'dessert'];
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
 
@@ -542,7 +550,7 @@ export class View {
       if (!(object instanceof THREE.Mesh)) return;
       object.geometry.dispose();
       const { material } = object;
-      if (material === solid) return;
+      if (SHARED.has(material)) return;
       material.map?.dispose();
       material.dispose();
     });
@@ -670,7 +678,10 @@ export class View {
       place,
       room,
       slots: { drink: counterSpots('drink'), dessert: counterSpots('dessert') },
-      served: tables.map((t) => [0.28, -0.11].map((dz) => spot(t.x + (t.flip ? 0.11 : -0.11), TABLE_TOP, t.y + dz, 1.08))),
+      served: tables.map((t) => [0.28, -0.11].map((dz) => {
+        const at = spotOn(t, -0.11, dz);
+        return spot(at.x, TABLE_TOP, at.y, 1.08);
+      })),
       dishes,
       furniture,
       grounding,
@@ -1117,6 +1128,7 @@ export class View {
     this.renderer.shadowMap.needsUpdate = this.shadowTurn;
     this.shoot();
     if (theatre || this.seat) this.overlay.drawScene(live ? dt : 0);
+    else if (this.reveal?.show.covers) this.overlay.clear();
     else this.overlay.draw(state, dt);
   }
 
@@ -1275,15 +1287,14 @@ export class View {
   sitDown(index: number, who: string, treat: ItemId): void {
     const table = this.stage.layout.tables[index];
     if (!table) return;
-    const front = table.flip ? -1 : 1;
     // 一開始看著桌子和吧台中間
-    this.seat = { index, who, treat, yaw: front * 2.15, pitch: -0.14, k: 0, bob: 0 };
+    this.seat = { index, who, treat, yaw: [2.15, 0.45, -2.15, 2.8][facingOf(table)]!, pitch: -0.14, k: 0, bob: 0 };
     const { width, depth } = this.stage.layout;
     const sea = this.stage.shop.place === 'seaside';
     if (this.horizon?.sea !== sea) this.horizon = { sea, view: new Horizon(sea) };
     this.horizon.view.root.position.set(width / 2, 0, depth / 2);
     this.scene.add(this.horizon.view.root);
-    this.crew.sitWith(chair(table), front);
+    this.crew.sitWith(table);
     this.overlay.stage(false);
   }
 
@@ -1329,8 +1340,8 @@ export class View {
     seat.bob += dt;
     this.horizon?.view.update(this.time);
     const ease = 1 - (1 - seat.k) ** 3;
-    const at = chair(table);
-    const eye = new THREE.Vector3(at.x + (table.flip ? -0.12 : 0.12), SEAT_EYE + Math.sin(seat.bob * 1.3) * 0.006, at.y);
+    const at = spotOn({ ...table, ...chair(table) }, 0.12, 0);
+    const eye = new THREE.Vector3(at.x, SEAT_EYE + Math.sin(seat.bob * 1.3) * 0.006, at.y);
     const flat = Math.cos(seat.pitch);
     const look = new THREE.Vector3(eye.x + Math.sin(seat.yaw) * flat, eye.y + Math.sin(seat.pitch), eye.z + Math.cos(seat.yaw) * flat);
     Object.assign(this.camera, { fov: FOV + (SEAT_FOV - FOV) * ease, near: 0.08 });
@@ -1364,7 +1375,7 @@ export class View {
   clearOf(rect: DOMRect): void {
     const { tables, items } = this.stage.layout;
     const spots = [
-      ...tables.flatMap((t) => [-1, 0, 0.6].map((dx) => ({ x: t.x + (t.flip ? -dx : dx), y: t.y + 0.5 }))),
+      ...tables.flatMap((t) => [-1, 0, 0.6].map((dx) => ({ x: spotOn(t, dx, 0).x, y: spotOn(t, dx, 0).y + 0.5 }))),
       ...items.filter((i) => !i.away && KINDS[i.kind].play).map((i) => ({ x: i.x, y: i.y })),
     ];
     const free = () =>
@@ -1465,6 +1476,7 @@ export class View {
   // ---------- 布置 ----------
 
   startArranging(on: boolean, shop: Shop, grid = true): void {
+    this.settle();
     // 剛買的家具要先做出來，才能擺。
     if (this.stage.shop !== shop) this.setShop(shop);
     this.arranging = on;
@@ -1618,7 +1630,7 @@ export class View {
   private actor(key: string, create: () => Person, at: Point): Actor {
     let actor = this.people.get(key);
     if (!actor) {
-      actor = { person: create(), x: at.x, y: at.y, seen: true, state: '', patience: 1, chat: this.time + 2 + Math.random() * 6, flash: null, push: { x: 0, y: 0 }, free: true, chore: null, aside: 0 };
+      actor = { person: create(), x: at.x, y: at.y, seen: true, state: '', patience: 1, chat: this.time + 2 + Math.random() * 6, flash: null, push: { x: 0, y: 0 }, free: true, chore: null, aside: 0, doing: null, admire: null, gaze: this.time + 3 + Math.random() * 9 };
       this.scene.add(actor.person);
       this.people.set(key, actor);
     }
@@ -1635,10 +1647,12 @@ export class View {
       const actor = this.actor(`c${state.day}-${c.id}`, () => shopPerson(c.guest ? this.regularLook(c.guest, state) : this.guestLook(c, state.day)), c);
       const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving';
       actor.free = !sitting;
-      const angle = c.seat !== null && this.stage.layout.tables[c.seat]?.flip ? FLIPPED_ANGLE : SIT_ANGLE;
+      const place = c.seat === null ? undefined : this.stage.layout.tables[c.seat];
+      const angle = SIT_ANGLES[place ? facingOf(place) : 0]!;
       const walking = this.moveActor(actor, c, sitting ? angle : c.state === 'shopping' ? this.shelfAngle(c) : 0.5, dt);
-      const sight = this.guestSight(c, state);
-      const pose: Pose = { ...this.guestPose(c, actor, walking), look: sight };
+      const admire = this.admiring(c, actor, state, walking);
+      const sight = admire ? { x: admire.at.x, y: admire.at.height, z: admire.at.y } : this.guestSight(c, state);
+      const pose: Pose = { ...this.guestPose(c, actor, walking), look: sight, ...(admire && this.admirePose(admire, actor)) };
       actor.person.animate(this.time, {
         walking,
         sitting,
@@ -1653,7 +1667,7 @@ export class View {
         const at = stoolOf(table);
         actor.person.updateMatrixWorld();
         across.position.copy(actor.person.worldToLocal(new THREE.Vector3(at.x, STOOL_HEIGHT, at.y)));
-        across.rotation.y = (table.flip ? 0.75 : -0.75) - actor.person.rotation.y;
+        across.rotation.y = BABY_ANGLES[facingOf(table)]! - actor.person.rotation.y;
       }
       if (c.mate) {
         const create = () => {
@@ -1683,6 +1697,7 @@ export class View {
       const act = carrying ? 'carry' : hello ? 'wave' : flash?.mine && !walking ? flash.act : task?.kind === 'play' ? this.playAct(task.item) : task?.kind === 'fix' && state.incident && FIX_ACTS[state.incident.id] ? FIX_ACTS[state.incident.id] : task && task.kind !== 'walk' ? 'work' : walking ? undefined : (flash?.act ?? stroll?.act ?? (dance ? 'dance' : undefined));
       const mood = flash?.mood ?? (task?.kind === 'play' ? 'happy' : hello || carrying || dance || (p.id !== HELPER && this.crew.isPetNear(p)) ? 'smile' : (stroll?.mood ?? 'calm'));
       const doing = chore && !walking && !(flash?.mine && flash.act) ? { id: chore.id, t: this.time - chore.from } : null;
+      actor.doing = doing;
       const look = flash?.mine ? null : this.playerSight(p, state, walking);
       actor.person.animate(this.time, { walking, act: doing ? undefined : act, chore: doing, look: doing && doing.id !== 'note' ? null : look, mood: doing && mood === 'calm' ? 'smile' : mood, talk: hello, since: flash?.from !== undefined ? this.time - flash.from : flash ? undefined : stroll?.since });
     }
@@ -1834,6 +1849,11 @@ export class View {
     return { id: watchChore(machine), key: machine, from: 0, until: time, side: 'machine' };
   }
 
+  /** 這位玩家手上正在做什麼；操作的聲音跟著它走 */
+  choreOfPlayer(id: string): { id: ChoreId; t: number } | null {
+    return this.people.get(`p-${id}`)?.doing ?? null;
+  }
+
   private playerAngle(p: Player): number {
     const task = p.tasks[0];
     const { tables, items } = this.stage.layout;
@@ -1842,7 +1862,11 @@ export class View {
       const [x0, y0, x1, y1] = boxOf(items[task.item]!);
       return Math.atan2((x0 + x1) / 2 - p.x, (y0 + y1) / 2 - p.y);
     }
-    return task.kind === 'table' && p.y < tables[task.seat]!.y ? 0 : Math.PI;
+    if (task.kind !== 'table') return Math.PI;
+    const table = tables[task.seat]!;
+    // 桌子轉過去以後，人是站在左右兩邊
+    if ((table.turn ?? 0) % 2) return p.x < table.x ? Math.PI / 2 : -Math.PI / 2;
+    return p.y < table.y ? 0 : Math.PI;
   }
 
   /** 客人的表情、手勢和頭上的小圖示：看現在的階段、剩下的耐心，還有店裡發生什麼事。 */
@@ -1911,6 +1935,39 @@ export class View {
         if (c.mate && !walking && c.seat !== null) return { mood: 'smile', talk: Math.sin(time * 1.1 + c.id) > 0, sway: music };
         return { mood: pet || music || c.mate ? 'smile' : 'calm', sway: music && !walking };
     }
+  }
+
+  /** 客人抬頭欣賞布置；剛買的東西看得比較勤，換了裝潢的那天一進門就驚呼。生氣、趕時間的時候不看 */
+  private admiring(c: Customer, actor: Actor, state: GameState, walking: boolean): Admire | null {
+    const { time } = this;
+    const { fresh } = state;
+    if (fresh.decor && walking && c.state !== 'leaving' && actor.state === '' && c.id % 3 === 0) {
+      actor.flash = { mood: 'wow', act: undefined, until: time + 1.8 };
+      this.overlay.say(c, decorLine(c.id));
+    }
+    const calm = !walking && !c.angry && c.patience > 0.45 && (c.state === 'eating' || c.state === 'waiting' || c.state === 'queue' || c.state === 'ready');
+    if (actor.admire && (!calm || time > actor.admire.until)) actor.admire = null;
+    if (!calm || actor.admire || time < actor.gaze) return actor.admire;
+    actor.gaze = time + (fresh.kinds.length > 0 ? 7 + Math.random() * 9 : 13 + Math.random() * 16);
+    const others = [...this.people.values()].filter((a) => a.admire).length;
+    const called = state.players.some(({ tasks: [task] }) => task?.kind === 'table' && task.seat === c.seat);
+    if (others >= 2 || called || (actor.flash && actor.flash.until > time)) return null;
+    const at = pickCharm(this.stage.layout, fresh, c, actor.person.rotation.y);
+    if (!at) return null;
+    const way = pickWay(at);
+    actor.admire = { at, way, from: time, until: time + WAY_SECONDS[way] };
+    actor.chat = Math.max(actor.chat, time + 4);
+    this.overlay.emote(c, c.state === 'queue' ? 2 : 1.82, at.icon);
+    if (at.fresh) this.overlay.say(c, freshLine(at));
+    this.later.push({ at: time + (way === 'snap' ? 1.1 : 1), run: () => this.overlay.emote(c, c.state === 'queue' ? 2 : 1.82, way === 'snap' ? '📸' : at.fresh ? '😍' : pick(['💕', '✨', '😍'] as const)) });
+    return actor.admire;
+  }
+
+  private admirePose({ at, way, from, until }: Admire, actor: Actor): Partial<Pose> {
+    const t = this.time - from;
+    const mood: Mood = t < 0.7 && at.fresh ? 'wow' : way === 'point' ? 'laugh' : way === 'snap' && t > 2.4 ? 'happy' : 'smile';
+    const base = { mood, act: undefined, meal: null, since: undefined };
+    return way === 'look' ? base : { ...base, talk: way === 'point', gesture: { kind: way, t, seconds: until - from, aim: turnTo({ x: actor.person.position.x, y: actor.person.position.z }, actor.person.rotation.y, at) } };
   }
 
   /** 客人看誰：正要走過來招呼自己的店長一定看；旁邊有人就看一下，再看看別的地方 */
@@ -2126,7 +2183,8 @@ export class View {
           mesh.position.set(x + Math.sin(turn) * 0.24, 0.62, z + Math.cos(turn) * 0.24);
           mesh.rotation.y = turn;
         } else {
-          mesh.position.set(table.x + (table.flip ? 0.2 : -0.2), TABLE_TOP, table.y - 0.36);
+          const at = spotOn(table, -0.2, -0.36);
+          mesh.position.set(at.x, TABLE_TOP, at.y);
           mesh.rotation.y = 0.3;
         }
       }
@@ -2140,7 +2198,58 @@ export class View {
   }
 
   private festive: { burst: Burst; until: number }[] = [];
-  private rising: { objects: { object: THREE.Object3D; size: number }[]; from: number } | null = null;
+  private rising: { objects: { object: THREE.Object3D; size: THREE.Vector3; at: number }[]; from: number; least: number } | null = null;
+
+  /** 店面亮相：布幕、剪綵或掀開大布；揭開的那一刻噴彩紙 */
+  private reveal: { show: RevealShow; from: number; opened: boolean; furniture: boolean; text: string } | null = null;
+
+  unveil(kind: Reveal, state: GameState, text: string): void {
+    if (this.stage.shop !== state.shop) this.setShop(state.shop);
+    this.endReveal();
+    const show = buildReveal(kind, this.stage.layout);
+    if (!show) return;
+    this.scene.add(show.root);
+    this.reveal = { show, from: this.time, opened: false, furniture: kind !== 'cloth', text };
+  }
+
+  private endReveal(): void {
+    if (!this.reveal) return;
+    this.scene.remove(this.reveal.show.root);
+    this.reveal.show.dispose();
+    this.reveal = null;
+  }
+
+  private updateReveal(): void {
+    const { reveal } = this;
+    if (!reveal) return;
+    const t = this.time - reveal.from;
+    if (t > reveal.show.seconds || this.arranging) return this.endReveal();
+    reveal.show.update(t, this.camera);
+    if (reveal.opened || t < reveal.show.open) return;
+    reveal.opened = true;
+    this.confetti(['confetti', 'sparkle'], this.stage.layout.depth * 0.6);
+    this.flashStaff('cheer');
+    const { width, depth, terrace } = this.stage.layout;
+    this.overlay.say(terrace && !reveal.furniture ? { x: (terrace[0] + terrace[2]) / 2, y: (terrace[1] + terrace[3]) / 2 } : { x: width / 2, y: depth * 0.55 }, reveal.text, '#c9385f', true);
+    if (!reveal.furniture) return;
+    // 家具從左到右一件一件彈出來
+    const { layout, furniture } = this.stage;
+    const objects = furniture.map(({ root }, i) => ({ object: root, x: layout.items[i]!.x })).filter(({ object }) => object.visible).sort((a, b) => a.x - b.x);
+    this.rise(objects.map(({ object }) => object), 0, 0.9, 0.6);
+  }
+
+  /** 從小變大彈出來：從 wait 秒後開始，前後一共錯開 spread 秒；least 是一開始多小 */
+  private rise(objects: THREE.Object3D[], wait: number, spread: number, least = 0.001): void {
+    // 上一次還沒彈完的先放好，才不會記成縮小的樣子
+    this.settle();
+    this.rising = { objects: objects.map((object, i) => ({ object, size: object.scale.clone(), at: wait + (i / Math.max(1, objects.length)) * spread })), from: this.time, least };
+    for (const { object } of this.rising.objects) object.scale.multiplyScalar(least);
+  }
+
+  private settle(): void {
+    for (const { object, size } of this.rising?.objects ?? []) object.scale.copy(size);
+    this.rising = null;
+  }
 
   /** 彩紙從店中間噴出來 */
   private confetti(kinds: ('confetti' | 'hearts' | 'sparkle')[], y = COUNTER_Y + 1.6): void {
@@ -2156,8 +2265,8 @@ export class View {
   /** 升星了：新的東西一樣一樣彈出來，彩紙、星星和歡呼 */
   celebrateRank(state: GameState): void {
     if (this.stage.shop !== state.shop) this.setShop(state.shop);
-    this.rising = { objects: this.stage.honours.newest.map((object) => ({ object, size: object.scale.x })), from: this.time };
-    for (const { object } of this.rising.objects) object.scale.setScalar(0.001);
+    const { newest } = this.stage.honours;
+    this.rise(newest, 0.4, newest.length * 0.22);
     this.confetti(['confetti', 'sparkle']);
     this.flashStaff('cheer');
     const { width } = this.stage.layout;
@@ -2174,10 +2283,11 @@ export class View {
     });
     if (!this.rising) return;
     let busy = false;
-    this.rising.objects.forEach(({ object, size }, i) => {
-      const t = Math.min(1, Math.max(0, (this.time - this.rising!.from - 0.4 - i * 0.22) / 0.75));
+    const { least } = this.rising;
+    this.rising.objects.forEach(({ object, size, at }) => {
+      const t = Math.min(1, Math.max(0, (this.time - this.rising!.from - at) / 0.75));
       // 彈一下再站好
-      object.scale.setScalar(Math.max(0.001, size * (t < 1 ? 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2 : 1)));
+      object.scale.copy(size).multiplyScalar(least + (1 - least) * (t < 1 ? Math.max(0, 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2) : 1));
       busy ||= t < 1;
     });
     if (!busy) this.rising = null;
@@ -2193,6 +2303,7 @@ export class View {
     this.updateFavours(state);
     this.stage.honours.update(this.time);
     this.updateParty(dt);
+    this.updateReveal();
     this.updateShowcase(state);
     this.flights.update(this.arranging ? [] : state.flights, this.stage.layout, this.time);
     this.updateMachines(state, dt);
@@ -2223,7 +2334,7 @@ export class View {
       const own = this.seat?.index === seat ? this.seat.treat : null;
       plates[seat]!.forEach((spot, i) => {
         spot.show(served[i]?.item ?? (i === 0 ? own : null));
-        spot.eat(meal?.eaten[i] ?? 0, this.stage.layout.tables[seat]!.flip ? 1 : -1);
+        spot.eat(meal?.eaten[i] ?? 0, [-1, -0.25, 1, 0.25][facingOf(this.stage.layout.tables[seat]!)]!);
         spot.lift(meal?.me?.line === i && isLifted(meal.me));
       });
       dishes[seat]!.visible = state.dirty[seat]!;
@@ -2276,7 +2387,7 @@ export class View {
       const [x0, y0, x1, y1] = boxOf(t);
       test({ kind: 'table', seat }, x0, x1, y0, y1, 0.9);
       const sofa = chair(t);
-      if (customerAt(state, seat)) test({ kind: 'table', seat }, sofa.x - 0.53, sofa.x + 0.53, t.y - 0.4, t.y + 0.45, 1.75);
+      if (customerAt(state, seat)) test({ kind: 'table', seat }, sofa.x - 0.53, sofa.x + 0.53, sofa.y - 0.4, sofa.y + 0.45, 1.75);
     };
     tables.forEach(testTable);
     if (bubble) {
@@ -2329,7 +2440,7 @@ export class View {
     // 打烊後點椅子：坐下來看店
     if (state.phase === 'closed') this.stage.layout.tables.forEach((t, seat) => {
       const sofa = chair(t);
-      test({ kind: 'sit', seat }, sofa.x - 0.45, sofa.x + 0.45, t.y - 0.42, t.y + 0.42, 0.95);
+      test({ kind: 'sit', seat }, sofa.x - 0.45, sofa.x + 0.45, sofa.y - 0.42, sofa.y + 0.42, 0.95);
     });
     if (this.trader) {
       const { x, z } = this.trader.root.position;
@@ -2343,16 +2454,19 @@ export class View {
 }
 
 /** 互動家具的動作；k 是進度 0 到 1，age 是秒數。每一格都從原本的樣子開始算。 */
-function moveShow(root: THREE.Group, { x, y, flip }: Item, kind: PlayKind, k: number, age: number): void {
+function moveShow(root: THREE.Group, { x, y, flip, turn }: Item, kind: PlayKind, k: number, age: number): void {
+  // 先轉向再搖晃，轉過的家具才會往自己的前後搖
+  root.rotation.order = 'YXZ';
+  const base = (-Math.PI / 2) * (turn ?? 0);
   const ease = k * k * (3 - 2 * k);
   const side = flip ? -1 : 1;
   const stretch = (tall: number) => root.scale.set(side * (2 - tall), tall, 2 - tall).multiplyScalar(SHOP_SCALE);
   switch (kind) {
     case 'spin':
-      root.rotation.y = ease * Math.PI * 6;
+      root.rotation.y = base + ease * Math.PI * 6;
       break;
     case 'musicBox':
-      root.rotation.y = k * Math.PI * 4;
+      root.rotation.y = base + k * Math.PI * 4;
       break;
     case 'piano':
       stretch(1 + Math.sin(age * 9) * 0.012);
@@ -2373,16 +2487,17 @@ function moveShow(root: THREE.Group, { x, y, flip }: Item, kind: PlayKind, k: nu
     }
     case 'float':
       root.position.y = Math.sin(k * Math.PI) * 0.75;
-      root.rotation.set(Math.sin(age * 3) * 0.06, ease * Math.PI * 2, Math.cos(age * 3) * 0.06);
+      root.rotation.set(Math.sin(age * 3) * 0.06, base + ease * Math.PI * 2, Math.cos(age * 3) * 0.06);
       break;
     case 'stargaze':
-      root.rotation.y = Math.sin(k * Math.PI * 2) * 0.35;
+      root.rotation.y = base + Math.sin(k * Math.PI * 2) * 0.35;
       break;
     case 'rock': {
       // 前後搖，越來越慢；底部是弧形，搖的時候稍微往前後滾
       const tilt = Math.sin(age * 5) * 0.22 * (1 - k);
       root.rotation.x = tilt;
-      root.position.z = y + tilt * 1.2 * SHOP_SCALE;
+      root.position.x = x + Math.sin(base) * tilt * 1.2 * SHOP_SCALE;
+      root.position.z = y + Math.cos(base) * tilt * 1.2 * SHOP_SCALE;
       root.position.y = 1.2 * SHOP_SCALE * (1 - Math.cos(tilt));
       break;
     }
@@ -2410,11 +2525,11 @@ function shopPerson(look: Look): Person {
 /** 左牆的牆面凸出來多少（圓木、磚塊、石頭），牆上的裝飾要往外掛一點才不會被蓋住 */
 const WALL_FACE: Partial<Record<DecorId, number>> = { seaside: 0.07, forest: 0.125, tea: 0.08, magic: 0.06 };
 
-function putItem({ root }: ItemObject, { x, y, flip, away, kind }: Item, decor: DecorId): void {
+function putItem({ root }: ItemObject, { x, y, flip, turn, away, kind }: Item, decor: DecorId): void {
   const { mount, lift = 0 } = KINDS[kind];
   root.position.set(x + (mount === 'wall' ? (WALL_FACE[decor] ?? 0) : 0), lift, y);
   // 牆面裝飾的模型正面朝 +z，轉過來貼在左牆上。
-  root.rotation.set(0, mount === 'wall' ? Math.PI / 2 : 0, 0);
+  root.rotation.set(0, mount === 'wall' ? Math.PI / 2 : (-Math.PI / 2) * (turn ?? 0), 0);
   const size = mount ? 1 : SHOP_SCALE;
   root.scale.set(flip ? -size : size, size, size);
   root.visible = !away;

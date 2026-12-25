@@ -1,5 +1,6 @@
 // 互動用的聲音，全部用程式合成，不用下載音檔。旋律都是公版的古典樂和童謠。
 import { PERFORMERS, songSeconds, type PerformerId } from './game/shows.ts';
+import type { ChoreId } from './game/scene/chores.ts';
 
 const KEY = 'coffee-sound';
 
@@ -96,16 +97,10 @@ function tone(out: AudioNode, wave: OscillatorType, from: number, at: number, le
 
 /** 一小段雜音，只留 pitch 附近的頻率：拍手、快門 */
 function noise(at: number, length: number, pitch: number, volume: number): void {
-  hiss ??= (() => {
-    const buffer = context!.createBuffer(1, context!.sampleRate / 2, context!.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    return buffer;
-  })();
   const source = context!.createBufferSource();
   const band = context!.createBiquadFilter();
   const gain = context!.createGain();
-  source.buffer = hiss;
+  source.buffer = rustle();
   band.type = 'bandpass';
   band.frequency.value = pitch;
   band.Q.value = 1.2;
@@ -115,6 +110,14 @@ function noise(at: number, length: number, pitch: number, volume: number): void 
   source.start(at, Math.random() * 0.3, length + 0.02);
 }
 let hiss: AudioBuffer | null = null;
+/** 半秒的雜音，做一次就好 */
+function rustle(): AudioBuffer {
+  if (hiss) return hiss;
+  hiss = context!.createBuffer(1, context!.sampleRate / 2, context!.sampleRate);
+  const data = hiss.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  return hiss;
+}
 
 /** 演奏下一首；前一首會停下來。 */
 export function playSong(instrument: Instrument): void {
@@ -459,4 +462,84 @@ function duck(seconds: number, low = 0.12): void {
   bgm.gain.setValueAtTime(low, now);
   bgm.gain.setValueAtTime(low, now + seconds);
   bgm.gain.linearRampToValueAtTime(0.55, now + seconds + 1.5);
+}
+
+// ---------- 操作的聲音 ----------
+// 手上在做什麼，就每隔一小段時間響一下；和畫面上的手部動作同一個節拍。
+
+/** 嘶嘶聲：蒸氣、油鍋、倒水。頻率從 from 滑到 to */
+function hissing(at: number, length: number, from: number, to: number, volume: number): void {
+  const source = context!.createBufferSource();
+  const band = context!.createBiquadFilter();
+  const gain = context!.createGain();
+  source.buffer = rustle();
+  source.loop = true;
+  band.type = 'bandpass';
+  band.Q.value = 0.8;
+  band.frequency.setValueAtTime(from, at);
+  band.frequency.exponentialRampToValueAtTime(to, at + length);
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.linearRampToValueAtTime(volume * GRIT, at + length * 0.25);
+  gain.gain.linearRampToValueAtTime(0.0001, at + length);
+  source.connect(band).connect(gain).connect(master!);
+  source.start(at, Math.random() * 0.4);
+  source.stop(at + length + 0.02);
+}
+/** 雜音過濾以後只剩一點點大聲，要放大才和其他聲音差不多 */
+const GRIT = 2.8;
+const grit = (at: number, length: number, pitch: number, volume: number) => noise(at, length, pitch, volume * GRIT);
+const some = (from: number, to: number) => from + Math.random() * (to - from);
+/** 小小的一聲：木頭、陶瓷、金屬 */
+const tap = (at: number, pitch: number, length: number, volume: number, wave: OscillatorType = 'sine', slide = pitch) => tone(master!, wave, pitch, at, length, volume, slide);
+/** 端出烤盤：先一聲金屬，再輕輕放下 */
+const tray = { every: 0.7, beat: (t: number, i: number) => (i === 0 ? (grit(t, 0.09, 420, 0.3), tap(t, 1500, 0.12, 0.06, 'triangle')) : grit(t, 0.06, 900, 0.1)) };
+
+const WORK: Record<ChoreId, { every: number; beat(t: number, i: number): void }> = {
+  // 豆子倒進去，一粒一粒的
+  beans: { every: 0.3, beat: (t) => { for (let k = 0; k < 7; k++) grit(t + some(0, 0.28), 0.018, some(1900, 3400), some(0.08, 0.2)); } },
+  // 手搖磨豆機
+  crank: { every: 0.36, beat: (t) => { hissing(t, 0.3, 620, 980, 0.2); for (let k = 0; k < 4; k++) grit(t + k * 0.075, 0.02, some(1300, 1900), 0.13); } },
+  // 熱水沖下去，咕嘟咕嘟
+  tea: { every: 0.45, beat: (t) => { hissing(t, 0.45, 1500, 2300, 0.06); tap(t + some(0, 0.2), some(420, 620), 0.09, 0.09, 'sine', some(700, 950)); } },
+  stir: { every: 0.55, beat: (t) => { hissing(t, 0.4, 480, 720, 0.12); tap(t + 0.1, some(1500, 1750), 0.05, 0.025); } },
+  whisk: { every: 0.17, beat: (t, i) => { grit(t, 0.07, i % 2 ? 2100 : 1700, 0.13); tap(t, i % 2 ? 2500 : 2300, 0.03, 0.018); } },
+  ovenIn: tray, cookies: tray, sponge: tray, croissants: tray, pies: tray, puddings: tray,
+  steamer: { every: 0.8, beat: (t) => hissing(t, 0.75, 4200, 2600, 0.1) },
+  // 油鍋滋滋響，偶爾啪一聲
+  fry: { every: 0.32, beat: (t) => { hissing(t, 0.36, 4300, 5200, 0.07); if (Math.random() < 0.6) grit(t + some(0, 0.3), 0.02, some(2200, 3600), 0.16); } },
+  peek: { every: 9, beat: () => {} },
+  // 蒸氣打奶泡，再倒進杯子
+  milk: { every: 0.6, beat: (t, i) => (i < 1 ? hissing(t, 0.6, 5200, 3600, 0.12) : (hissing(t, 0.5, 900, 1500, 0.08), tap(t + 0.1, 380, 0.1, 0.07, 'sine', 640))) },
+  drip: { every: 0.38, beat: (t) => { tap(t, some(820, 1050), 0.07, 0.1, 'sine', some(430, 560)); tap(t + 0.17, some(900, 1200), 0.06, 0.06, 'sine', 560); } },
+  // 雪克杯：冰塊撞杯壁
+  shake: { every: 0.19, beat: (t, i) => { grit(t, 0.05, i % 2 ? 2900 : 2300, 0.24); tap(t, i % 2 ? 1750 : 1500, 0.04, 0.05, 'triangle'); } },
+  matcha: { every: 0.14, beat: (t, i) => grit(t, 0.08, i % 2 ? 2500 : 2000, 0.1) },
+  pipe: { every: 0.45, beat: (t) => tap(t, some(230, 270), 0.24, 0.09, 'triangle', some(330, 390)) },
+  dust: { every: 0.24, beat: (t) => grit(t, 0.1, some(4800, 6000), 0.07) },
+  flip: { every: 0.75, beat: (t, i) => { hissing(t, 0.6, 3600, 4300, 0.06); if (i % 2 === 1) tap(t + 0.2, 260, 0.16, 0.12, 'sine', 520); } },
+  scoop: { every: 0.5, beat: (t) => { hissing(t, 0.22, 700, 1300, 0.2); tap(t + 0.3, 190, 0.09, 0.14, 'sine', 120); } },
+  wipe: { every: 0.26, beat: (t, i) => { grit(t, 0.16, i % 2 ? 1500 : 1900, 0.1); tap(t + 0.03, i % 2 ? 1150 : 1350, 0.08, 0.018, 'sine', i % 2 ? 1500 : 1050); } },
+  mop: { every: 0.4, beat: (t, i) => hissing(t, 0.36, i % 2 ? 620 : 900, i % 2 ? 900 : 620, 0.16) },
+  fix: { every: 0.28, beat: (t) => { grit(t, 0.03, 2600, 0.18); tap(t, some(1300, 1500), 0.05, 0.05, 'triangle'); } },
+  tidy: { every: 0.32, beat: (t) => grit(t, 0.07, some(2700, 3500), 0.12) },
+  note: { every: 0.21, beat: (t) => grit(t, 0.09, some(3800, 4700), 0.06) },
+};
+/** 這個動作隔幾秒響一下 */
+export const workEvery = (id: ChoreId): number => WORK[id].every;
+export function playWork(id: ChoreId, step: number): void {
+  if (context && master && on) WORK[id].beat(context.currentTime + 0.01, step);
+}
+
+/** 廚房和店裡的小聲音：機器做好、餐點完成、拿起、放下、收錢、推門、搞砸 */
+const CUES = {
+  ding: (t: number) => [1047, 1568].forEach((pitch, i) => tap(t + i * 0.03, pitch, 0.9, 0.13)),
+  ready: (t: number) => [784, 1047].forEach((pitch, i) => tap(t + i * 0.1, pitch, 0.35, 0.12, 'triangle')),
+  pick: (t: number) => (tap(t, 2050, 0.09, 0.09), tap(t + 0.02, 3100, 0.06, 0.04)),
+  serve: (t: number) => (grit(t, 0.03, 1100, 0.12), tap(t, 1650, 0.16, 0.09), tap(t + 0.05, 2480, 0.12, 0.05)),
+  coin: (t: number) => [1976, 2637].forEach((pitch, i) => tap(t + i * 0.07, pitch, i ? 0.35 : 0.09, 0.06, 'triangle')),
+  door: (t: number) => [2093, 1661, 2349].forEach((pitch, i) => tap(t + i * 0.09, pitch, 0.55, 0.05)),
+  oops: (t: number) => tap(t, 330, 0.4, 0.12, 'triangle', 150),
+};
+export function playCue(cue: keyof typeof CUES): void {
+  if (context && master && on) CUES[cue](context.currentTime + 0.01);
 }

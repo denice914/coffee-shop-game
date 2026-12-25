@@ -47,7 +47,10 @@ export function tray(w: number, d: number, color = WOOD): Shape {
 }
 
 export function berry(s: Shape, x: number, y: number, z: number, size = 1): Shape {
-  return s.ball(0.045 * size, 0.055 * size, 0.045 * size, RED, { at: [x, y, z] }, 9).ball(0.03 * size, 0.012 * size, 0.03 * size, LEAF, { at: [x, y + 0.05 * size, z] }, 7);
+  s.ball(0.045 * size, 0.04 * size, 0.045 * size, RED, { at: [x, y + 0.012 * size, z] }, 12).tube(0.0435 * size, 0.013 * size, 0.055 * size, RED, { at: [x, y - 0.053 * size, z] }, 12);
+  for (let i = 0; i < 6; i++) s.ball(0.0035 * size, 0.005 * size, 0.0025 * size, '#ffd98a', { at: [x + Math.sin(i * 1.05) * 0.0425 * size, y + (i % 2 ? 0.004 : -0.012) * size, z + Math.cos(i * 1.05) * 0.0425 * size], rot: [0, i * 1.05, 0] }, 5);
+  for (let i = 0; i < 5; i++) s.ball(0.009 * size, 0.004 * size, 0.021 * size, LEAF, { at: [x + Math.sin(i * 1.257) * 0.02 * size, y + 0.05 * size, z + Math.cos(i * 1.257) * 0.02 * size], rot: [0.35, i * 1.257, 0] }, 6);
+  return s;
 }
 
 /** 擠成一圈一圈的鮮奶油，越往上越小 */

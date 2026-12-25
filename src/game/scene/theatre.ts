@@ -12,7 +12,7 @@ import { Burst, Starfield } from './fx.ts';
 import { Person } from './people.ts';
 import { Pet, type PetMood } from './pets.ts';
 import { prop } from './props.ts';
-import { solid } from './shape.ts';
+import { SHARED } from './shape.ts';
 
 /** 舞台中心離吧台多遠；這條走道一定是空的 */
 const STAGE_Y = COUNTER_Y + 1.02;
@@ -302,7 +302,7 @@ function drop(object: THREE.Object3D): void {
   object.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     o.geometry.dispose();
-    if (o.material === solid) return;
+    if (SHARED.has(o.material)) return;
     o.material.map?.dispose();
     o.material.dispose();
   });

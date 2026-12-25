@@ -2,7 +2,7 @@
 import type { DecorId } from './decors.ts';
 import { DECOR_IDS } from './decors.ts';
 import { COMFORT_REPEAT, KINDS, isBase, placedKinds, styleOf, type ItemKind, type StyleId } from './furniture.ts';
-import { GRID, TERRACE_LANE, anyShelfBlocked, boxOf, findSpot, growItems, keepClear, problem, repairItems, resetItems, roomOf, seatLimit, wallRuns, counterRuns, COUNTER_BACK, type Item, type Room } from './layout.ts';
+import { GRID, TERRACE_LANE, anyShelfBlocked, boxOf, findSpot, growItems, keepClear, problem, repairItems, resetItems, roomOf, seatLimit, spotOn, wallRuns, counterRuns, COUNTER_BACK, type Item, type Room } from './layout.ts';
 import type { Box } from './nav.ts';
 import { baseOf, decorOf, type Shop } from './shop.ts';
 
@@ -61,8 +61,19 @@ function ranked(indexes: number[], items: Item[], style: DecorId): number[] {
     .map(({ i }) => i);
 }
 
-/** 座位前後要留給人走的地方 */
-const accessOf = (seat: Item): Box[] => [[seat.x - 0.62, seat.y - 1.4, seat.x + 0.62, seat.y - 0.8], [seat.x - 0.62, seat.y + 0.8, seat.x + 0.62, seat.y + 1.4]];
+/** 自動擺的一律轉回原本的方向 */
+const straight = (item: Item): Item => {
+  const { turn: _, ...rest } = out(item);
+  return rest;
+};
+
+/** 座位前後要留給人走的地方；轉過的座位是左右兩邊 */
+const accessOf = (seat: Item): Box[] =>
+  [-1.1, 1.1].map((dy): Box => {
+    const { x, y } = spotOn(seat, 0, dy);
+    const [w, h] = (seat.turn ?? 0) % 2 ? [0.3, 0.62] : [0.62, 0.3];
+    return [x - w, y - h, x + w, y + h];
+  });
 
 /** 一件落地擺飾放哪裡最好；placed 是已經擺好的。找不到就回傳 null。 */
 function looseSpot(base: Room, placed: Item[], item: Item): Item | null {
@@ -199,7 +210,7 @@ export function autoArrange(base: Room, items: Item[], plan: DecorId = base.styl
   const chosen: [number, Item][] = [...outside.map((index, n): [number, Item] => [index, patios[n]!]), ...inside.map((index, n): [number, Item] => [index, free[n]!])];
   chosen.forEach(([index, slot]) => {
     const { x, y, flip } = slot;
-    const spot = { ...out(items[index]!), x, y, flip };
+    const spot = { ...straight(items[index]!), x, y, flip };
     put(index, problem(base, [...placed(), spot]) === null ? spot : findSpot(base, placed(), spot));
   });
 
@@ -226,9 +237,9 @@ export function autoArrange(base: Room, items: Item[], plan: DecorId = base.styl
     picked.push(index);
   }
   picked.sort((a, b) => areaOf(items[b]!.kind) - areaOf(items[a]!.kind));
-  for (const index of picked) put(index, looseSpot(base, placed(), out(items[index]!)));
+  for (const index of picked) put(index, looseSpot(base, placed(), straight(items[index]!)));
 
-  for (const index of ranked(usable.filter((i) => KINDS[items[i]!.kind].flat), items, base.style)) put(index, rugSpot(base, placed(), out(items[index]!)));
+  for (const index of ranked(usable.filter((i) => KINDS[items[i]!.kind].flat), items, base.style)) put(index, rugSpot(base, placed(), straight(items[index]!)));
 
   const mounted = ranked(usable.filter((i) => KINDS[items[i]!.kind].mount), items, base.style);
   const spots = mountAll(base, placed(), mounted.map((i) => out(items[i]!)));
@@ -242,7 +253,7 @@ export function autoArrange(base: Room, items: Item[], plan: DecorId = base.styl
 /** 幫一件家具找最好的位置；index 是 items 裡的第幾件。沒有空位回傳 null。 */
 export function bestSpot(base: Room, items: Item[], index: number): Item | null {
   const others = items.filter((_, i) => i !== index);
-  const item = out(items[index]!);
+  const item = straight(items[index]!);
   const { seat, flat, mount } = KINDS[item.kind];
   if (mount) return findSpot(base, others, items[index]!);
   if (flat) return rugSpot(base, others, item) ?? findSpot(base, others, items[index]!);

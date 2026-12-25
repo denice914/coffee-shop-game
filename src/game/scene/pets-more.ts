@@ -41,6 +41,7 @@ export const MORE_PETS: Record<Extract<PetId, 'sphynx' | 'bernard' | 'capybara' 
       s.ball(0.02, 0.014, 0.016, '#e8808e', { at: [0, -0.02, 0.165] }, 8);
       blush(s, 0.115, -0.02, 0.12);
     },
+    coat: 0.35,
     eyes: { x: 0.075, y: 0.03, z: 0.13, size: 1.15, color: '#7fd0c8' },
     leg: { x: 0.065, front: 0.12, back: -0.18, length: 0.2, r: 0.032, color: BARE, paw: '#f9d5c4' },
     tail(s) {
@@ -254,6 +255,7 @@ export const MORE_GUESTS: Record<Extract<GuestPetId, 'frenchie' | 'piglet' | 'to
       }
       blush(s, 0.13, -0.02, 0.12);
     },
+    coat: 0.45,
     eyes: { x: 0.085, y: 0.06, z: 0.138, size: 0.75 },
     leg: { x: 0.1, front: 0.12, back: -0.15, length: 0.12, r: 0.042, color: PIG, paw: '#7a5560' },
     tail(s) {
@@ -286,6 +288,7 @@ export const MORE_GUESTS: Record<Extract<GuestPetId, 'frenchie' | 'piglet' | 'to
       for (let i = 0; i < 5; i++) s.ball(0.017, 0.008, 0.017, '#ff8fb3', { at: [Math.cos(i * 1.257) * 0.022, 0.105, Math.sin(i * 1.257) * 0.022] }, 7);
       s.ball(0.012, 0.01, 0.012, '#ffd84d', { at: [0, 0.11, 0] }, 6);
     },
+    coat: 0.25,
     eyes: { x: 0.062, y: 0.03, z: 0.078, size: 0.68 },
     leg: { x: 0.16, front: 0.12, back: -0.21, length: 0.1, r: 0.05, color: '#8fae62', paw: '#6f8f48' },
     tail(s) {

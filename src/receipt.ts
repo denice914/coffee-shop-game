@@ -1,8 +1,8 @@
 // 打烊後的結算：左邊一張慢慢印出來的收據，右邊是今天店裡的事和客人留言。
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** money 印在收據上；total 是最下面的合計；stat 是大數字；news 是一行小事；good、bad 是客人留言 */
-export type LineKind = 'money' | 'total' | 'stat' | 'news' | 'good' | 'bad';
+/** money 印在收據上；total 是最下面的合計；stat 是大數字；duo 是兩位玩家各幫了什麼；news 是一行小事；good、bad 是客人留言 */
+export type LineKind = 'money' | 'total' | 'stat' | 'duo' | 'news' | 'good' | 'bad';
 /** [種類, 左邊的字, 右邊的字]：全部是文字，雙人模式可以直接傳給朋友 */
 export type Line = [LineKind, string, string];
 export interface Receipt {
@@ -20,7 +20,7 @@ const EACH_MS = 130;
 let current: Receipt | null = null;
 let timer = 0;
 
-const KINDS: readonly LineKind[] = ['money', 'total', 'stat', 'news', 'good', 'bad'];
+const KINDS: readonly LineKind[] = ['money', 'total', 'stat', 'duo', 'news', 'good', 'bad'];
 
 /** 朋友傳來的收據：不對的內容就丟掉 */
 export function readReceipt(data: unknown): Receipt {
@@ -66,6 +66,7 @@ export function writeReceipt(receipt: Receipt): void {
   $('result-stamp').hidden = !stamp;
   $('result-stats').replaceChildren(...of('stat').map(([, label, value]) => make('div', 'stat', make('b', '', value), make('small', '', label))));
   $('result-news').replaceChildren(
+    ...of('duo').map(([, who, text]) => make('li', 'duo', make('b', '', who), make('span', '', text))),
     ...of('news').map(([, label, value]) => make('li', '', make('span', '', label), make('b', '', value))),
     ...of('good', 'bad').map(([kind, who, text]) => make('li', `said ${kind}`, make('span', '', who), make('q', '', text))),
   );

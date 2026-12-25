@@ -23,6 +23,17 @@ export function roughly<T>(make: () => T): T {
     rough = before;
   }
 }
+/** 餐點常常湊近看：圓盤和杯子切細一點，小方塊的邊也磨圓 */
+let fine = false;
+export function finely<T>(make: () => T): T {
+  const before = fine;
+  fine = true;
+  try {
+    return make();
+  } finally {
+    fine = before;
+  }
+}
 /** 一圈要切幾段 */
 export const cuts = (count: number, least = 6): number => (rough ? Math.min(count, least) : count);
 
@@ -73,7 +84,7 @@ export class Shape {
   /** 圓角方塊；at 是底面中心。 */
   box(w: number, h: number, d: number, color: string, place: Place = {}, radius = 0.04): this {
     const r = rough ? 0 : Math.min(radius, Math.min(w, h, d) * 0.49);
-    const g = r <= 0.02 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, r < 0.06 ? 1 : 2, r);
+    const g = r <= (fine ? 0.008 : 0.02) ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, r < 0.06 ? 1 : 2, r);
     return this.add(g.translate(0, h / 2, 0), color, place);
   }
 
@@ -84,7 +95,7 @@ export class Shape {
 
   /** 圓柱或圓台；at 是底面中心。 */
   tube(top: number, bottom: number, h: number, color: string, place: Place = {}, segments = 16): this {
-    return this.add(new THREE.CylinderGeometry(top, bottom, h, cuts(segments)).translate(0, h / 2, 0), color, place);
+    return this.add(new THREE.CylinderGeometry(top, bottom, h, cuts(fine && segments === 16 && !rough ? 28 : segments)).translate(0, h / 2, 0), color, place);
   }
 
   ring(radius: number, thickness: number, color: string, place: Place = {}, arc = Math.PI * 2): this {
@@ -104,7 +115,7 @@ export class Shape {
     const walk = (o: THREE.Object3D): void => {
       if (!o.visible) return;
       const { geometry } = o as THREE.Mesh;
-      if (geometry?.attributes.color) this.parts.push(geometry.clone().applyMatrix4(o.matrixWorld));
+      if (geometry?.attributes.color) this.parts.push(geometry.clone().deleteAttribute('fur').applyMatrix4(o.matrixWorld));
       for (const child of o.children) walk(child);
     };
     walk(object);
@@ -131,6 +142,8 @@ export class Shape {
   }
 
   geometry(): THREE.BufferGeometry {
+    // 衣服和一般零件混在一起時（扭蛋的小公仔），布邊用不到了；欄位不一樣就不能合併
+    if (this.parts.some((p) => !p.attributes.seam)) for (const part of this.parts) part.deleteAttribute('seam');
     return mergeGeometries(this.parts);
   }
 
@@ -167,6 +180,11 @@ function matrix(at: Vec, rot: Vec, scale: Vec): THREE.Matrix4 {
 }
 
 export const solid = solidMaterial();
+/** 餐點和寵物的眼睛；寵物的毛 */
+export const glaze = solidMaterial('glaze');
+export const fur = solidMaterial('fur');
+/** 大家共用的材質，丟掉模型時不能一起丟 */
+export const SHARED: ReadonlySet<unknown> = new Set([solid, glaze, fur]);
 
 export function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');

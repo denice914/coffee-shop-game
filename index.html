@@ -34,6 +34,7 @@
           <button id="book-pill" class="pill" aria-label="手帳">📒</button>
           <button id="trophy" class="pill" aria-label="成就">🏆</button>
           <button id="photo-pill" class="pill" aria-label="拍照發文">📸</button>
+          <button id="pace-pill" class="pill" aria-label="營業步調"></button>
           <button id="emote-pill" class="pill" aria-label="表情動作">😊</button>
           <button id="help-pill" class="pill" aria-label="遊戲教學">❓</button>
           <button id="sound" class="pill"></button>
@@ -117,6 +118,7 @@
         <p id="dialog-text"></p>
         <input id="dialog-input" type="text" autocomplete="off" aria-labelledby="dialog-text" hidden />
         <p id="dialog-note"></p>
+        <div id="dialog-choices" hidden></div>
         <div class="row">
           <button id="dialog-no" class="big plain"></button>
           <button id="dialog-yes" class="big"></button>
@@ -408,7 +410,7 @@
     <div id="arrange" hidden>
       <div class="bar">
         <span id="arrange-info" class="pill"></span>
-        <button id="arrange-flip" class="big second">翻轉</button>
+        <button id="arrange-flip" class="big second">轉向</button>
         <button id="arrange-store" class="big second">收起來</button>
         <button id="arrange-auto" class="big second">✨ 自動擺</button>
         <button id="arrange-reset" class="big plain">預設擺法</button>

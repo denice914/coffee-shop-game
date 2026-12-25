@@ -3,7 +3,7 @@ import { KINDS } from '../furniture.ts';
 import { GOODS } from '../goods.ts';
 import { COUNTER_HEIGHT, COUNTER_Y, MACHINE_DEPTH, boxOf, chair, type Layout, type Point } from '../layout.ts';
 import { MACHINE_HEIGHT, MACHINE_SCALE } from './machines.ts';
-import { MACHINES, MACHINE_IDS, have, machineAt, machinesOn, recipeOf, recipesOn, stuffInfo, type MachineId } from '../kitchen.ts';
+import { MACHINES, have, machineAt, machinesOn, recipeOf, recipesOn, stuffInfo, type MachineId } from '../kitchen.ts';
 import { MENU, type StationId } from '../menu.ts';
 import { layoutOf } from '../shop.ts';
 import { REGULARS, SPECIALS } from '../guests.ts';
@@ -121,6 +121,7 @@ export class Overlay {
       else if (e.kind === 'burnt') add(e, '焦掉了… 🔥', '#7a2a1a');
       else if (e.kind === 'flair') add(e, `${e.perfect ? '完美！✨' : '不錯 👍'} +${e.amount}`, e.perfect ? '#d6336c' : '#e0620d');
       else if (e.kind === 'cozy') add(e, `${NOOKS[e.nook].icon} 最喜歡${NOOKS[e.nook].name}的位子！`, '#d6336c');
+      else if (e.kind === 'relay') add(e, '🤝 好默契！', '#d6336c');
       else if (e.kind === 'guest') add(e, e.text, '#b0306a');
       else if (e.kind === 'shipped') add(e, `🛵 外送完成 +${e.amount}`, '#1d8f5a');
       else if (e.kind === 'cake') add(e, `🎂 訂製蛋糕 +${e.amount}`, '#d6336c');
@@ -281,9 +282,11 @@ export class Overlay {
     state.stations[id].forEach((slot, i) => {
       if (!slot) return;
       // 貼在餐點上方；吧台正面留給後排客人的泡泡
-      const p = this.project({ x: layout.stations[id].slots[i]!, y: COUNTER_Y + 0.1 }, COUNTER_HEIGHT + 0.62);
-      if (slot.left > 0) this.bar(p.x - 22, p.y - 4, 44, 1 - slot.left / cookSeconds(state.shop, slot.item), '#ffd23f');
-      else this.tag('完成', p, '#ff4d6d');
+      const at = { x: layout.stations[id].slots[i]!, y: COUNTER_Y + 0.1 };
+      if (slot.left > 0) return this.ring(MENU[slot.item].icon, this.project(at, COUNTER_HEIGHT + 0.42), 1 - slot.left / cookSeconds(state.shop, slot.item), '#ffb81f');
+      // 做好了：餐點自己看得到，旁邊跳一個小勾勾就好
+      const p = this.project(at, COUNTER_HEIGHT + 0.6);
+      this.check({ x: p.x + 5, y: p.y - Math.abs(Math.sin(this.time * 4 + i * 0.7)) * 4 });
     });
   }
 
@@ -291,22 +294,18 @@ export class Overlay {
   private machine(state: GameState, id: MachineId, layout: Layout): void {
     const x = machineAt(layout, id);
     const job = state.machines[id];
-    // 相鄰的機器標籤一高一低，才不會疊在一起。
-    const top = this.project({ x, y: MACHINE_DEPTH * 0.5 }, this.heights[id] * MACHINE_SCALE + 0.12 + (MACHINE_IDS.indexOf(id) % 2) * 0.3);
-    const stock = recipesOn(id, state.menuDay).map((i) => {
-      const { makes } = recipeOf(id, i)!;
-      return `${stuffInfo(makes).icon}${have(state.pantry, makes)}`;
-    });
+    const top = this.project({ x, y: MACHINE_DEPTH * 0.5 }, this.heights[id] * MACHINE_SCALE + 0.04);
     if (!job) {
-      this.tag(stock.join(' '), top, 'rgba(58, 30, 48, .55)', 11);
+      this.stock(recipesOn(id, state.menuDay).map((i) => {
+        const { makes } = recipeOf(id, i)!;
+        return { icon: stuffInfo(makes).icon, count: have(state.pantry, makes) };
+      }), top);
       return;
     }
     const { makes } = recipeOf(id, job.recipe)!;
     const icon = stuffInfo(makes).icon;
     if (job.left > 0) {
-      const p = { x: top.x, y: top.y - 4 };
-      this.text(icon, p.x, p.y - 12, 18);
-      this.bar(p.x - 22, p.y + 2, 44, 1 - job.left / job.total, MACHINES[id].heat ? '#ff8a3d' : '#5ccfc0');
+      this.ring(icon, { x: top.x, y: top.y - 12 }, 1 - job.left / job.total, MACHINES[id].heat ? '#ff8a3d' : '#35c9b5');
       return;
     }
     const burnt = isBurnt(id, job);
@@ -364,6 +363,94 @@ export class Overlay {
     if (c.state === 'waiting' && c.wish?.shown && !c.wish.done) this.thought({ x: p.x + width / 2 + 20, y: p.y - 30 + Math.sin(this.time * 3) * 2 }, WISHES[c.wish.id].icon);
   }
 
+  /** 機器上的存量：圖示右下角掛數字，一排最多兩個，不會擠到隔壁；用完的變淡 */
+  private stock(list: { icon: string; count: number }[], { x, y }: Point): void {
+    if (list.length === 0) return;
+    const [cell, line, pad] = [25, 19, 2];
+    const cols = Math.min(2, list.length);
+    const w = cols * cell + pad * 2;
+    const h = Math.ceil(list.length / 2) * line + pad * 2;
+    const s = this.sprite(`s|${list.map(({ icon, count }) => icon + count).join()}`, w, h, (ctx) => {
+      ctx.fillStyle = 'rgba(58, 30, 48, .64)';
+      ctx.beginPath();
+      ctx.roundRect(0, 0, w, h, 9);
+      ctx.fill();
+      ctx.textBaseline = 'middle';
+      list.forEach(({ icon, count }, i) => {
+        // 最後一排只有一個時放中間
+        const alone = i === list.length - 1 && i % 2 === 0;
+        const cx = alone ? w / 2 : pad + (i % 2) * cell + cell / 2;
+        const cy = pad + Math.floor(i / 2) * line + line / 2;
+        ctx.globalAlpha = count > 0 ? 1 : 0.5;
+        ctx.font = `15px ${FONT}`;
+        drawRich(ctx, icon, cx - 3, cy, 14);
+        ctx.globalAlpha = 1;
+        ctx.font = `bold 12px ${FONT}`;
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(58, 30, 48, .9)';
+        ctx.textAlign = 'center';
+        ctx.strokeText(String(count), cx + 7, cy + 4);
+        ctx.fillStyle = count > 0 ? '#fff' : '#ffb0a0';
+        ctx.fillText(String(count), cx + 7, cy + 4);
+      });
+    });
+    this.blit(s, x - w / 2, y - h);
+    this.marks.push([x - w / 2, y - h, x + w / 2, y]);
+  }
+
+  /** 正在做：圖示外面一圈慢慢填滿 */
+  private ring(icon: string, { x, y }: Point, value: number, color: string): void {
+    const { ctx } = this;
+    const s = this.sprite(`r|${icon}`, 34, 34, (c) => {
+      c.save();
+      c.shadowColor = 'rgba(60, 20, 50, .35)';
+      c.shadowBlur = 4;
+      c.fillStyle = '#fffaf3';
+      c.beginPath();
+      c.arc(17, 17, 13, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+      c.strokeStyle = '#ecdccb';
+      c.lineWidth = 3.5;
+      c.stroke();
+      c.font = `14px ${FONT}`;
+      c.textBaseline = 'middle';
+      drawRich(c, icon, 17, 17.5, 14);
+    });
+    this.blit(s, x - 17, y - 17);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(x, y, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.03, Math.min(1, value)));
+    ctx.stroke();
+    this.marks.push([x - 15, y - 15, x + 15, y + 15]);
+  }
+
+  /** 做好了的小勾勾 */
+  private check({ x, y }: Point): void {
+    const s = this.sprite('check', 24, 24, (ctx) => {
+      ctx.fillStyle = '#ff4d6d';
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(12, 12, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(7.8, 12.4);
+      ctx.lineTo(10.8, 15.3);
+      ctx.lineTo(16.2, 9);
+      ctx.stroke();
+    });
+    this.blit(s, x - 12, y - 12);
+    this.marks.push([x - 11, y - 11, x + 11, y + 11]);
+  }
+
   /** 小圓徽章：熟客、特別客人的圖示 */
   private badge(icon: string, { x, y }: Point, fill: string): void {
     const s = this.sprite(`c|${fill}|${icon}`, 22, 22, (ctx) => {
@@ -412,11 +499,34 @@ export class Overlay {
 
   private tasks(p: Player, layout: Layout, state: GameState): void {
     const { ctx } = this;
+    // 朋友要做的事用粉紅色，和自己的藍色分開；第一件還畫一條虛線，看得出要去哪裡
+    const friend = this.partner?.id === p.id;
+    const first = p.tasks[0];
+    if (friend && first && first.kind !== 'walk' && !(first.kind === 'fix' && !state.incident)) {
+      const from = this.project(p, 1);
+      const to = first.kind === 'fix' ? this.project(state.incident!, 0.3) : this.project(...markerPoint(layout, first));
+      if (Math.hypot(to.x - from.x, to.y - from.y) > 34) {
+        ctx.save();
+        ctx.setLineDash([7, 7]);
+        ctx.lineDashOffset = -this.time * 26;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.y);
+        ctx.quadraticCurveTo((from.x + to.x) / 2, Math.min(from.y, to.y) - 24, to.x, to.y);
+        for (const [color, width] of [['rgba(255, 255, 255, .75)', 5], ['#e85a8c', 2.5]] as const) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (first.kind === 'table' || first.kind === 'fix') this.tag(`${this.partner!.name}來`, { x: to.x + 28, y: to.y }, 'rgba(232, 90, 140, .95)', 10);
+    }
     p.tasks.forEach((task, i) => {
       if (task.kind === 'fix' && !state.incident) return;
       const at = task.kind === 'fix' ? this.project(state.incident!, 0.3) : this.project(...markerPoint(layout, task));
       const idle = task.kind === 'walk' || task.kind === 'play';
-      ctx.fillStyle = idle ? 'rgba(53, 201, 181, .9)' : '#4d7cff';
+      ctx.fillStyle = friend ? '#e85a8c' : idle ? 'rgba(53, 201, 181, .9)' : '#4d7cff';
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 2;
       ctx.beginPath();

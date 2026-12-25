@@ -1,6 +1,6 @@
 // 讓人物照 chores.ts 說的位置做事：算出手臂要怎麼彎，手上的工具跟著擺好。
 import * as THREE from 'three';
-import { choreFrame, toolShape, type ChoreId, type ToolId } from './chores.ts';
+import { choreFrame, snapFrame, toolShape, type ChoreId, type Thing, type ToolId } from './chores.ts';
 import { solid } from './shape.ts';
 
 type Bones = Record<string, THREE.Bone>;
@@ -60,7 +60,32 @@ export class Toolbelt {
     this.bones.head!.rotation.set(nod - lean * 0.5, this.bones.head!.rotation.y, 0);
     this.reach(this.arms[0]!, left);
     this.reach(this.arms[1]!, right);
+    this.hold(things);
+  }
 
+  /** 拍照：手和手機一起朝 aim 的方向（正的是自己的左邊） */
+  snap(t: number, seconds: number, aim: number): void {
+    const { left, right, things } = snapFrame(t, seconds);
+    const turn = Math.max(-0.95, Math.min(0.95, aim));
+    const [s, c] = [Math.sin(turn), Math.cos(turn)];
+    const spun = ([x, y, z]: readonly [number, number, number]) => [x * c + z * s, y, z * c - x * s] as const;
+    this.reach(this.arms[0]!, spun(left));
+    this.reach(this.arms[1]!, spun(right));
+    this.hold(things.map((thing) => ({ ...thing, at: spun(thing.at), rot: [thing.rot?.[0] ?? 0, turn, thing.rot?.[2] ?? 0] as const })));
+  }
+
+  /** 指過去：用靠近那邊的手，伸直再點兩下 */
+  point(t: number, seconds: number, aim: number): void {
+    this.hide();
+    const out = Math.min(1, t / 0.3) * Math.min(1, Math.max(0, (seconds - t) / 0.3));
+    const side = aim >= 0 ? 1 : -1;
+    const turn = side * Math.max(0.35, Math.min(1.7, Math.abs(aim)));
+    const far = 0.14 + (0.2 + Math.max(0, Math.sin(t * 7)) * 0.04) * out;
+    this.reach(this.arms[side === 1 ? 0 : 1]!, [side * 0.12 + Math.sin(turn) * far, 0.6 + out * 0.2, Math.cos(turn) * far + 0.02]);
+  }
+
+  /** 把工具拿在手上 */
+  private hold(things: readonly Thing[]): void {
     this.shown = true;
     this.tools.visible = true;
     const used = new Map<ToolId, number>();

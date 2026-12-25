@@ -290,20 +290,70 @@ const BITES = `
         }
       }`;
 
-/** 家具和店面共用的材質：木頭加木紋，朝下和貼近地面的地方暗一點，輪廓邊柔一點。eaten 是給正在吃的餐點用的 */
-export function solidMaterial(eaten?: Eaten): THREE.Material {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, ...(eaten && { side: THREE.DoubleSide }) });
-  material.onBeforeCompile = (shader: Shader) => {
-    shader.uniforms.uDetail = DETAIL;
-    shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'varying vec3 vWorld;\nvoid main() {\n vWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
-    let out = insert(shader.fragmentShader, 'void main() {', 'uniform sampler2D uDetail;\nvarying vec3 vWorld;\nvoid main() {');
-    if (eaten) {
-      Object.assign(shader.uniforms, { uHow: eaten.how, uFrom: eaten.from });
-      shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'attribute float food;\nvarying float vFood;\nvarying vec3 vHere;\nvoid main() {\n vFood = food;\n vHere = position;');
-      out = insert(out, 'void main() {', 'uniform vec4 uHow;\nuniform vec3 uFrom;\nvarying float vFood;\nvarying vec3 vHere;\nvoid main() {');
-      out = insert(out, '#include <color_fragment>', `#include <color_fragment>${BITES}`);
-    }
-    out = insert(out, '#include <opaque_fragment>', `
+/** 3D 雜訊，做烤色和碎屑 */
+const NOISE = `
+      float dice(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float blotch(vec3 p) {
+        vec3 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(dice(i), dice(i + vec3(1, 0, 0)), f.x), mix(dice(i + vec3(0, 1, 0)), dice(i + vec3(1, 1, 0)), f.x), f.y),
+          mix(mix(dice(i + vec3(0, 0, 1)), dice(i + vec3(1, 0, 1)), f.x), mix(dice(i + vec3(0, 1, 1)), dice(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+      }`;
+/** 陽光的方向和強度；店裡的太陽在頭頂後面，亮點往鏡頭這邊拉，和人物一樣 */
+const SUNLIT = `
+      vec3 view = normalize(vViewPosition);
+      #if NUM_DIR_LIGHTS > 0
+        vec3 sun = directionalLights[0].direction;
+        float power = clamp(dot(directionalLights[0].color, vec3(0.13)), 0.0, 1.0);
+      #else
+        vec3 sun = view;
+        float power = 0.5;
+      #endif
+      float facing = saturate(dot(normal, view));
+      float spot = saturate(dot(normal, normalize(normalize(sun + vec3(0.0, 0.0, uFront)) + view)));
+      vec3 c = diffuseColor.rgb;`;
+
+/** 餐點：烤的有焦色和碎屑感，巧克力、果醬和飲料亮亮的，鮮奶油和瓷盤有柔柔的光 */
+const GLAZE = `${SUNLIT}
+      vec3 worldNormal = inverseTransformDirection(normal, viewMatrix);
+      float low = min(c.r, min(c.g, c.b));
+      float ratio = c.g / max(c.r, 0.01);
+      float baked = smoothstep(0.26, 0.36, ratio) * (1.0 - smoothstep(0.6, 0.76, ratio)) * (1.0 - smoothstep(0.5, 0.75, c.b / max(c.g, 0.01))) * smoothstep(0.2, 0.42, c.r);
+      float pale = smoothstep(0.5, 0.82, low);
+      float wet = (1.0 - baked) * (1.0 - pale);
+      float toast = blotch(vHere * 30.0), crumb = blotch(vHere * 120.0);
+      vec3 oven = mix(vec3(0.80, 0.66, 0.55), vec3(1.07, 1.05, 1.0), smoothstep(-0.35, 0.95, worldNormal.y + (toast - 0.5) * 1.1)) * (0.9 + crumb * 0.2);
+      outgoingLight *= mix(vec3(1.0), oven, baked);
+      outgoingLight *= mix(vec3(0.80, 0.70, 0.74), vec3(1.0), smoothstep(-0.95, 0.2, worldNormal.y));
+      // 光會透進去一點，暗面不會死黑
+      outgoingLight += c * (0.05 + 0.13 * uFront) * power * (0.5 + 0.5 * facing);
+      float rim = pow(1.0 - facing, 3.0);
+      outgoingLight += (c * 0.45 + vec3(0.06, 0.05, 0.045)) * rim * power * (0.5 + 0.5 * wet);
+      float shine = wet * (pow(spot, 60.0) * 0.75 + pow(spot, 9.0) * 0.1) + pale * pow(spot, 34.0) * 0.22 + baked * pow(spot, 10.0) * 0.1 * (0.5 + crumb);
+      outgoingLight += vec3(1.0, 0.96, 0.9) * power * shine;
+      #include <opaque_fragment>`;
+
+/** 寵物：順著身體的毛流、毛茸茸的邊、逆光時一圈柔光；配件和鼻子不算（vFur 是 0），改成亮亮的 */
+const FUR = `${SUNLIT}
+      vec3 worldNormal = inverseTransformDirection(normal, viewMatrix);
+      // 一撮一撮的短毛：身上往下長，背上往後長，稍微有點彎
+      vec3 hair = vHere + vec3(sin(vHere.y * 31.0), 0.0, sin(vHere.y * 27.0 + vHere.x * 9.0)) * 0.006;
+      float top = smoothstep(0.55, 0.85, abs(normalize(vGrow).y));
+      float strand = mix(blotch(hair * vec3(105.0, 17.0, 105.0)), blotch(hair * vec3(105.0, 105.0, 17.0)), top) - 0.5;
+      strand = strand * 0.75 + (blotch(vHere * 26.0) - 0.5) * 0.3;
+      if (vFur > 0.5 && facing < 0.13 + strand * 0.6) discard;
+      outgoingLight *= 1.0 + strand * 0.55 * vFur;
+      outgoingLight *= mix(vec3(0.76, 0.66, 0.72), vec3(1.0), smoothstep(-0.9, 0.35, worldNormal.y));
+      outgoingLight *= mix(vec3(0.78, 0.72, 0.80), vec3(1.0), smoothstep(-0.02, 0.10, vWorld.y));
+      outgoingLight += c * (0.06 + 0.17 * uFront) * power * (0.4 + 0.6 * facing);
+      float rim = pow(1.0 - facing, 2.2);
+      outgoingLight += (c * 0.42 + vec3(0.075, 0.062, 0.06)) * rim * power * vFur * (1.0 + strand);
+      outgoingLight += vec3(1.0, 0.97, 0.92) * power * ((1.0 - vFur) * (pow(spot, 48.0) * 0.6 + pow(spot, 9.0) * 0.06) + vFur * pow(spot, 7.0) * 0.05 * (1.0 + strand * 2.0));
+      // 白毛太亮的地方收一點，才看得到毛流
+      outgoingLight -= max(outgoingLight - 0.8, 0.0) * 0.45 * vFur;
+      #include <opaque_fragment>`;
+
+const SOLID = `
       vec3 worldNormal = inverseTransformDirection(normal, viewMatrix);
       vec3 c = diffuseColor.rgb;
       // 木頭的顏色：紅比綠多、綠比藍多，又不會太亮太鮮豔
@@ -316,9 +366,30 @@ export function solidMaterial(eaten?: Eaten): THREE.Material {
       outgoingLight *= mix(vec3(0.76, 0.68, 0.76), vec3(1.0), smoothstep(-0.9, 0.1, worldNormal.y));
       float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
       outgoingLight += outgoingLight * rim * 0.4;
-      #include <opaque_fragment>`);
+      #include <opaque_fragment>`;
+
+export type Look = 'solid' | 'glaze' | 'fur';
+/** 家具和店面共用的材質：木頭加木紋，朝下和貼近地面的地方暗一點，輪廓邊柔一點。eaten 是給正在吃的餐點用的 */
+export function solidMaterial(look: Look = 'solid', eaten?: Eaten): THREE.Material {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: look === 'fur' ? 0.95 : 0.62, metalness: 0, ...(eaten && { side: THREE.DoubleSide }) });
+  material.onBeforeCompile = (shader: Shader) => {
+    shader.uniforms.uDetail = DETAIL;
+    shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'varying vec3 vWorld;\nvoid main() {\n vWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
+    if (look !== 'solid') shader.vertexShader = insert(shader.vertexShader, 'void main() {', `varying vec3 vHere;${look === 'fur' ? '\nattribute float fur;\nvarying float vFur;\nvarying vec3 vGrow;' : ''}\nvoid main() {\n vHere = position;${look === 'fur' ? '\n vFur = fur; vGrow = normal;' : ''}`);
+    let out = insert(shader.fragmentShader, 'void main() {', 'uniform sampler2D uDetail;\nvarying vec3 vWorld;\nvoid main() {');
+    if (look !== 'solid') {
+      shader.uniforms.uFront = FRONT;
+      out = insert(out, 'void main() {', `uniform float uFront;\nvarying vec3 vHere;${look === 'fur' ? '\nvarying float vFur;\nvarying vec3 vGrow;' : ''}${NOISE}\nvoid main() {`);
+    }
+    if (eaten) {
+      Object.assign(shader.uniforms, { uHow: eaten.how, uFrom: eaten.from });
+      shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'attribute float food;\nvarying float vFood;\nvoid main() {\n vFood = food;');
+      out = insert(out, 'void main() {', 'uniform vec4 uHow;\nuniform vec3 uFrom;\nvarying float vFood;\nvoid main() {');
+      out = insert(out, '#include <color_fragment>', `#include <color_fragment>${BITES}`);
+    }
+    out = insert(out, '#include <opaque_fragment>', { solid: SOLID, glaze: GLAZE, fur: FUR }[look]);
     shader.fragmentShader = out;
   };
-  material.customProgramCacheKey = () => (eaten ? 'eaten' : 'solid');
+  material.customProgramCacheKey = () => (eaten ? `${look}-eaten` : look);
   return material;
 }

@@ -133,6 +133,8 @@ const TOOLS = {
     for (let i = 0; i < 8; i++) s.ball(0.032, 0.05, 0.032, i % 2 ? '#ffd45e' : '#ff9ab5', { at: [Math.cos(i * 2.4) * 0.032, 0.14 + i * 0.012, Math.sin(i * 2.4) * 0.032] }, 8);
     return s;
   },
+  phone: () => new Shape().box(0.085, 0.15, 0.016, '#ff8fb5', { at: [0, -0.075, 0] }, 0.012).box(0.072, 0.13, 0.006, '#3a3340', { at: [0, -0.065, -0.009] }, 0.004).ball(0.011, 0.011, 0.006, '#3a3340', { at: [0.024, 0.052, 0.009] }, 8).ball(0.011, 0.011, 0.006, '#3a3340', { at: [0.024, 0.026, 0.009] }, 8),
+  glint: () => new Shape().ball(0.05, 0.05, 0.02, '#ffffff', {}, 8).box(0.2, 0.014, 0.01, '#ffffff', { at: [0, -0.007, 0] }, 0).box(0.014, 0.2, 0.01, '#ffffff', { at: [0, -0.1, 0] }, 0),
   pad: () => new Shape().box(0.12, 0.15, 0.014, '#7a4a2c', {}, 0.006).box(0.1, 0.12, 0.006, '#fffdf4', { at: [0, 0.01, -0.01] }, 0).box(0.05, 0.022, 0.012, '#ffd45e', { at: [0, 0.135, -0.008] }, 0.004),
   pen: () => new Shape().tube(0.009, 0.009, 0.1, '#ff5c5c', {}, 8).tube(0.009, 0.001, 0.024, CREAM, { at: [0, -0.024, 0] }, 8),
 } satisfies Record<string, () => Shape>;
@@ -397,6 +399,19 @@ export type ChoreId = keyof typeof CHORES;
 export const CHORE_IDS = Object.keys(CHORES) as ChoreId[];
 /** 這個動作做到第 t 秒時，手和工具在哪裡 */
 export const choreFrame = (id: ChoreId, t: number): Frame => CHORES[id](t);
+
+/** 客人拿手機拍照：舉起來、對一下、閃兩次，再放下；坐著也可以做 */
+export const SNAP_FLASHES = [1.1, 2] as const;
+export function snapFrame(t: number, seconds: number): Frame {
+  const up = smooth(0, 0.35, t) * (1 - smooth(seconds - 0.35, seconds, t));
+  const y = 0.6 + up * 0.14;
+  const things: Thing[] = [{ id: 'phone', at: [0, y + 0.04, 0.35], rot: [-0.3 * up, 0, sin(t * 2.2) * 0.05], scale: 1.35 }];
+  for (const at of SNAP_FLASHES) {
+    const k = (t - at) / 0.22;
+    if (k > 0 && k < 1) things.push({ id: 'glint', at: [0.03, y + 0.1, 0.4], rot: [0, 0, 0.5], scale: Math.sin(k * PI) * 1.3 + 0.01 });
+  }
+  return { left: [0.075, y, 0.32], right: [-0.075, y, 0.32], things };
+}
 
 /** 開始用機器的動作 */
 const START: Record<MachineId, ChoreId> = { roaster: 'beans', grinder: 'crank', kettle: 'tea', pot: 'stir', mixer: 'whisk', oven: 'ovenIn', steamer: 'steamer', fryer: 'fry' };

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Cake } from '../cakes.ts';
 import { cakeShape } from './cake.ts';
 import { ring } from './parts.ts';
-import { Shape, solid } from './shape.ts';
+import { Shape, glaze, solid } from './shape.ts';
 
 /** 蛋糕中心在畫面寬度的哪裡 */
 const CENTER = 0.18;
@@ -50,7 +50,7 @@ export class CakeStudio {
   show(cake: Cake, time: number): void {
     this.close();
     const { s, glow, height } = cakeShape(cake);
-    this.meshes = [s.mesh(solid)];
+    this.meshes = [s.mesh(glaze)];
     if (!glow.empty) this.meshes.push(new THREE.Mesh(glow.geometry(), this.flame));
     this.table.add(...this.meshes);
     this.height = height;

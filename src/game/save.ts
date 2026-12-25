@@ -26,6 +26,8 @@ import { STYLE_IDS } from './furniture.ts';
 import type { PartyOffer } from './party.ts';
 import { NO_CAPSULES, checkCapsules, type CapsuleSave } from './capsules.ts';
 import { DREAM_IDS, type DreamSave } from './dreams.ts';
+import { isPace, type Pace } from './pace.ts';
+import type { Fresh } from './scene/admire.ts';
 import { THEME_IDS, type ThemeId, type ThemeSave } from './themes.ts';
 import { FREE_WARES, WARE_IDS, type WareId } from './ware.ts';
 import { GEAR_IDS, checkGears, type GearId } from './gear.ts';
@@ -138,6 +140,10 @@ export interface Save {
   party: PartySave | null;
   /** 旅行商人最近一趟帶來的東西 */
   trader: Stall | null;
+  /** 營業的步調；沒寫就是一般 */
+  pace?: Pace;
+  /** 昨晚新買的家具和換的場景，day 是開店後第一次亮相的那天 */
+  fresh?: Fresh & { day: number };
   /** 最近一次（或明天）的變裝日，和辦過哪些主題 */
   theme: ThemeSave | null;
   themes: ThemeId[];
@@ -217,7 +223,7 @@ function checkItems(level: number, style: DecorId, items: unknown, version: numb
   const clean: Item[] = [];
   for (const i of items as (Partial<Item> | null)[]) {
     if (!i || typeof i.kind !== 'string' || !Object.hasOwn(KINDS, i.kind) || !Number.isFinite(i.x) || !Number.isFinite(i.y)) continue;
-    clean.push({ kind: i.kind, x: i.x!, y: Math.round((i.y! + (version === 1 ? KITCHEN : 0)) * 100) / 100, flip: i.flip === true, ...(i.away === true && { away: true }) });
+    clean.push({ kind: i.kind, x: i.x!, y: Math.round((i.y! + (version === 1 ? KITCHEN : 0)) * 100) / 100, flip: i.flip === true, ...((i.turn === 1 || i.turn === 2 || i.turn === 3) && { turn: i.turn }), ...(i.away === true && { away: true }) });
   }
   const base = roomOf(level, style, terrace);
   return repairItems(base, version < 3 ? spreadItems(level, base, clean) : clean);
@@ -439,6 +445,8 @@ export function parseSave(text: string): Save | null {
       }),
       party: checkParty(data.party),
       trader: checkStall(data.trader),
+      ...(isPace(data.pace) && { pace: data.pace }),
+      ...(isCount(data.fresh?.day) && Array.isArray(data.fresh.kinds) && { fresh: { day: data.fresh.day, kinds: data.fresh.kinds.filter((kind) => Object.hasOwn(KINDS, kind)), decor: data.fresh.decor === true } }),
       theme: checkTheme(data.theme),
       themes: THEME_IDS.filter((id) => Array.isArray(data.themes) && data.themes.includes(id)),
       capsules: checkCapsules(data.capsules),

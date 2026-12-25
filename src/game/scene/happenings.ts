@@ -5,7 +5,7 @@ import type { Incident, IncidentId } from '../incidents.ts';
 import { DOOR, type Point } from '../layout.ts';
 import { Person } from './people.ts';
 import { Pet } from './pets.ts';
-import { Shape, solid } from './shape.ts';
+import { SHARED, Shape } from './shape.ts';
 import { bow, flower, plate } from './tailor.ts';
 
 /** 店裡地板的高度 */
@@ -393,7 +393,7 @@ export class Happenings {
     this.now = null;
     this.root.remove(now.show.object);
     now.show.object.traverse((o) => {
-      if (o instanceof THREE.Mesh && !(now.show.object instanceof Person && o.material !== solid)) o.geometry.dispose();
+      if (o instanceof THREE.Mesh && !(now.show.object instanceof Person && !SHARED.has(o.material))) o.geometry.dispose();
     });
     now.show.dispose?.();
   }

@@ -7,7 +7,7 @@ import { cupBadge } from './brand.ts';
 import { FANCY, type Badge } from './food-fancy.ts';
 import { LEARNED } from './food-learned.ts';
 import { solidMaterial, type Eaten } from './finish.ts';
-import { Shape, solid } from './shape.ts';
+import { Shape, finely, glaze } from './shape.ts';
 import { CUP_TOP, badgeSpot, currentWare, onMat, setWare, wareCup, warePlate, wareTray, wareDirty } from './ware.ts';
 
 const plate = (): Shape => warePlate();
@@ -16,9 +16,16 @@ const cup = (color: string, drink: string): Shape => wareCup(color, drink);
 const isClassic = (): boolean => currentWare() === 'classic';
 
 function strawberry(shape: Shape, x: number, y: number, z: number, size = 1): Shape {
-  return shape
-    .ball(0.045 * size, 0.055 * size, 0.045 * size, '#ff2d4f', { at: [x, y, z] }, 10)
-    .ball(0.03 * size, 0.012 * size, 0.03 * size, '#3fbf4f', { at: [x, y + 0.05 * size, z] }, 8);
+  // 上寬下尖，一粒一粒的籽，頂著星星形的葉子
+  const s = new Shape().ball(0.045, 0.04, 0.045, '#ff2d4f', { at: [0, 0.012, 0] }, 16).tube(0.0435, 0.012, 0.05, '#ff2d4f', { at: [0, -0.05, 0] }, 16).ball(0.0128, 0.012, 0.0128, '#ff2d4f', { at: [0, -0.049, 0] }, 9);
+  for (let i = 0; i < 14; i++) {
+    const [a, k] = [i * 2.4, i / 13];
+    const r = 0.0455 - k * 0.021;
+    s.ball(0.0032, 0.005, 0.002, '#ffd98a', { at: [Math.sin(a) * r, 0.017 - k * 0.047, Math.cos(a) * r], rot: [0.25, a, 0] }, 5);
+  }
+  for (let i = 0; i < 6; i++) s.ball(0.009, 0.004, 0.021, '#3fae4a', { at: [Math.sin(i * 1.047) * 0.02, 0.05, Math.cos(i * 1.047) * 0.02], rot: [0.35, i * 1.047, 0] }, 7);
+  s.tube(0.003, 0.004, 0.018, '#6fae4a', { at: [0, 0.05, 0], rot: [0, 0, 0.3] }, 6);
+  return shape.put(s, { at: [x, y, z], scale: [size, size, size] });
 }
 
 /** 透明杯裝飲料：杯身顏色由下往上，各層一樣高 */
@@ -39,15 +46,57 @@ const slice = (s: Shape, skin: string, inside: string, x = -0.11, y = 0.27): Sha
 
 /** 拉花愛心 */
 const heart = (s: Shape, y: number): Shape =>
-  s.ball(0.028, 0.008, 0.03, '#fffaf0', { at: [-0.018, y, -0.01], rot: [0, 0.6, 0] }, 8).ball(0.028, 0.008, 0.03, '#fffaf0', { at: [0.018, y, -0.01], rot: [0, -0.6, 0] }, 8).tube(0.001, 0.03, 0.008, '#fffaf0', { at: [0, y - 0.003, 0.022], rot: [Math.PI, 0, 0] }, 3);
+  s.ball(0.028, 0.006, 0.03, '#fffaf0', { at: [-0.018, y, -0.01], rot: [0, 0.6, 0] }, 14).ball(0.028, 0.006, 0.03, '#fffaf0', { at: [0.018, y, -0.01], rot: [0, -0.6, 0] }, 14).tube(0.001, 0.03, 0.008, '#fffaf0', { at: [0, y - 0.003, 0.022], rot: [Math.PI, 0, 0] }, 3);
+/** 掉在盤子上的碎屑 */
+function crumbs(s: Shape, count: number, r: number, color: string): Shape {
+  for (let i = 0; i < count; i++) s.ball(0.006 + (i % 3) * 0.002, 0.005, 0.006, color, { at: [Math.cos(i * 2.4 + 0.7) * (r - (i % 3) * 0.012), 0.029, Math.sin(i * 2.4 + 0.7) * (r - (i % 3) * 0.012)], rot: [0, i, 0] }, 5);
+  return s;
+}
+
+/** 從上緣流下來、長短不一的醬；r 是上面和下面的半徑 */
+function drips(s: Shape, y: number, [top, bottom]: readonly [number, number], color: string, count: number, longest: number): Shape {
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + 0.2;
+    const long = longest * [1, 0.45, 0.75, 0.3, 0.9, 0.55][i % 6]!;
+    const r = top + (bottom - top) * 0.4;
+    s.ball(0.017, long * 0.5 + 0.008, 0.011, color, { at: [Math.sin(a) * r, y - long * 0.42, Math.cos(a) * r], rot: [-0.24 * Math.cos(a), 0, 0.24 * Math.sin(a)] }, 9);
+  }
+  return s;
+}
+
+/** 用星形花嘴擠的一朵鮮奶油 */
+function rosette(s: Shape, x: number, y: number, z: number, size: number, color = '#ffffff'): Shape {
+  for (let layer = 0; layer < 3; layer++) {
+    const [r, h] = [size * (1 - layer * 0.3), size * 0.42];
+    s.ball(r * 0.86, h * 0.62, r * 0.86, color, { at: [x, y + h * (0.45 + layer * 0.85), z] }, 10);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + layer * 0.45;
+      s.ball(r * 0.36, h * 0.6, r * 0.36, color, { at: [x + Math.cos(a) * r * 0.68, y + h * (0.45 + layer * 0.85), z + Math.sin(a) * r * 0.68] }, 6);
+    }
+  }
+  return s.tube(0.001, size * 0.24, size * 0.4, color, { at: [x, y + size * 1.2, z] }, 7);
+}
+
 /** 沒升級時，用熱飲杯子裝的飲料；其他飲料有自己的玻璃杯 */
 const HOT: readonly ItemId[] = ['americano', 'matcha', 'latte', 'cappuccino', 'mocha'];
 
 const MODELS: Record<ItemId, () => Shape> = {
   ...LEARNED,
-  americano: () => cup('#ff5d73', '#5a2a14'),
-  matcha: () =>
-    cup('#fff6e0', '#8fd14f').ball(0.045, 0.008, 0.035, '#f6ffe6', { at: [0, 0.2, 0] }),
+  // 紅杯子，咖啡表面一圈金黃色的油脂，浮著幾顆小泡泡
+  americano: () => {
+    const s = cup('#ff5d73', '#4a2210');
+    const y = isClassic() ? 0.198 : CUP_TOP - 0.001;
+    s.ring(0.092, 0.0085, '#c98242', { at: [0, y - 0.003, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 1, 0.45] });
+    for (const [a, r, size] of [[0.5, 0.07, 0.009], [0.9, 0.055, 0.006], [2.6, 0.074, 0.007], [3.9, 0.06, 0.009], [4.3, 0.077, 0.006]] as const) s.ball(size, size * 0.5, size, '#e0a868', { at: [Math.cos(a) * r, y, Math.sin(a) * r] }, 7);
+    return s;
+  },
+  // 抹茶拿鐵：奶泡拉出一片葉子
+  matcha: () => {
+    const s = cup('#fff6e0', '#8fd14f');
+    const y = isClassic() ? 0.198 : CUP_TOP + 0.001;
+    for (let i = 0; i < 4; i++) for (const side of [-1, 1]) s.ball(0.034 - i * 0.005, 0.005, 0.0105, '#f8ffe9', { at: [side * (0.024 - i * 0.003), y, 0.045 - i * 0.028], rot: [0, side * 0.65, 0] }, 9);
+    return s.box(0.007, 0.007, 0.13, '#f8ffe9', { at: [0, y - 0.002, 0] }, 0).ball(0.016, 0.005, 0.02, '#f8ffe9', { at: [0, y, -0.068] }, 9);
+  },
   fruitTea: () => {
     const s = new Shape()
       .tube(0.115, 0.08, 0.14, '#ff5a36')
@@ -59,31 +108,38 @@ const MODELS: Record<ItemId, () => Shape> = {
       .mark(0, 3);
     return s;
   },
+  // 三片手工餅乾：邊緣烤得比較深、一塊塊凸出來的巧克力，盤子上掉了碎屑
   cookie: () => {
     const s = plate();
-    for (const [x, y, z] of [[-0.06, 0.03, 0.03], [0.07, 0.035, 0.02], [0, 0.07, -0.02]] as const) {
-      s.tube(0.085, 0.09, 0.035, '#e8a04c', { at: [x, y, z] });
-      for (const a of [0.4, 1.9, 3.3, 4.9]) {
-        s.ball(0.016, 0.01, 0.016, '#5a2a14', { at: [x + Math.cos(a) * 0.05, y + 0.036, z + Math.sin(a) * 0.05] }, 6);
+    for (const [n, [x, y, z]] of ([[-0.06, 0.028, 0.035], [0.072, 0.032, 0.02], [0, 0.066, -0.02]] as const).entries()) {
+      const one = new Shape().tube(0.08, 0.088, 0.026, '#d98a3a').ball(0.08, 0.018, 0.08, '#eeb05c', { at: [0, 0.026, 0] }, 16);
+      for (let i = 0; i < 7; i++) {
+        const [a, r] = [i * 2.4 + n, 0.018 + (i / 7) * 0.05];
+        one.box(0.021, 0.014, 0.019, i % 3 ? '#4a2412' : '#6b3a1e', { at: [Math.cos(a) * r, 0.036 - r * 0.12, Math.sin(a) * r], rot: [0.15, a * 1.7, 0.1] }, 0);
       }
+      s.put(one, { at: [x, y, z], rot: [n === 2 ? 0.07 : 0, n * 2, n === 1 ? -0.05 : 0.04] });
     }
-    return s;
+    return crumbs(s, 9, 0.15, '#d98a3a');
   },
-  pudding: () =>
-    strawberry(
-      plate()
-        .tube(0.09, 0.125, 0.13, '#ffd24a', { at: [0, 0.03, 0] })
-        .tube(0.092, 0.1, 0.03, '#a8480f', { at: [0, 0.142, 0] })
-        .ball(0.045, 0.035, 0.045, '#ffffff', { at: [0, 0.19, 0] }, 10),
-      0, 0.24, 0, 0.7,
-    ),
+  // 焦糖布丁：焦糖從上面流下來，擠一朵鮮奶油
+  pudding: () => {
+    const s = plate().tube(0.09, 0.125, 0.125, '#ffcf45', { at: [0, 0.03, 0] }).tube(0.081, 0.093, 0.016, '#a8480f', { at: [0, 0.152, 0] }).ball(0.093, 0.014, 0.093, '#a8480f', { at: [0, 0.155, 0] });
+    drips(s, 0.15, [0.09, 0.105], '#a8480f', 9, 0.075);
+    s.ring(0.136, 0.012, '#b9561a', { at: [0, 0.028, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 1, 0.5] });
+    rosette(s, 0, 0.165, 0, 0.05);
+    return strawberry(s, 0, 0.238, 0, 0.7);
+  },
+  // 草莓蛋糕：蛋糕、鮮奶油和切片草莓一層一層疊，上面擠奶油花
   cake: () => {
-    const s = plate()
-      .box(0.17, 0.06, 0.22, '#ffe08a', { at: [0, 0.03, 0] }, 0.015)
-      .box(0.175, 0.025, 0.225, '#ff6f91', { at: [0, 0.09, 0] }, 0.01)
-      .box(0.17, 0.05, 0.22, '#ffe08a', { at: [0, 0.115, 0] }, 0.015)
-      .box(0.185, 0.035, 0.235, '#ffffff', { at: [0, 0.162, 0] }, 0.017);
-    return strawberry(s, 0, 0.235, 0.03, 1.2);
+    const s = plate();
+    for (const y of [0.028, 0.111]) s.box(0.17, 0.052, 0.22, '#f7c765', { at: [0, y, 0] }, 0.012).box(0.172, 0.006, 0.222, '#e0a044', { at: [0, y + 0.046, 0] }, 0);
+    s.box(0.174, 0.03, 0.224, '#ffffff', { at: [0, 0.081, 0] }, 0.012);
+    for (const z of [-0.075, -0.025, 0.025, 0.075]) for (const side of [-1, 1]) s.ball(0.006, 0.014, 0.02, '#ff3f5e', { at: [side * 0.086, 0.096, z] }, 9).ball(0.003, 0.007, 0.009, '#ffc2cc', { at: [side * 0.091, 0.095, z] }, 7);
+    for (const x of [-0.05, 0, 0.05]) s.ball(0.02, 0.014, 0.006, '#ff3f5e', { at: [x, 0.096, 0.111] }, 9).ball(0.009, 0.007, 0.003, '#ffc2cc', { at: [x, 0.095, 0.1165] }, 7);
+    s.box(0.186, 0.034, 0.236, '#ffffff', { at: [0, 0.163, 0] }, 0.016);
+    for (const [x, z] of [[-0.058, -0.085], [0, -0.085], [0.058, -0.085]] as const) rosette(s, x, 0.195, z, 0.027);
+    for (const [x, z, a] of [[-0.05, 0.08, 0.4], [0.055, 0.07, 1.9], [-0.055, 0.0, 2.6]] as const) s.box(0.016, 0.004, 0.007, '#ff8fb0', { at: [x, 0.196, z], rot: [0, a, 0] }, 0);
+    return strawberry(s, 0, 0.237, 0.03, 1.2);
   },
   latte: () => {
     // 高的玻璃杯，咖啡和牛奶分層，上面一顆拉花愛心
@@ -96,7 +152,7 @@ const MODELS: Record<ItemId, () => Shape> = {
       .tube(0.11, 0.11, 0.012, '#fff6e8', { at: [0, 0.23, 0] })
       .ring(0.055, 0.016, '#dff3ff', { at: [0.12, 0.13, 0] })
       .mark(0);
-    return s.ball(0.028, 0.008, 0.03, '#c98a52', { at: [-0.018, 0.243, -0.01], rot: [0, 0.6, 0] }, 8).ball(0.028, 0.008, 0.03, '#c98a52', { at: [0.018, 0.243, -0.01], rot: [0, -0.6, 0] }, 8).tube(0.001, 0.03, 0.008, '#c98a52', { at: [0, 0.239, 0.022], rot: [Math.PI, 0, 0] }, 3);
+    return s.ball(0.028, 0.006, 0.03, '#c98a52', { at: [-0.018, 0.243, -0.01], rot: [0, 0.6, 0] }, 14).ball(0.028, 0.006, 0.03, '#c98a52', { at: [0.018, 0.243, -0.01], rot: [0, -0.6, 0] }, 14).tube(0.001, 0.03, 0.008, '#c98a52', { at: [0, 0.239, 0.022], rot: [Math.PI, 0, 0] }, 3);
   },
   cappuccino: () => {
     // 矮胖的杯子配碟子，奶泡堆成圓頂，撒可可粉
@@ -144,58 +200,99 @@ const MODELS: Record<ItemId, () => Shape> = {
     const s = glass(['#ff5c85', '#ff8fae', '#ffc4d4'], '#ffffff').ball(0.1, 0.06, 0.1, '#ffffff', { at: [0, 0.28, 0] }, 10);
     return strawberry(s, -0.02, 0.35, 0.02, 0.95);
   },
+  // 甜甜圈：糖霜往下流成波浪邊，彩色糖粒
   donut: () => {
-    const s = plate().ring(0.085, 0.05, '#e2a45a', { at: [0, 0.07, 0], rot: [Math.PI / 2, 0, 0] }).ring(0.085, 0.046, '#ff7fa8', { at: [0, 0.083, 0], rot: [Math.PI / 2, 0, 0] });
-    for (let i = 0; i < 10; i++) {
-      const a = i * 0.63;
-      s.box(0.03, 0.01, 0.01, ['#ffffff', '#ffe14d', '#5fd3ff', '#8be36a'][i % 4]!, { at: [Math.cos(a) * 0.085, 0.126, Math.sin(a) * 0.085], rot: [0, i * 1.3, 0] }, 0);
+    const s = plate().ring(0.085, 0.05, '#e2a45a', { at: [0, 0.07, 0], rot: [Math.PI / 2, 0, 0] }).ring(0.085, 0.0475, '#ff7fa8', { at: [0, 0.08, 0], rot: [Math.PI / 2, 0, 0] });
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2;
+      s.ball(0.02, 0.016 + (i % 3) * 0.005, 0.014, '#ff7fa8', { at: [Math.sin(a) * 0.128, 0.072 - (i % 3) * 0.004, Math.cos(a) * 0.128], rot: [0, a, 0] }, 9);
+    }
+    for (let i = 0; i < 18; i++) {
+      const [a, r] = [i * 2.4, 0.085 + Math.sin(i * 4.1) * 0.024];
+      s.tube(0.0045, 0.0045, 0.022, ['#ffffff', '#ffe14d', '#5fd3ff', '#8be36a', '#b98cff'][i % 5]!, { at: [Math.cos(a) * r, 0.126 - Math.abs(r - 0.085) * 0.35, Math.sin(a) * r], rot: [Math.PI / 2, 0, i * 1.3] }, 6);
     }
     return s;
   },
+  // 可頌：一圈一圈捲起來的彎月，邊緣烤得焦香，撒一點杏仁片
   croissant: () => {
     const s = plate();
-    for (let i = -3; i <= 3; i++) {
-      const size = 0.062 - Math.abs(i) * 0.011;
-      s.ball(0.034, size, size, i % 2 ? '#d98a35' : '#efab55', { at: [i * 0.042, 0.03 + size, Math.abs(i) ** 1.6 * 0.014 - 0.03], rot: [0, -i * 0.25, 0] }, 9);
+    for (let i = -4; i <= 4; i++) {
+      const k = Math.abs(i) / 4;
+      const size = 0.071 - k ** 1.3 * 0.044;
+      const at: [number, number, number] = [i * 0.034, 0.028 + size * 0.9, k ** 1.7 * 0.085 - 0.035];
+      s.ball(0.03, size * 0.94, size, i % 2 ? '#e59d45' : '#f0b058', { at, rot: [0, -i * 0.21, 0] }, 14);
+      if (i > -4) s.ring(size * 0.885, 0.0075, '#c47a2a', { at: [at[0] - 0.017, at[1], at[2] - Math.sign(i - 0.5) * 0.004], rot: [0, Math.PI / 2 - (i - 0.5) * 0.21, 0] });
     }
-    return s;
+    for (const [x, z, a] of [[-0.03, -0.02, 0.4], [0.02, 0.0, 1.7], [0.055, -0.01, 2.5], [-0.075, 0.01, 1.1]] as const) s.ball(0.013, 0.003, 0.008, '#fff0cf', { at: [x, 0.158 - Math.abs(x) * 0.33, z], rot: [0.2, a, -x * 3] }, 8);
+    return crumbs(s, 8, 0.15, '#c97a2a');
   },
+  // 杯子蛋糕：摺邊的紙杯，奶油擠成螺旋往上，撒糖珠
   cupcake: () => {
-    const s = new Shape().tube(0.12, 0.085, 0.11, '#57c7e8');
-    for (let i = 0; i < 10; i++) s.box(0.014, 0.11, 0.012, '#ffffff', { at: [Math.cos(i * 0.63) * 0.105, 0, Math.sin(i * 0.63) * 0.105], rot: [0, -i * 0.63, 0] }, 0);
-    s.ware();
-    s.ball(0.135, 0.06, 0.135, '#ffb3cf', { at: [0, 0.13, 0] }).ball(0.1, 0.055, 0.1, '#ffc9dd', { at: [0, 0.185, 0] }).ball(0.06, 0.045, 0.06, '#ffe0eb', { at: [0, 0.23, 0] }, 10);
-    return s.ball(0.032, 0.032, 0.032, '#ff2d4f', { at: [0, 0.285, 0] }, 8);
-  },
-  iceCream: () =>
-    new Shape()
-      .tube(0.1, 0.07, 0.02, '#bfe9ff')
-      .tube(0.022, 0.03, 0.06, '#bfe9ff', { at: [0, 0.02, 0] }, 10)
-      .tube(0.15, 0.06, 0.08, '#d6f2ff', { at: [0, 0.08, 0] })
-      .ware()
-      .ball(0.075, 0.07, 0.075, '#ff9fc0', { at: [-0.065, 0.19, 0.02] }, 10)
-      .ball(0.075, 0.07, 0.075, '#fff3cf', { at: [0.065, 0.19, 0.02] }, 10)
-      .ball(0.075, 0.07, 0.075, '#8a5233', { at: [0, 0.255, -0.01] }, 10)
-      .box(0.02, 0.15, 0.035, '#e8a04c', { at: [0.07, 0.22, -0.05], rot: [0, 0, -0.35] }, 0.005)
-      .ball(0.028, 0.028, 0.028, '#ff2d4f', { at: [0, 0.335, 0] }, 8),
-  pie: () => {
-    const s = plate().tube(0.15, 0.12, 0.06, '#d98f45', { at: [0, 0.03, 0] }).tube(0.135, 0.135, 0.012, '#ffb84d', { at: [0, 0.085, 0] }).ring(0.142, 0.02, '#efb062', { at: [0, 0.09, 0], rot: [Math.PI / 2, 0, 0] });
-    for (const d of [-0.07, 0, 0.07]) {
-      const long = d === 0 ? 0.27 : 0.23;
-      s.box(0.028, 0.014, long, '#efb062', { at: [d, 0.097, 0] }, 0).box(long, 0.014, 0.028, '#e6a052', { at: [0, 0.103, d] }, 0);
+    const s = new Shape().tube(0.118, 0.084, 0.11, '#57c7e8');
+    for (let i = 0; i < 20; i++) s.box(0.012, 0.112, 0.01, i % 2 ? '#ffffff' : '#8fdcf2', { at: [Math.cos(i * 0.314) * 0.103, 0, Math.sin(i * 0.314) * 0.103], rot: [0, -i * 0.314, 0] }, 0);
+    s.ware().ball(0.125, 0.045, 0.125, '#e9a552', { at: [0, 0.112, 0] });
+    // 螺旋：一球一球往上收
+    const turns = 34;
+    for (let i = 0; i < turns; i++) {
+      const [k, a] = [i / turns, i * 0.62];
+      const [r, size] = [0.098 * (1 - k) ** 0.8, 0.042 - k * 0.019];
+      s.ball(size, size * 0.86, size, i % 2 ? '#ffb3cf' : '#ffc4da', { at: [Math.cos(a) * r, 0.142 + k * 0.128, Math.sin(a) * r] }, 9);
     }
+    for (let i = 0; i < 12; i++) s.ball(0.0065, 0.0065, 0.0065, ['#ffffff', '#ffe14d', '#7fd3ff'][i % 3]!, { at: [Math.cos(i * 2.1) * (0.115 - (i % 4) * 0.022), 0.172 + (i % 4) * 0.03, Math.sin(i * 2.1) * (0.115 - (i % 4) * 0.022)] }, 6);
+    return s.ball(0.03, 0.03, 0.03, '#e8213f', { at: [0, 0.292, 0] }, 12).tube(0.003, 0.004, 0.045, '#4f9b3a', { at: [0, 0.315, 0], rot: [0, 0, -0.35] }, 6);
+  },
+  // 冰淇淋聖代：三球冰淇淋下緣有一圈融化的裙邊，淋巧克力醬，插一片餅乾
+  iceCream: () => {
+    const s = new Shape().tube(0.1, 0.07, 0.02, '#bfe9ff').tube(0.022, 0.03, 0.06, '#bfe9ff', { at: [0, 0.02, 0] }, 10).tube(0.15, 0.06, 0.08, '#d6f2ff', { at: [0, 0.08, 0] }).ring(0.15, 0.007, '#ffffff', { at: [0, 0.16, 0], rot: [Math.PI / 2, 0, 0] }).ware();
+    for (const [x, y, z, color] of [[-0.065, 0.19, 0.02, '#ff9fc0'], [0.065, 0.19, 0.02, '#fff3cf'], [0, 0.255, -0.01, '#8a5233']] as const) {
+      s.ball(0.072, 0.07, 0.072, color, { at: [x, y, z] }, 16);
+      for (let i = 0; i < 9; i++) s.ball(0.02, 0.013, 0.02, color, { at: [x + Math.cos(i * 0.7) * 0.063, y - 0.036 + (i % 2) * 0.007, z + Math.sin(i * 0.7) * 0.063] }, 7);
+    }
+    s.ball(0.05, 0.022, 0.05, '#3f1d0e', { at: [0, 0.309, -0.01] }, 12);
+    for (let i = 0; i < 6; i++) s.ball(0.012, 0.024 + (i % 2) * 0.012, 0.009, '#3f1d0e', { at: [Math.sin(i * 1.05) * 0.058, 0.288 - (i % 2) * 0.008, Math.cos(i * 1.05) * 0.058 - 0.01], rot: [0, i * 1.05, 0] }, 8);
+    s.box(0.018, 0.15, 0.04, '#e8a04c', { at: [0.075, 0.22, -0.05], rot: [0, 0, -0.35] }, 0.004);
+    for (let i = 0; i < 4; i++) s.box(0.021, 0.006, 0.042, '#c47a2c', { at: [0.087 + i * 0.0125, 0.252 + i * 0.034, -0.05], rot: [0, 0, -0.35] }, 0);
+    return s.ball(0.028, 0.028, 0.028, '#ff2d4f', { at: [0, 0.345, -0.005] }, 12).tube(0.003, 0.004, 0.045, '#4f9b3a', { at: [0, 0.368, -0.005], rot: [0, 0, 0.4] }, 6);
+  },
+  // 蘋果派：捏成一折一折的派皮邊，格子下面看得到果醬
+  pie: () => {
+    const s = plate().tube(0.15, 0.12, 0.06, '#d98f45', { at: [0, 0.03, 0] }).tube(0.137, 0.137, 0.01, '#c8480f', { at: [0, 0.084, 0] });
+    for (let i = 0; i < 7; i++) s.ball(0.024, 0.012, 0.017, '#ffb23d', { at: [Math.cos(i * 2.4) * (0.03 + i * 0.012), 0.094, Math.sin(i * 2.4) * (0.03 + i * 0.012)], rot: [0, i, 0] }, 8);
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2;
+      s.ball(0.021, 0.0165, 0.0135, i % 2 ? '#f0b062' : '#e09c48', { at: [Math.cos(a) * 0.143, 0.094, Math.sin(a) * 0.143], rot: [0, -a + 0.55, 0] }, 8);
+    }
+    for (const d of [-0.084, -0.028, 0.028, 0.084]) {
+      const long = 2 * Math.sqrt(0.139 ** 2 - d * d);
+      s.box(0.03, 0.012, long, '#f0b565', { at: [d, 0.099, 0] }, 0.005).box(long, 0.012, 0.03, '#e8a552', { at: [0, 0.106, d] }, 0.005);
+    }
+    for (let i = 0; i < 9; i++) s.ball(0.004, 0.003, 0.004, '#fff6df', { at: [Math.cos(i * 2.4) * (0.02 + i * 0.012), 0.12, Math.sin(i * 2.4) * (0.02 + i * 0.012)] }, 5);
     return s;
   },
+  // 格子鬆餅：兩片疊著，蜂蜜流進格子裡，奶油、藍莓和草莓
   waffle: () => {
-    const s = plate().box(0.25, 0.05, 0.25, '#d98f3d', { at: [0, 0.03, 0] }, 0.02);
-    for (const d of [-0.09, -0.03, 0.03, 0.09]) s.box(0.018, 0.025, 0.25, '#f2b660', { at: [d, 0.07, 0] }, 0).box(0.25, 0.025, 0.018, '#f2b660', { at: [0, 0.07, d] }, 0);
-    s.ball(0.07, 0.05, 0.07, '#ffffff', { at: [0.02, 0.12, -0.02] }, 10).ball(0.024, 0.024, 0.024, '#4c6bff', { at: [-0.06, 0.11, 0.06] }, 8).ball(0.024, 0.024, 0.024, '#4c6bff', { at: [-0.09, 0.11, 0.02] }, 8);
-    return strawberry(s, 0.02, 0.19, -0.02, 0.8);
+    const s = plate();
+    for (const [n, y] of [0.028, 0.074].entries()) {
+      const one = new Shape().box(0.24, 0.026, 0.24, '#d08433', {}, 0.012);
+      for (const d of [-0.105, -0.063, -0.021, 0.021, 0.063, 0.105]) one.box(0.014, 0.022, 0.24, '#f0b35a', { at: [d, 0.02, 0] }, 0.005).box(0.24, 0.022, 0.014, '#e9a84c', { at: [0, 0.02, d] }, 0.005);
+      s.put(one, { at: [n * 0.012, y, 0], rot: [0, n * 0.22, 0] });
+    }
+    s.ball(0.062, 0.006, 0.07, '#c96a14', { at: [-0.03, 0.115, 0.045] }, 12).ball(0.016, 0.034, 0.008, '#c96a14', { at: [-0.04, 0.09, 0.13] }, 8);
+    s.ball(0.066, 0.034, 0.066, '#ffffff', { at: [0.02, 0.126, -0.025] }, 14);
+    rosette(s, 0.02, 0.146, -0.025, 0.045);
+    for (const [x, z] of [[-0.075, 0.055], [-0.095, 0.01], [-0.055, 0.09]] as const) s.ball(0.021, 0.02, 0.021, '#3f56d9', { at: [x, 0.13, z] }, 11).ball(0.009, 0.004, 0.009, '#27358f', { at: [x, 0.149, z] }, 6);
+    return strawberry(s, 0.02, 0.216, -0.025, 0.8);
   },
+  // 舒芙蕾鬆餅：三片胖胖的，側邊鬆軟、表面烤成金黃，糖漿往下流，奶油正在融化
   pancake: () => {
     const s = plate();
-    for (let i = 0; i < 3; i++) s.tube(0.125, 0.125, 0.045, '#ffe2a0', { at: [i % 2 ? 0.012 : -0.008, 0.03 + i * 0.055, 0] }).tube(0.127, 0.127, 0.012, '#d9923f', { at: [i % 2 ? 0.012 : -0.008, 0.073 + i * 0.055, 0] });
-    return s.ball(0.09, 0.012, 0.08, '#b5611c', { at: [0, 0.198, 0.01] }, 10).ball(0.03, 0.07, 0.02, '#b5611c', { at: [0.06, 0.15, 0.105] }, 8).box(0.06, 0.03, 0.06, '#fff0a6', { at: [0, 0.2, 0], rot: [0, 0.5, 0] }, 0.01);
+    for (let i = 0; i < 3; i++) {
+      const [x, y] = [i % 2 ? 0.014 : -0.01, 0.028 + i * 0.056];
+      s.ball(0.131, 0.029, 0.131, '#ffe3a3', { at: [x, y + 0.026, 0] }, 20).tube(0.115, 0.126, 0.013, '#d9923f', { at: [x, y + 0.042, 0] }).ball(0.115, 0.009, 0.115, '#e0a04c', { at: [x, y + 0.054, 0] }, 18);
+    }
+    s.ball(0.088, 0.01, 0.08, '#a9500f', { at: [0.005, 0.205, 0.008] }, 14);
+    for (const [a, long] of [[0.35, 0.052], [1.05, 0.034], [-0.5, 0.04], [2.6, 0.03]] as const) s.ball(0.019, long, 0.013, '#a9500f', { at: [Math.sin(a) * 0.116 + 0.004, 0.196 - long * 0.72, Math.cos(a) * 0.116], rot: [0.1, a, 0] }, 9).ball(0.05, 0.008, 0.022, '#a9500f', { at: [Math.sin(a) * 0.084, 0.201, Math.cos(a) * 0.084], rot: [0, a + Math.PI / 2, 0] }, 9);
+    return s.ball(0.045, 0.007, 0.04, '#ffe98c', { at: [0, 0.214, 0] }, 12).box(0.05, 0.026, 0.05, '#fff2ae', { at: [0, 0.213, 0], rot: [0, 0.5, 0] }, 0.009);
   },
 };
 
@@ -241,7 +338,7 @@ export function setFoodTiers(next: Tiers): void {
 /** 餐點模型；飲品加上杯子的圖案。升級過的換成更豪華的那一款 */
 function modelOf(item: ItemId, tier: Tier = 1): Shape {
   const fancy = tier > 1 ? FANCY[item][tier - 2]! : null;
-  const s = fancy ? fancy.make() : MODELS[item]();
+  const s = finely(() => (fancy ? fancy.make() : MODELS[item]()));
   const own = !fancy && HOT.includes(item) ? badgeSpot() : null;
   const at = own ?? (fancy ? fancy.badge : BADGES[item]);
   const badge = at && cupBadge(cupStyle.cup, cupStyle.color, at.size);
@@ -305,12 +402,12 @@ export class FoodSpot extends THREE.Group {
     const { mesh, food } = this;
     if (!mesh || !food) return;
     if (amount <= 0) {
-      if (mesh.material !== solid) mesh.material = solid;
+      if (mesh.material !== glaze) mesh.material = glaze;
       return;
     }
     if (!this.eaten) {
       const parts: Eaten = { how: { value: new THREE.Vector4() }, from: { value: new THREE.Vector3() } };
-      this.eaten = { ...parts, material: solidMaterial(parts) };
+      this.eaten = { ...parts, material: solidMaterial('glaze', parts) };
     }
     const { how, from, material } = this.eaten;
     // 精緻款的杯子有很多裝飾，褪色淡一點，不然整個變白
@@ -334,7 +431,7 @@ export class FoodSpot extends THREE.Group {
     if (!key) return;
     this.food = cache.get(key) ?? make();
     cache.set(key, this.food);
-    this.mesh = new THREE.Mesh(this.food.geometry, solid);
+    this.mesh = new THREE.Mesh(this.food.geometry, glaze);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.add(this.mesh);
   }
