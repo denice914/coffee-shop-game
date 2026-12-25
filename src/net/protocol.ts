@@ -1,6 +1,6 @@
 // 兩支手機之間的訊息格式。改動訊息格式時把 PROTOCOL_VERSION 加 1，舊版就會看到「請更新」。
 
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 16;
 
 export type Role = 'host' | 'guest';
 

@@ -554,10 +554,13 @@ body.guest :is(#photo-pill, #contest-pill, #pause) { display: none !important; }
 #cake-layers span { font-size: 13px; color: #8a5a3b; padding-left: 4px; }
 
 /* 遊戲教學 */
-#help .card { max-width: min(560px, 94vw); padding: 10px 24px 6px; }
+#help .card { max-width: min(560px, 94vw); max-height: calc(100dvh - 16px); padding: 10px 24px 6px; display: flex; flex-direction: column; overflow: hidden; }
+#help .card > * { flex: none; }
 #help-icon { font-size: 46px; line-height: 1.1; }
 #help h2 { margin: 2px 0 6px; font-size: 20px; }
 #help-text { white-space: pre-line; text-align: left; font-size: 15px; line-height: 1.6; margin: 0 0 8px; }
+/* 字太多時只捲文字，按鈕一直看得到 */
+#help .card > #help-text { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 #help .row { display: flex; gap: 10px; justify-content: center; }
 #help .big { font-size: 16px; padding: 8px 22px; }
 #help-step { margin: 0; color: #a07a5f; font-size: 13px; }

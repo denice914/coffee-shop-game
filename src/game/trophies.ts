@@ -1,4 +1,5 @@
 // 成就：達成目標就能領金幣。進度大多從存檔算出來，其餘的記在 save.record。
+import { nookKinds } from './nooks.ts';
 import { comfortStars, layoutOf, LEVELS, type Shop } from './shop.ts';
 
 /** 存檔裡另外記的累計數字 */
@@ -15,10 +16,14 @@ export interface Tally {
   tips: number;
   /** 單日最高營收 */
   best: number;
+  /** 實現的小願望、坐到喜歡位子的客人、處理好的突發事件 */
+  wishes: number;
+  cozy: number;
+  fixed: number;
 }
 
-export const RECORD_KEYS = ['made', 'prepped', 'arts', 'perfect', 'tips', 'best'] as const satisfies readonly (keyof Tally)[];
-export const newTally = (): Tally => ({ made: 0, prepped: 0, arts: 0, perfect: 0, tips: 0, best: 0 });
+export const RECORD_KEYS = ['made', 'prepped', 'arts', 'perfect', 'tips', 'best', 'wishes', 'cozy', 'fixed'] as const satisfies readonly (keyof Tally)[];
+export const newTally = (): Tally => ({ made: 0, prepped: 0, arts: 0, perfect: 0, tips: 0, best: 0, wishes: 0, cozy: 0, fixed: 0 });
 
 /** 算進度需要的存檔內容 */
 export interface Progress {
@@ -33,7 +38,7 @@ export interface Progress {
   record: Tally;
 }
 
-type Measure = keyof Tally | 'served' | 'days' | 'sold' | 'level' | 'stars' | 'decors' | 'pets' | 'furniture' | 'outfits';
+type Measure = keyof Tally | 'served' | 'days' | 'sold' | 'level' | 'stars' | 'decors' | 'pets' | 'furniture' | 'outfits' | 'nooks';
 
 export interface Trophy {
   icon: string;
@@ -70,6 +75,11 @@ export const TROPHIES = {
   decors3: t('🎀', '裝潢收藏家', 'decors', 3, 400),
   pets2: t('🐾', '毛孩之家', 'pets', 2, 200),
   furniture20: t('🪑', '家具滿屋', 'furniture', 20, 300),
+  wishes30: t('💭', '願望實現所', 'wishes', 30, 200),
+  wishes150: t('🌠', '有求必應', 'wishes', 150, 700),
+  cozy50: t('💺', '懂客人的店', 'cozy', 50, 200),
+  nooks9: t('🗺️', '每張桌子都是風景', 'nooks', 9, 500),
+  fixed12: t('🧰', '什麼都難不倒', 'fixed', 12, 400),
   outfits6: t('👗', '時尚達人', 'outfits', 6, 300),
 } satisfies { [id: string]: Trophy };
 
@@ -100,6 +110,8 @@ export function measureOf(p: Progress, measure: Measure): number {
       return (p.shop.pets?.length ?? 0) + p.petHome.length;
     case 'furniture':
       return layoutOf(p.shop).items.filter((i) => !i.away).length;
+    case 'nooks':
+      return nookKinds(layoutOf(p.shop)).length;
     case 'outfits':
       return Math.max(0, p.owned.length - giftCount);
     default:
@@ -119,6 +131,10 @@ export const TROPHY_TEXT: { [m in Measure]: (n: number) => string } = {
   pets: (n) => `養 ${n} 隻寵物`,
   furniture: (n) => `店裡擺出 ${n} 件家具`,
   outfits: (n) => `買 ${n} 件服裝或配件`,
+  nooks: (n) => `座位湊出 ${n} 種特色`,
+  wishes: (n) => `實現 ${n} 個小願望`,
+  cozy: (n) => `${n} 位客人坐到喜歡的位子`,
+  fixed: (n) => `處理好 ${n} 件突發事件`,
   made: (n) => `親手做 ${n} 份餐點`,
   prepped: (n) => `備料 ${n} 批`,
   arts: (n) => `拉花或擺盤完美 ${n} 次`,

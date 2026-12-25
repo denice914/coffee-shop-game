@@ -62,7 +62,10 @@ npm run dev
 | `src/game/reviews.ts` | 客人評論的文字、口碑（平均星數）和對來客的影響 |
 | `src/game/clock.ts` | 營業中的時鐘、午餐和放學時段、早中晚的陽光 |
 | `src/game/wishes.ts` | 客人的小願望：種類、多久冒出來、做到的獎勵（規則在 `sim.ts` 的 `stepWish`） |
-| `src/game/incidents.ts` | 突發小事件的文字、時間和獎勵（規則在 `sim.ts` 的 `stepIncident`；野貓、水攤、電箱、獎盃的模型在 `scene/awards.ts` 和 `scene/pets.ts`） |
+| `src/game/incidents.ts` | 突發小事件的文字、時間和獎勵（規則在 `sim.ts` 的 `stepIncident`；模型在 `scene/happenings.ts`，水攤、電箱、獎盃在 `scene/awards.ts`） |
+| `src/game/nooks.ts` | 座位的特色（音樂旁、花草邊……）怎麼算、哪位客人喜歡哪一種 |
+| `src/game/ranks.ts` | 店的星等：每一星的條件和獎勵；升星後多出來的東西在 `scene/honours.ts` |
+| `src/game/review-lines.ts` | 評論的句子和一般客人的稱呼 |
 | `src/game/cakes.ts`、`src/cake-bench.ts` | 訂製蛋糕的材料、訂單、願望和報酬，和做蛋糕的畫面；模型在 `scene/cake.ts`，甜點櫃上的蛋糕和送餐氣球在 `scene/cake-stand.ts` |
 | `src/game/tiers.ts` | 餐點升級的門檻和加價；豪華擺盤在 `scene/food-fancy*.ts` |
 | `src/game/pairs.ts`、`locals.ts` | 結伴的客人和場景專屬客人；同伴在 `scene/mates.ts`，專屬客人的服裝在 `scene/locals-*.ts` |

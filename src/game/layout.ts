@@ -239,7 +239,7 @@ function shelvesOf(items: Item[], nav: Nav): Shelf[] {
 }
 
 /** 這張桌子在不在露台上 */
-export const isOutside = (base: Room, table: Item): boolean => base.terrace !== null && table.x > base.width;
+export const isOutside = (base: Pick<Room, 'terrace' | 'width'>, table: Pick<Item, 'x'>): boolean => base.terrace !== null && table.x > base.width;
 
 function navFor({ width, depth, outer, terrace, stations, trash, ship }: Room, items: Item[]): Nav {
   return buildNav(outer, depth, [

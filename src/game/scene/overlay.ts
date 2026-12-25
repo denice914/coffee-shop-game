@@ -12,6 +12,7 @@ import { HELPER, cookSeconds, isBurnt, isSmoking, needsFix, type Action, type Cu
 import { finest } from '../sharp.ts';
 import { WISHES } from '../wishes.ts';
 import { INCIDENTS } from '../incidents.ts';
+import { NOOKS, nooksOf } from '../nooks.ts';
 import { drawRich, iconsLoaded, richWidth } from '../icons.ts';
 
 interface Floater extends Point {
@@ -83,6 +84,8 @@ export class Overlay {
   private readonly widths = new Map<string, number>();
   /** 新手教學：指著要點的那台機器 */
   guide: MachineId | null = null;
+  /** 布置時：現在的擺法，桌子上面標出座位的特色 */
+  plot: Layout | null = null;
   /** 每台機器多高；換造型後會變 */
   heights: Record<MachineId, number> = MACHINE_HEIGHT;
 
@@ -117,6 +120,7 @@ export class Overlay {
       else if (e.kind === 'prepped' && e.x > 0) add(e, `${stuffInfo(e.stuff).icon} +${e.count}`, '#1d8f5a');
       else if (e.kind === 'burnt') add(e, '焦掉了… 🔥', '#7a2a1a');
       else if (e.kind === 'flair') add(e, `${e.perfect ? '完美！✨' : '不錯 👍'} +${e.amount}`, e.perfect ? '#d6336c' : '#e0620d');
+      else if (e.kind === 'cozy') add(e, `${NOOKS[e.nook].icon} 最喜歡${NOOKS[e.nook].name}的位子！`, '#d6336c');
       else if (e.kind === 'guest') add(e, e.text, '#b0306a');
       else if (e.kind === 'shipped') add(e, `🛵 外送完成 +${e.amount}`, '#1d8f5a');
       else if (e.kind === 'cake') add(e, `🎂 訂製蛋糕 +${e.amount}`, '#d6336c');
@@ -174,6 +178,15 @@ export class Overlay {
     this.time += dt;
     this.marks = [];
     this.ctx.clearRect(0, 0, this.width, this.height);
+    if (this.plot) {
+      const { plot } = this;
+      nooksOf(plot).forEach((nooks, i) => {
+        const table = plot.tables[i]!;
+        const p = this.project({ x: table.x, y: table.y }, 1.15);
+        this.tag(nooks.length > 0 ? nooks.map((id) => NOOKS[id].icon).join('') : '💺', p, nooks.length > 0 ? 'rgba(214, 51, 108, .92)' : 'rgba(58, 30, 48, .55)', 14);
+      });
+      return;
+    }
     const layout = layoutOf(state.shop);
     for (const id of machinesOn(state.menuDay)) this.machine(state, id, layout);
     // 機器上已經有泡泡時，手指放高一點。
@@ -649,11 +662,11 @@ export function bubbleAt(project: Project, state: GameState, at: Point): { seat:
   return null;
 }
 
-/** 突發事件的標籤在哪裡：電箱在牆上高一點，水攤貼地，野貓在牠頭上 */
+/** 突發事件的標籤在哪裡：電箱在牆上高一點，水攤貼地，會走動的在頭上 */
 function incidentPoint(project: Project, state: GameState): Point {
   const inc = state.incident!;
   // 水攤的標籤貼近地面，才不會跟客人頭上的泡泡疊在一起。
-  return project(inc, inc.id === 'blackout' ? 2.2 : inc.id === 'stray' ? 1 : 0.2);
+  return project(inc, INCIDENTS[inc.id].height);
 }
 
 /** 點到突發事件的標籤 */

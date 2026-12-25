@@ -30,6 +30,7 @@ import { Crew, type StaffId } from './scene/crew.ts';
 import { chewing, isLifted, mealOf } from './scene/meal.ts';
 import { FoodSpot, dirtyDishes, setCupStyle, setFoodTiers, useWare } from './scene/food.ts';
 import { ShelfGoods } from './scene/goods.ts';
+import { INCIDENTS, type IncidentId } from './incidents.ts';
 import { Overlay, bubbleAt, incidentAt } from './scene/overlay.ts';
 import { AVATARS, ROLE_IDS, accessory, isNewFace, type AccessoryId, type FaceId, type Look, type Looks, type Role } from './outfits.ts';
 import { DressingRoom } from './scene/dressing.ts';
@@ -47,6 +48,10 @@ import { buildTerrace } from './scene/terrace.ts';
 import { buildRoom, caseSpots, floorGrid, itemObject, wallEnd, type ItemObject, type Room } from './scene/room.ts';
 import { HAND, Shape, picture, solid } from './scene/shape.ts';
 import { SIGN_SIZE, SIGN_TURN, brandSign } from './scene/brand.ts';
+import { Burst } from './scene/fx.ts';
+import { Happenings } from './scene/happenings.ts';
+import { buildHonours, type Honours } from './scene/honours.ts';
+import { hasProp, onLap, wishProp } from './scene/wish-props.ts';
 import { BRAND_COLORS, DEFAULT_BRAND } from './brand.ts';
 import type { Tier } from './tiers.ts';
 import { photoOf, photoOfGoods, photoOfPet, photoOfAccessory, photoOfDecor, photoOfLocal, photoOfLook, photoOfMachine, photoOfSign, photoOfCup, photoOfWare, photoOfMini, photoOfCapsules, forgetCases, photoOfFood, photoOfTerrace, photoOfCake, photoOfCakePart, type CakePart, type LookPart } from './scene/thumbs.ts';
@@ -205,7 +210,14 @@ interface Stage {
   showcase: { group: THREE.Group; spots: FoodSpot[] };
   /** 門口上方的招牌；霓虹燈晚上會變亮 */
   sign: { group: THREE.Group; glow: THREE.MeshStandardMaterial | null };
+  /** 升星以後多出來的東西，和上面會發光的材質 */
+  honours: Honours;
+  shine: THREE.MeshStandardMaterial;
 }
+
+/** 處理突發事件時手上做什麼；沒寫的用 FIX_ACTS 的動作 */
+const FIX_CHORES: Partial<Record<IncidentId, ChoreId>> = { blackout: 'fix', bulb: 'fix', spill: 'mop', leak: 'mop', menus: 'tidy', parcel: 'tidy' };
+const FIX_ACTS: Partial<Record<IncidentId, Act>> = { balloon: 'cheer', bird: 'wave', camera: 'wave' };
 
 /** 門口的甜點展示車：兩層木架、條紋小遮棚和「今日甜點」小牌 */
 function showcaseCart(): { group: THREE.Group; spots: FoodSpot[] } {
@@ -326,6 +338,7 @@ export class View {
   /** 突發事件的道具：打翻的水、後牆的電箱；牆上的獎盃架 */
   private readonly puddle = puddle();
   private readonly breaker = breakerBox();
+  private readonly happenings = new Happenings(() => shopPerson({ face: 'boy', hair: 'boy', body: 'detective', hat: 'headphones' }));
   private awards = new THREE.Group();
   private awardPlaces: AwardPlace[] = [];
   /** 太陽繞著店轉的中心 */
@@ -362,7 +375,7 @@ export class View {
     this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, helpers.drink, helpers.dessert);
     this.outline.rotation.x = -Math.PI / 2;
     this.outline.visible = false;
-    this.scene.add(this.outline, this.weather.root, this.puddle, this.breaker, this.cakeStand, this.flights);
+    this.scene.add(this.outline, this.weather.root, this.puddle, this.breaker, this.cakeStand, this.flights, this.happenings.root);
     this.puddle.visible = this.breaker.visible = false;
     this.mates = new Mates(this.scene, (at, height, icon) => this.overlay.emote(at, height, icon));
     this.crew = new Crew(this.scene, helpers, {
@@ -630,6 +643,9 @@ export class View {
     sign.group.rotation.y = SIGN_TURN;
     sign.group.scale.setScalar(SIGN_SIZE);
     root.add(sign.group);
+    const shine = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#ffb53a', emissiveIntensity: 0.3 });
+    const honours = buildHonours(layout, shop.rank ?? 0, BRAND_COLORS[brand.color]!, sign.group, shine);
+    root.add(honours.root);
     const [tx0, ty0, tx1, ty1] = layout.terrace ?? [0, 0, width, depth];
     const floor = [Math.min(0, tx0) - 0.4, Math.min(0, ty0) - 0.2, Math.max(outer, tx1) + 0.4, Math.max(depth, ty1) + 0.4] as const;
     const grounding = new Grounding(floor, [room.root, terrace, ...Object.values(machines)], furniture.map((f) => f.root));
@@ -668,6 +684,8 @@ export class View {
       ship,
       showcase,
       sign,
+      honours,
+      shine,
     };
   }
 
@@ -1450,6 +1468,7 @@ export class View {
     // 剛買的家具要先做出來，才能擺。
     if (this.stage.shop !== shop) this.setShop(shop);
     this.arranging = on;
+    if (!on) this.overlay.plot = null;
     this.raise = 0;
     // 布置時寵物先躲起來、人員回吧台，才不會擋到家具。
     this.shows = [];
@@ -1464,6 +1483,7 @@ export class View {
 
   /** 照草稿移動家具；selected 那件腳下畫出範圍，綠色可以放、紅色不行。 */
   showItems(items: Item[], selected: number | null, ok: boolean): void {
+    this.overlay.plot = this.arranging ? { ...this.stage.layout, items, tables: items.filter((i) => KINDS[i.kind].seat && !i.away) } : null;
     items.forEach((item, i) => putItem(this.stage.furniture[i]!, item, decorOf(this.stage.shop)));
     const item = selected === null ? null : items[selected]!;
     this.outline.visible = item !== null && !item.away;
@@ -1589,6 +1609,7 @@ export class View {
     }
     room.glow.emissiveIntensity = night ? 2.2 : 0.6;
     if (this.stage.sign.glow) this.stage.sign.glow.emissiveIntensity = night ? 2.4 : 0.6;
+    this.stage.shine.emissiveIntensity = night ? 1.1 : 0.3;
     room.ember.emissiveIntensity = 1.3 + Math.sin(this.time * 7) * 0.25;
   }
 
@@ -1659,7 +1680,7 @@ export class View {
       const dance = !walking && !task && !chore && this.isMusicOn();
       actor.aside += ((chore?.side === 'machine' && !walking ? SIDE_STEP : 0) - actor.aside) * Math.min(1, dt * 7);
       actor.person.carry(p.hands);
-      const act = carrying ? 'carry' : hello ? 'wave' : flash?.mine && !walking ? flash.act : task?.kind === 'play' ? this.playAct(task.item) : task && task.kind !== 'walk' ? 'work' : walking ? undefined : (flash?.act ?? stroll?.act ?? (dance ? 'dance' : undefined));
+      const act = carrying ? 'carry' : hello ? 'wave' : flash?.mine && !walking ? flash.act : task?.kind === 'play' ? this.playAct(task.item) : task?.kind === 'fix' && state.incident && FIX_ACTS[state.incident.id] ? FIX_ACTS[state.incident.id] : task && task.kind !== 'walk' ? 'work' : walking ? undefined : (flash?.act ?? stroll?.act ?? (dance ? 'dance' : undefined));
       const mood = flash?.mood ?? (task?.kind === 'play' ? 'happy' : hello || carrying || dance || (p.id !== HELPER && this.crew.isPetNear(p)) ? 'smile' : (stroll?.mood ?? 'calm'));
       const doing = chore && !walking && !(flash?.mine && flash.act) ? { id: chore.id, t: this.time - chore.from } : null;
       const look = flash?.mine ? null : this.playerSight(p, state, walking);
@@ -1803,7 +1824,7 @@ export class View {
     else if (task?.kind === 'make') start(`make|${task.item}`, counterChore(task.item), 'counter', 1.6);
     else if (task?.kind === 'table' && state.dirty[task.seat]) start(`wipe|${task.seat}`, 'wipe', null, 0.9);
     else if (task?.kind === 'table' && state.customers.some((c) => c.seat === task.seat && c.state === 'ready')) start(`note|${task.seat}`, 'note', null, 1.1);
-    else if (task?.kind === 'fix' && state.incident && state.incident.id !== 'stray') start('fix', state.incident.id === 'spill' ? 'mop' : 'fix', null, 1);
+    else if (task?.kind === 'fix' && state.incident && FIX_CHORES[state.incident.id]) start('fix', FIX_CHORES[state.incident.id]!, null, 1);
     if (actor.chore && time < actor.chore.until) return actor.chore;
     actor.chore = null;
     if (p.tasks.length > 0) return null;
@@ -1898,6 +1919,9 @@ export class View {
     const eyes = ({ x, y }: Point): Sight => ({ x, y: EYE_HEIGHT, z: y });
     const coming = c.seat === null ? undefined : state.players.find(({ tasks: [task] }) => task?.kind === 'table' && task.seat === c.seat);
     if (coming) return eyes(coming);
+    // 店裡來了小鳥、鴨子或記者，大家都忍不住看
+    const inc = state.incident;
+    if (inc && needsFix(state) && (INCIDENTS[inc.id].kind === 'walk' || inc.id === 'balloon') && (this.time * 0.21 + c.id * 0.29) % 1 < 0.7) return { x: inc.x, y: Math.max(0.3, INCIDENTS[inc.id].height - 0.4), z: inc.y };
     if ((this.time * 0.15 + c.id * 0.37) % 1 > 0.62) return null;
     let [found, best]: [Player | null, number] = [null, c.state === 'eating' ? 1.9 : 3.2];
     for (const p of state.players) {
@@ -2073,12 +2097,102 @@ export class View {
     });
   }
 
+  // ---------- 做到的小願望、慶祝 ----------
+
+  private readonly favours = new Map<string, THREE.Mesh>();
+
+  /** 小願望做到以後，東西留在桌上（毯子蓋在腿上），客人走了才收 */
+  private updateFavours(state: GameState): void {
+    const { tables } = this.stage.layout;
+    const wanted = new Set<string>();
+    if (state.phase === 'open' && !this.arranging) {
+      for (const c of state.customers) {
+        const { wish } = c;
+        if (!wish?.done || !hasProp(wish.id) || c.seat === null || c.state === 'leaving') continue;
+        const key = `${state.day}-${c.id}-${wish.id}`;
+        wanted.add(key);
+        let mesh = this.favours.get(key);
+        if (!mesh) {
+          mesh = wishProp(wish.id).mesh();
+          mesh.scale.setScalar(SHOP_SCALE * (onLap(wish.id) ? 1.15 : 1.55));
+          this.scene.add(mesh);
+          this.favours.set(key, mesh);
+        }
+        const table = tables[c.seat]!;
+        const actor = this.people.get(`c${state.day}-${c.id}`);
+        if (onLap(wish.id) && actor) {
+          const { x, z } = actor.person.position;
+          const { y: turn } = actor.person.rotation;
+          mesh.position.set(x + Math.sin(turn) * 0.24, 0.62, z + Math.cos(turn) * 0.24);
+          mesh.rotation.y = turn;
+        } else {
+          mesh.position.set(table.x + (table.flip ? 0.2 : -0.2), TABLE_TOP, table.y - 0.36);
+          mesh.rotation.y = 0.3;
+        }
+      }
+    }
+    for (const [key, mesh] of this.favours) {
+      if (wanted.has(key)) continue;
+      this.scene.remove(mesh);
+      mesh.geometry.dispose();
+      this.favours.delete(key);
+    }
+  }
+
+  private festive: { burst: Burst; until: number }[] = [];
+  private rising: { objects: { object: THREE.Object3D; size: number }[]; from: number } | null = null;
+
+  /** 彩紙從店中間噴出來 */
+  private confetti(kinds: ('confetti' | 'hearts' | 'sparkle')[], y = COUNTER_Y + 1.6): void {
+    for (const kind of kinds) {
+      const burst = new Burst(kind);
+      burst.mesh.position.set(this.stage.layout.width / 2, 0, y);
+      burst.mesh.scale.setScalar(1.7);
+      this.scene.add(burst.mesh);
+      this.festive.push({ burst, until: this.time + 6.5 });
+    }
+  }
+
+  /** 升星了：新的東西一樣一樣彈出來，彩紙、星星和歡呼 */
+  celebrateRank(state: GameState): void {
+    if (this.stage.shop !== state.shop) this.setShop(state.shop);
+    this.rising = { objects: this.stage.honours.newest.map((object) => ({ object, size: object.scale.x })), from: this.time };
+    for (const { object } of this.rising.objects) object.scale.setScalar(0.001);
+    this.confetti(['confetti', 'sparkle']);
+    this.flashStaff('cheer');
+    const { width } = this.stage.layout;
+    for (let i = 0; i < 9; i++) this.overlay.emote({ x: 1 + (i / 8) * (width - 2), y: COUNTER_Y + 1 + (i % 3) * 1.6 }, 1.2 + (i % 2) * 0.5, ['⭐', '🎉', '🌟'][i % 3]!);
+  }
+
+  private updateParty(dt: number): void {
+    this.festive = this.festive.filter(({ burst, until }) => {
+      burst.update(dt, this.time);
+      if (this.time < until) return true;
+      this.scene.remove(burst.mesh);
+      burst.dispose();
+      return false;
+    });
+    if (!this.rising) return;
+    let busy = false;
+    this.rising.objects.forEach(({ object, size }, i) => {
+      const t = Math.min(1, Math.max(0, (this.time - this.rising!.from - 0.4 - i * 0.22) / 0.75));
+      // 彈一下再站好
+      object.scale.setScalar(Math.max(0.001, size * (t < 1 ? 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2 : 1)));
+      busy ||= t < 1;
+    });
+    if (!busy) this.rising = null;
+  }
+
   private updateThings(state: GameState, dt: number): void {
     if (dt > 0) this.moveShowpieces();
     const inc = state.phase === 'open' && needsFix(state) ? state.incident! : null;
     this.puddle.visible = inc?.id === 'spill' && !this.arranging;
     if (inc?.id === 'spill') this.puddle.position.set(inc.x, 0.02, inc.y);
     this.breaker.visible = inc?.id === 'blackout' && !this.arranging;
+    this.happenings.update(state.phase === 'open' && !this.arranging ? state.incident : null, state.day, this.stage.layout, dt, this.time);
+    this.updateFavours(state);
+    this.stage.honours.update(this.time);
+    this.updateParty(dt);
     this.updateShowcase(state);
     this.flights.update(this.arranging ? [] : state.flights, this.stage.layout, this.time);
     this.updateMachines(state, dt);

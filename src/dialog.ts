@@ -46,7 +46,7 @@ export const dismiss = (): void => close(false);
 export const ask = (text: string, options: Options = {}): Promise<boolean> => open(text, { no: '先不要', ...options });
 
 /** 只是告訴玩家一件事 */
-export const notice = async (text: string, icon = '💡'): Promise<void> => void (await open(text, { yes: '知道了', icon }));
+export const notice = async (text: string, icon = '💡', note = ''): Promise<void> => void (await open(text, { yes: '知道了', icon, ...(note && { note }) }));
 
 /** 請玩家打字；不想改就回傳 null */
 export const askText = async (text: string, value: string, most: number, icon = '✏️'): Promise<string | null> =>

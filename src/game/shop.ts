@@ -18,6 +18,8 @@ export interface Shop {
   level: number;
   /** 蓋了店外露台 */
   terrace?: true;
+  /** 這家店升到幾星，1 到 6；沒寫就是還沒有星星 */
+  rank?: number;
   /** 玩家自己的擺法；沒有就用這個等級的預設擺法 */
   items?: Item[];
   pets?: PetId[];

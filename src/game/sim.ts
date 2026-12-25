@@ -5,10 +5,10 @@
 
 import { LESSONS, lovedBy } from './recipes.ts';
 import { MENU, isTaught, menuOf, type ItemId, type StationId } from './menu.ts';
-import { MACHINES, MACHINE_IDS, NEEDS, canSupply, give, lacking, machineAt, machinesOn, makeWhole, recipeOf, recipesOn, stuffInfo, take, type MachineId, type Pantry, type PrepId, type StuffId } from './kitchen.ts';
+import { MACHINES, MACHINE_IDS, NEEDS, RAWS, canSupply, give, lacking, machineAt, machinesOn, makeWhole, rawsOn, recipeOf, recipesOn, stuffInfo, take, type MachineId, type Pantry, type PrepId, type StuffId } from './kitchen.ts';
 import { GOODS, buyChance, shelfRoom, shelved, visitChance, type GoodsId, type Stock } from './goods.ts';
-import { KINDS } from './furniture.ts';
-import { COUNTER_Y, DOOR, QUEUE, START, atCounter, atMachine, boxOf, isOutside, pathOut, pathToCounter, pathTo, pathToNear, pathToQueue, pathToSeat, pathToShelf, pathToTable, type Layout, type Point } from './layout.ts';
+import { KINDS, type PlayKind } from './furniture.ts';
+import { COUNTER_Y, DOOR, KITCHEN, QUEUE, START, atCounter, atMachine, boxOf, isOutside, pathOut, pathToCounter, pathTo, pathToNear, pathToQueue, pathToSeat, pathToShelf, pathToTable, type Layout, type Point } from './layout.ts';
 import { LEVELS, comfortStars, decorOf, layoutOf, newShop, patienceOf, spendingOf, type Shop } from './shop.ts';
 import { LIKE_CHANCE, dayInfo } from './calendar.ts';
 import { TERRACE_PATIENCE, TERRACE_TIP, TERRACE_WISH, niceOutside } from './terraces.ts';
@@ -29,8 +29,10 @@ import { THEME_PATIENCE, type ThemeId } from './themes.ts';
 import { DREAM_PATIENCE, DREAM_SECONDS, type DreamId } from './dreams.ts';
 import { PARTY_PATIENCE, PARTY_SPENDING, type PartyOffer } from './party.ts';
 import { STUDENT_SWEET, arrivalAt, rushAt } from './clock.ts';
-import { WATER_SECONDS, WISHES, WISH_CHANCE, WISH_DELAY, WISH_IDS, WISH_PATIENCE, WISH_SECONDS, WISH_TIP, type Wish, type WishId } from './wishes.ts';
-import { CROWD_GAP, CROWD_SIZE, FIX_SECONDS, INCIDENTS, INCIDENT_CHANCE, INCIDENT_FROM, INCIDENT_SECONDS, QUICK_FIX, REWARDS, SPILL_PATIENCE, STRAY_PATIENCE, STRAY_SPEED, crowdText, type Incident, type IncidentId } from './incidents.ts';
+import { COZY_PATIENCE, COZY_TIP, TASTES, TASTE_CHANCE, TASTE_IDS, nooksOf, type NookId } from './nooks.ts';
+import { RANK_TIP } from './ranks.ts';
+import { EASY_WISHES, WISHES, WISH_WORK, WISH_CHANCE, WISH_DELAY, WISH_IDS, WISH_PATIENCE, WISH_SECONDS, WISH_TIP, type Wish, type WishId } from './wishes.ts';
+import { CAMERA_FANS, CROWD_GAP, CROWD_SIZE, INCIDENTS, INCIDENT_CHANCE, INCIDENT_FROM, PARCEL_COUNT, PARCEL_KINDS, QUICK_FIX, crowdText, incidentInfo, incidentOn, type Incident, type IncidentId } from './incidents.ts';
 import { isSweet } from './contest.ts';
 import { TIER_PRICE, type Tiers } from './tiers.ts';
 import { cakePay, cakeThanks, type Cake, type CakeOrder } from './cakes.ts';
@@ -122,6 +124,9 @@ export interface Customer extends Point {
   bean?: BeanId;
   /** 等餐時的小願望 */
   wish?: Wish;
+  /** 喜歡哪一種位子；真的坐到了 */
+  taste?: NookId;
+  cozy?: true;
 }
 
 export interface Slot {
@@ -166,6 +171,10 @@ export interface DayStats {
   fans: number;
   /** 滿足客人小願望的次數；突發事件處理好拿到的金幣 */
   wishes: number;
+  /** 處理好幾件突發事件 */
+  fixed: number;
+  /** 坐到喜歡的位子的客人 */
+  cozy: number;
   incident: number;
   /** 訂製蛋糕的報酬 */
   cake: number;
@@ -227,6 +236,8 @@ export interface GameState {
   goods: Stock[];
   /** 還要幾秒，玩家具才能再讓客人開心一次 */
   cheer: number;
+  /** 剛剛有玩家做了表情動作（下一步就清掉） */
+  waved?: boolean;
   stats: DayStats;
   /** 菜單和機器看哪一天：營業時是今天，打烊後是明天 */
   menuDay: number;
@@ -345,6 +356,7 @@ export type GameEvent =
   /** 熟客故事的大日子成功了 */
   | { kind: 'story'; text: string; amount: number; x: number; y: number }
   /** 客人的小願望冒出來、做到了 */
+  | { kind: 'cozy'; nook: NookId; x: number; y: number }
   | { kind: 'wish'; wish: WishId; done: boolean; x: number; y: number }
   /** 突發事件開始、處理好、自己結束 */
   | { kind: 'incident'; incident: IncidentId; text: string; phase: 'start' | 'fixed' | 'gone'; amount: number; x: number; y: number }
@@ -392,7 +404,7 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     },
     goods: goods.slice(0, shelfRoom(layout)).map((stock) => ({ ...stock })),
     cheer: 0,
-    stats: { sales: 0, tips: 0, served: 0, lost: 0, goods: 0, sold: 0, made: 0, prepped: 0, arts: 0, orders: 0, shipped: 0, bonus: 0, regulars: 0, party: 0, requests: 0, story: 0, followers: 0, coffee: 0, fans: 0, wishes: 0, incident: 0, cake: 0 },
+    stats: { sales: 0, tips: 0, served: 0, lost: 0, goods: 0, sold: 0, made: 0, prepped: 0, arts: 0, orders: 0, shipped: 0, bonus: 0, regulars: 0, party: 0, requests: 0, story: 0, followers: 0, coffee: 0, fans: 0, wishes: 0, cozy: 0, fixed: 0, incident: 0, cake: 0 },
     menuDay: day,
     pantry: { ...pantry },
     machines: Object.fromEntries(MACHINE_IDS.map((id) => [id, null])) as Record<MachineId, Job | null>,
@@ -436,8 +448,8 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
 /** 今天會不會有突發事件、哪一件、幾點發生 */
 function planIncident(state: GameState): Incident | null {
   if (state.day < INCIDENT_FROM || random(state) >= INCIDENT_CHANCE) return null;
-  const id = pick(state, ['blackout', 'spill', 'stray', 'crowd'] as IncidentId[]);
-  return { id, at: DAY_SECONDS - 30 - random(state) * (DAY_SECONDS - 80), started: false, left: INCIDENT_SECONDS[id], x: 0, y: 0, goal: null, solved: false, over: false, reward: 0 };
+  const id = incidentOn(state.day, dayInfo(state.day).weather);
+  return { id, at: DAY_SECONDS - 30 - random(state) * (DAY_SECONDS - 80), started: false, left: INCIDENTS[id].seconds, x: 0, y: 0, goal: null, solved: false, over: false, reward: 0 };
 }
 
 /** 停電中：機器和吧台都停下來 */
@@ -445,8 +457,10 @@ export const isBlackout = (state: GameState): boolean => state.incident?.id === 
 /** 突發事件正在等人處理 */
 export const needsFix = (state: GameState): boolean => {
   const inc = state.incident;
-  return !!inc && inc.started && !inc.over && inc.id !== 'crowd';
+  return !!inc && inc.started && !inc.over && INCIDENTS[inc.id].kind !== 'auto';
 };
+/** 突發事件還在的時候，等餐的客人耐心差多少 */
+const incidentPatience = ({ incident: inc }: GameState): number => (inc && inc.started && !inc.over ? INCIDENTS[inc.id].patience : 1);
 
 /** 今天的豆子的加成 */
 const beanOf = (state: GameState): BeanEffect => beanEffect(state.bean);
@@ -576,6 +590,7 @@ export function step(state: GameState, dt: number): GameEvent[] {
   stepFlights(state, dt, events);
   stepCake(state, dt, events);
   for (const customer of state.customers) stepCustomer(state, customer, dt, events);
+  state.waved = false;
   state.customers = state.customers.filter((c) => c.state !== 'leaving' || c.path.length > 0);
   seatQueue(state);
   arrivals(state, dt, events);
@@ -681,7 +696,8 @@ function stepPlayer(state: GameState, player: Player, dt: number, events: GameEv
     player.busy = check;
     if (task.kind === 'play') {
       events.push({ kind: 'play', item: task.item, cheered: cheerUp(state), x: player.x, y: player.y });
-      for (const c of state.customers) if (isWishing(c, 'play')) grantWish(state, c, events);
+      const { play } = KINDS[layoutOf(state.shop).items[task.item]!.kind];
+      for (const c of state.customers) if (isWishing(c, 'play') || (isMusical(play) && isWishing(c, 'music'))) grantWish(state, c, events);
     }
   } else {
     if (player.id !== HELPER) events.push({ kind: 'blocked', text: check, x: player.x, y: player.y });
@@ -707,7 +723,7 @@ function checkTask(state: GameState, player: Player, task: Action): number | str
       if (customer?.state === 'ready') return 0.5;
       if (customer?.state === 'waiting') {
         if (deliverable(player, customer).length > 0) return 0.3;
-        return isWishing(customer, 'water') ? WATER_SECONDS : '手上沒有這桌要的餐點';
+        return isWishing(customer, 'table') ? WISH_WORK : '手上沒有這桌要的餐點';
       }
       return state.dirty[task.seat] ? 0.9 : '這桌現在不用處理';
     }
@@ -751,7 +767,7 @@ function checkTask(state: GameState, player: Player, task: Action): number | str
     case 'fix': {
       if (!needsFix(state)) return '已經沒事了';
       const spot = incidentSpot(state);
-      return Math.hypot(player.x - spot.x, player.y - spot.y) <= 1.8 ? FIX_SECONDS[state.incident!.id] : '再靠近一點';
+      return Math.hypot(player.x - spot.x, player.y - spot.y) <= 1.8 ? INCIDENTS[state.incident!.id].fix : '再靠近一點';
     }
   }
 }
@@ -793,7 +809,7 @@ export const eatingTime = ({ special }: Customer): number => EAT_SECONDS * (spec
 /** 餐點都到齊了就開動 */
 function startEating(state: GameState, customer: Customer, events: GameEvent[]): void {
   if (!customer.order.every((line) => line.served)) return;
-  if (isWishing(customer, 'sweet')) grantWish(state, customer, events);
+  if (isWishing(customer, 'order')) grantWish(state, customer, events);
   nextStage(customer, 'eating');
   customer.eating = eatingTime(customer);
   requestSong(state, customer, events);
@@ -849,7 +865,7 @@ function finishTask(state: GameState, player: Player, task: Action, events: Game
         const { charm } = state.crew.helper;
         if (player.id === HELPER && charm > 0) customer.scores[customer.scores.length - 1] = Math.min(1, customer.scores.at(-1)! + charm);
       } else if (customer?.state === 'waiting') {
-        if (isWishing(customer, 'water')) grantWish(state, customer, events);
+        if (isWishing(customer, 'table')) grantWish(state, customer, events);
         for (const line of deliverable(player, customer)) {
           line.served = true;
           player.hands.splice(player.hands.indexOf(line.item), 1);
@@ -947,7 +963,7 @@ export function isUseful(state: GameState, playerId: string, seat: number): bool
   const customer = customerAt(state, seat);
   if (!player || !customer) return state.dirty[seat] === true;
   if (customer.state !== 'waiting') return customer.state === 'ready';
-  if (isWishing(customer, 'water')) return true;
+  if (isWishing(customer, 'table')) return true;
   const coming = player.tasks.flatMap((t) => (t.kind === 'pickup' ? (state.stations[t.station][t.slot]?.item ?? []) : []));
   return deliverable({ hands: [...player.hands, ...coming] }, customer).length > 0;
 }
@@ -987,6 +1003,7 @@ function stepCustomer(state: GameState, customer: Customer, dt: number, events: 
     customer.path.shift();
     if (customer.path.length === 0 && customer.state === 'entering') {
       nextStage(customer, 'ready');
+      if (customer.cozy) events.push({ kind: 'cozy', nook: customer.taste!, x: customer.x, y: customer.y });
       // 露台離吧台遠，所以是半自助：桌上有點餐鈴，吃完也會自己收
       if (atPatio(state, customer)) takeOrder(state, customer, events);
     }
@@ -1038,16 +1055,22 @@ const guestPatience = ({ guest, special, local, mate }: Customer): number => (gu
 function moodPatience(state: GameState, customer: Customer): number {
   const coffee = customer.order.some((l) => isCoffee(l.item)) ? beanOf(state).patience : 1;
   const playdate = customer.pet && (state.shop.pets ?? []).length > 0 ? PET_PLAYDATE_PATIENCE : 1;
-  // 地板濕濕的大家有點煩；野貓在店裡大家看得好開心。
-  const inc = needsFix(state) ? state.incident!.id : null;
-  const event = inc === 'spill' ? SPILL_PATIENCE : inc === 'stray' ? STRAY_PATIENCE : 1;
+  // 地板濕濕的大家有點煩；野貓、小鳥在店裡大家看得好開心；坐到喜歡的位子就不急。
+  const event = incidentPatience(state) * (customer.cozy ? COZY_PATIENCE : 1);
   const special = customer.order.some(({ item }) => isTaught(item)) ? TAUGHT_PATIENCE : 1;
   return state.music.patience * special * (state.party ? PARTY_PATIENCE : 1) * (state.theme ? THEME_PATIENCE : 1) * (state.show ? SHOW_PATIENCE : 1) * (state.dream ? DREAM_PATIENCE : 1) * coffee * playdate * event;
 }
 
 // ---------- 客人的小願望 ----------
 
-const isWishing = (c: Customer, id: WishId): boolean => !!c.wish && c.wish.id === id && c.wish.shown && !c.wish.done && c.state === 'waiting';
+type WishWay = (typeof WISHES)[WishId]['by'];
+const isWishing = (c: Customer, by: WishWay): boolean => !!c.wish && WISHES[c.wish.id].by === by && c.wish.shown && !c.wish.done && c.state === 'waiting';
+const isMusical = (play: PlayKind | undefined): boolean => play === 'piano' || play === 'jukebox' || play === 'musicBox';
+
+/** 玩家做了表情動作：想看表演的客人就滿足了 */
+export function waveBack(state: GameState): void {
+  state.waved = true;
+}
 
 /** 坐下點完餐後，有些客人過幾秒會許個小願望 */
 function rollWish(state: GameState, customer: Customer): void {
@@ -1062,29 +1085,34 @@ function stepWish(state: GameState, customer: Customer, dt: number, events: Game
   if (!wish.shown) {
     wish.delay -= dt;
     if (wish.delay > 0) return;
-    // 做不到的願望換成送水：店裡沒有會動的家具、沒有髒桌子、甜點做不出來。
-    const layout = layoutOf(state.shop);
-    if (wish.id === 'play' && !layout.items.some(isPlayable)) wish.id = 'water';
-    if (wish.id === 'clean' && !state.dirty.some(Boolean)) wish.id = 'water';
-    if (wish.id === 'sweet') {
-      const owed = owedItems(state);
-      const sweets = menuFor(state).filter((id) => MENU[id].station === 'dessert' && !customer.order.some((l) => l.item === id) && canSupply(state.pantry, owed, id));
-      if (sweets.length === 0) wish.id = 'water';
-      else customer.order.push({ item: pick(state, sweets), served: false });
-    }
+    // 做不到的願望換成點一下就好的：店裡沒有會動的家具、沒有髒桌子、餐點做不出來。
+    const { items } = layoutOf(state.shop);
+    const { by } = WISHES[wish.id];
+    const extra = by === 'order' ? extraDish(state, customer, wish.id === 'sweet' ? 'dessert' : 'drink') : null;
+    const able = by === 'play' ? items.some(isPlayable) : by === 'music' ? items.some((i) => isPlayable(i) && isMusical(KINDS[i.kind].play)) : by === 'clean' ? state.dirty.some(Boolean) : by === 'order' ? extra !== null : true;
+    if (!able) wish.id = pick(state, EASY_WISHES);
+    else if (extra) customer.order.push({ item: extra, served: false });
     wish.shown = true;
     events.push({ kind: 'wish', wish: wish.id, done: false, x: customer.x, y: customer.y });
-    events.push({ kind: 'guest', text: `💭 ${WISHES[wish.id].say}`, x: customer.x, y: customer.y });
+    events.push({ kind: 'guest', text: `💭 ${pick(state, WISHES[wish.id].say)}`, x: customer.x, y: customer.y });
     return;
   }
-  if (wish.id === 'clean' && !state.dirty.some(Boolean)) {
+  const { by } = WISHES[wish.id];
+  if ((by === 'clean' && !state.dirty.some(Boolean)) || (by === 'cheer' && state.waved)) {
     grantWish(state, customer, events);
     return;
   }
-  // 追加的甜點送到才算，不會過期。
-  if (wish.id === 'sweet') return;
+  // 追加的餐點送到才算，不會過期。
+  if (by === 'order') return;
   wish.left -= dt;
   if (wish.left <= 0) customer.wish = undefined;
+}
+
+/** 追加哪一份：還沒點過、材料也夠的 */
+function extraDish(state: GameState, customer: Customer, station: StationId): ItemId | null {
+  const owed = owedItems(state);
+  const able = menuFor(state).filter((id) => MENU[id].station === station && !customer.order.some((l) => l.item === id) && canSupply(state.pantry, owed, id));
+  return able.length > 0 ? pick(state, able) : null;
 }
 
 function grantWish(state: GameState, customer: Customer, events: GameEvent[]): void {
@@ -1129,7 +1157,32 @@ function stepIncident(state: GameState, dt: number, events: GameEvent[]): void {
         break;
       }
       case 'stray':
+      case 'bird':
+      case 'ducks':
+      case 'camera':
         Object.assign(inc, DOOR, { x: DOOR.x + 0.6 });
+        break;
+      case 'balloon': {
+        // 飄在有客人的桌子旁邊
+        const seated = state.customers.filter((c) => c.seat !== null && c.state !== 'leaving');
+        const table = seated.length > 0 ? layout.tables[pick(state, seated).seat!] : undefined;
+        Object.assign(inc, table ? { x: table.x + 0.9, y: table.y + 0.4 } : { x: layout.width / 2, y: COUNTER_Y + 2 });
+        break;
+      }
+      case 'leak':
+        Object.assign(inc, { x: 3.4 + random(state) * (layout.width - 7), y: COUNTER_Y + 1.4 });
+        break;
+      case 'menus':
+        Object.assign(inc, { x: layout.axis, y: COUNTER_Y + 1.7 });
+        break;
+      case 'bulb':
+        Object.assign(inc, { x: 0.25, y: KITCHEN + 4.6 });
+        break;
+      case 'parcel':
+        Object.assign(inc, { x: 0.75, y: DOOR.y - 1.05 });
+        break;
+      case 'rainbow':
+        for (const c of state.customers) if (Number.isFinite(patienceSeconds(c))) c.patience = Math.min(1, c.patience + 0.3);
         break;
       case 'crowd': {
         const rain = ['rain', 'snow'].includes(dayInfo(state.day).weather);
@@ -1140,43 +1193,56 @@ function stepIncident(state: GameState, dt: number, events: GameEvent[]): void {
         return;
       }
     }
-    tell(INCIDENTS[inc.id].start, inc);
+    tell(pick(state, INCIDENTS[inc.id].start as string[]), inc);
     return;
   }
   inc.left -= dt;
-  if (inc.id === 'stray') stepStray(state, inc, layout, dt);
+  if (INCIDENTS[inc.id].kind === 'walk') stepStray(state, inc, layout, dt);
   if (inc.left <= 0) {
     inc.over = true;
+    if (INCIDENTS[inc.id].kind === 'auto') return;
     events.push({ kind: 'incident', incident: inc.id, text: INCIDENTS[inc.id].gone, phase: 'gone', amount: 0, x: inc.x, y: inc.y });
   }
 }
 
-/** 野貓在客人走的地方晃來晃去；有人要來摸牠時就乖乖停下來 */
+/** 野貓、小鳥、鴨子和記者在客人走的地方晃來晃去；有人要過來時就乖乖停下來 */
 function stepStray(state: GameState, inc: Incident, layout: Layout, dt: number): void {
   if (state.players.some((p) => p.tasks[0]?.kind === 'fix')) return;
   if (!inc.goal) {
     const spots = [...layout.tables.map((t) => ({ x: t.x + 0.3, y: t.y + 0.9 })), { x: layout.width / 2, y: COUNTER_Y + 1.6 }];
     inc.goal = pick(state, spots);
   }
-  if (walk(inc, inc.goal, STRAY_SPEED * dt)) inc.goal = random(state) < 0.5 ? null : inc.goal;
+  if (walk(inc, inc.goal, (incidentInfo(inc.id).speed ?? 1) * dt)) inc.goal = random(state) < 0.5 ? null : inc.goal;
 }
 
 function solveIncident(state: GameState, events: GameEvent[]): void {
   const inc = state.incident!;
-  const quick = INCIDENT_SECONDS[inc.id] - inc.left <= QUICK_FIX;
+  const info = INCIDENTS[inc.id];
+  const quick = info.seconds - inc.left <= QUICK_FIX;
   inc.solved = true;
   inc.over = true;
-  inc.reward = inc.id === 'blackout' ? (quick ? REWARDS.blackout : 0) : REWARDS[inc.id];
+  inc.reward = inc.id === 'blackout' && !quick ? 0 : info.reward;
   state.stats.incident += inc.reward;
+  state.stats.fixed++;
+  let extra = '';
+  if (inc.id === 'camera') {
+    state.stats.followers += CAMERA_FANS;
+    extra = `，追蹤 +${CAMERA_FANS}`;
+  } else if (inc.id === 'parcel') {
+    // 試用品：挑現在用得到的原料，直接放進庫存
+    const useful = rawsOn(state.menuDay).sort((a, b) => (state.pantry[a] ?? 0) - (state.pantry[b] ?? 0)).slice(0, PARCEL_KINDS);
+    for (const id of useful) state.pantry[id] = (state.pantry[id] ?? 0) + PARCEL_COUNT;
+    extra = ` ${useful.map((id) => RAWS[id].icon).join('')} 各 +${PARCEL_COUNT}`;
+  }
   // 處理好了，大家鬆一口氣。
   for (const c of state.customers) if (Number.isFinite(patienceSeconds(c))) c.patience = Math.min(1, c.patience + 0.15);
-  const text = inc.id === 'blackout' && quick ? `${INCIDENTS.blackout.fixed} 手腳真快` : INCIDENTS[inc.id].fixed;
+  const text = inc.id === 'blackout' && quick ? '💡 電來了！手腳真快' : pick(state, info.fixed as string[]) + extra;
   events.push({ kind: 'incident', incident: inc.id, text, phase: 'fixed', amount: inc.reward, x: inc.x, y: inc.y });
 }
 
 /** 客人留一則評論 */
 function writeReview(state: GameState, customer: Customer, stars: number, reason: ReviewReason, events: GameEvent[]): void {
-  state.reviews.push({ stars, reason, look: customer.look, ...(customer.guest && { guest: customer.guest }), ...(customer.special && { special: customer.special }), ...(reason === 'theme' && state.theme && { theme: state.theme }), ...(customer.local && { local: customer.local }), ...(customer.mate && { mate: customer.mate }) });
+  state.reviews.push({ stars, reason, look: customer.look, item: customer.order[0]!.item, ...(reason === 'cozy' && customer.taste && { nook: customer.taste }), ...(reason === 'event' && state.incident && { incident: state.incident.id }), ...(customer.guest && { guest: customer.guest }), ...(customer.special && { special: customer.special }), ...(reason === 'theme' && state.theme && { theme: state.theme }), ...(customer.local && { local: customer.local }), ...(customer.mate && { mate: customer.mate }) });
   events.push({ kind: 'review', stars, x: customer.x, y: customer.y });
 }
 
@@ -1190,6 +1256,11 @@ function happyReason(state: GameState, favourite: boolean, customer: Customer): 
   if (customer.local) reasons.push('local', 'local', 'local');
   if (onTerrace(state, customer)) reasons.push('terrace', 'terrace');
   if (comfortStars(state.shop) >= 3) reasons.push('comfy');
+  if (customer.cozy) reasons.push('cozy', 'cozy', 'cozy');
+  if (customer.wish?.done) reasons.push('wish', 'wish');
+  if (state.incident?.solved) reasons.push('event');
+  if ((state.shop.rank ?? 0) > 0) reasons.push('rank');
+  reasons.push('dish');
   if (state.musicOn) reasons.push('music');
   if (state.showcase.length > 0) reasons.push('window');
   if (state.theme) reasons.push('theme', 'theme', 'theme');
@@ -1226,10 +1297,11 @@ function pay(state: GameState, customer: Customer, events: GameEvent[]): void {
   // 咖啡控喝到想要的豆子，多給一筆小費。
   const fan = customer.bean !== undefined && customer.bean === state.bean;
   const wished = customer.wish?.done ? WISH_TIP : 0;
-  const tip = Math.round(price * (rate * (special ? SPECIALS[special].tip : local ? LOCAL_TIP : 1) * (onTerrace(state, customer) ? TERRACE_TIP : 1) * state.music.tip * (coffees > 0 ? bean.tip : 1) + (fan ? FAN_TIP : 0) + wished));
+  const tip = Math.round(price * (rate * (special ? SPECIALS[special].tip : local ? LOCAL_TIP : 1) * (onTerrace(state, customer) ? TERRACE_TIP : 1) * state.music.tip * (coffees > 0 ? bean.tip : 1) + (fan ? FAN_TIP : 0) + wished + (customer.cozy ? COZY_TIP : 0)) * (1 + (state.shop.rank ?? 0) * RANK_TIP));
   state.stats.sales += price;
   state.stats.tips += tip;
   state.stats.served++;
+  if (customer.cozy) state.stats.cozy++;
   state.stats.coffee += coffees;
   for (const { item } of customer.order) state.dishes[item] = (state.dishes[item] ?? 0) + 1;
   events.push({ kind: 'paid', amount: price + tip, tip, x, y });
@@ -1327,15 +1399,19 @@ function seatQueue(state: GameState): void {
   const layout = layoutOf(state.shop);
   const queue = state.customers.filter((c) => c.state === 'queue');
   const free = layout.seating.filter((seat) => !state.dirty[seat] && !customerAt(state, seat));
+  const nooks = nooksOf(layout);
   for (const customer of [...queue]) {
     // 想坐露台的先看露台，坐滿了才進店裡；其他人只坐店裡
     const open = free.filter((seat) => customer.outside || !isOutside(layout, layout.tables[seat]!));
-    const seat = (customer.outside && open.find((id) => isOutside(layout, layout.tables[id]!))) ?? open[0];
+    const { taste } = customer;
+    const outdoors = customer.outside ? open.find((id) => isOutside(layout, layout.tables[id]!)) : undefined;
+    const seat = outdoors ?? (taste ? open.find((id) => nooks[id]!.includes(taste)) : undefined) ?? open[0];
     if (seat === undefined) continue;
     free.splice(free.indexOf(seat), 1);
     queue.splice(queue.indexOf(customer), 1);
     nextStage(customer, 'entering');
     customer.seat = seat;
+    if (taste && nooks[seat]!.includes(taste)) customer.cozy = true;
     customer.path = pathToSeat(layout, customer, layout.tables[seat]!);
   }
   queue.forEach((customer, i) => {
@@ -1439,6 +1515,9 @@ function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
   const fan = awake && plain && order.some((l) => isCoffee(l.item)) && random(state) < FAN_CHANCE ? pick(state, random(state) < 0.5 ? state.beans : BEAN_IDS) : undefined;
   // 有露台、天氣又好，有些人想坐外面。
   const outside = state.shop.terrace && niceOutside(state.day) && random(state) < TERRACE_WISH;
+  // 熟客永遠喜歡同一種位子；一般客人有些會挑，想坐露台的就不挑別的。
+  const known = guest ?? special ?? local;
+  const taste = outside ? undefined : known ? TASTES[known] : random(state) < TASTE_CHANCE ? pick(state, TASTE_IDS) : undefined;
   // 同時在店裡的客人盡量長得不一樣。
   const used = new Set(state.customers.map((c) => c.look));
   // 最後一種長相是店員在用的。
@@ -1462,6 +1541,7 @@ function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
     ...(local && { local }),
     ...(mate && { mate }),
     ...(outside && { outside: true as const }),
+    ...(taste && { taste }),
     ...(pet && { pet }),
     ...(fan && { bean: fan }),
   });

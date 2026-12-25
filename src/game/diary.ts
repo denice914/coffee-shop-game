@@ -3,7 +3,7 @@
 import { FESTIVALS, dayInfo, dayOfSeason, dayRandom, type FestivalId, type Season, type Weather } from './calendar.ts';
 import { REGULARS, type GuestId, type SpecialId } from './guests.ts';
 import { LOCALS, type LocalId } from './locals.ts';
-import type { IncidentId } from './incidents.ts';
+import { INCIDENTS, type IncidentId } from './incidents.ts';
 import { theme, type ThemeId } from './themes.ts';
 import { PERFORMERS, fullName, type PerformerId } from './shows.ts';
 
@@ -99,6 +99,15 @@ const INCIDENT_LINES: Record<IncidentId, [ok: string[], missed: string[]]> = {
   blackout: [['營業到一半突然停電，衝去修好電箱的時候，全店都在鼓掌。', '停電的那幾秒，有人輕輕唱起了歌。電來了，反而有點可惜。'], ['今天停電了，黑漆漆的，好在後來電自己來了。']],
   spill: [['有人打翻了飲料，趕快擦乾淨，那位客人一直說謝謝。', '地板濕了一大片，拖完之後，反而比早上還亮。'], ['有人打翻了飲料，我卻忙到沒空去擦。下次要快一點。']],
   stray: [['一隻小野貓溜了進來，摸了摸，牠就在腳邊呼嚕呼嚕。', '今天有位沒預約的客人：一隻小野貓。臨走前還回頭看了我一眼。'], ['有隻小野貓溜進來逛了一圈，還沒摸到就走了。']],
+  balloon: [['小朋友的氣球飛走了，跳了三次才抓到，他笑得比氣球還圓。', '幫忙抓回了一顆氣球。小朋友說要把它取名叫「咖啡」。'], ['有顆氣球飛走了，大家一起抬頭看著它越來越小。']],
+  bird: [['有隻小鳥飛進來，停在我手上看了我好久，才慢慢飛出去。', '今天的背景音樂是一隻迷路的小鳥唱的。'], ['一隻小鳥飛進來逛了一圈，自己找到了門口。']],
+  leak: [['天花板滴水，擺了一個水桶。滴答、滴答，居然跟音樂對上了拍子。'], ['天花板滴了一陣子水，後來自己停了。明天要記得抬頭看看。']],
+  menus: [['一陣風把菜單吹得滿地都是，趴在地上一張一張撿，客人也笑著來幫忙。'], ['風把菜單吹散了，等我回頭，客人已經排得整整齊齊放在桌上。']],
+  bulb: [['牆上的燈一閃一閃，換了新的燈泡以後，才發現原來那面牆這麼漂亮。'], ['牆上的燈閃了一陣子，最後自己好了。它大概只是想引起注意。']],
+  ducks: [['鴨媽媽帶著一排小鴨走進店裡，餵了一點麥子，牠們排隊跟我點頭。', '今天最準時的客人是一家子鴨子，離開的時候也排得整整齊齊。'], ['一家子鴨子走進來逛了一圈，又排隊走出去了。沒有點餐。']],
+  camera: [['電視台來採訪，問我咖啡好喝的祕密。我想了很久，說：「因為有人在等。」', '今天上電視了！緊張到把「歡迎光臨」講成「歡迎回家」。'], ['電視台來拍了一些畫面，我忙到沒空說話。希望有拍到我好看的那一面。']],
+  parcel: [['收到一箱新鮮的試用品，拆箱的時候，店裡的人都圍過來看。'], ['送來一箱試用品，可是忙到沒空簽收，又被載走了。']],
+  rainbow: [['下午天空出現一道好大的彩虹，全店的人都放下杯子往外看。', '今天看到彩虹了。有客人說，這是整條街最好的位子。'], ['下午天空出現一道好大的彩虹，全店的人都放下杯子往外看。', '今天看到彩虹了。有客人說，這是整條街最好的位子。']],
   crowd: [['一下子湧進來一群人，店裡瞬間熱鬧得像在辦喜事。'], ['一下子湧進來一群人，店裡瞬間熱鬧得像在辦喜事。']],
 };
 
@@ -184,7 +193,7 @@ export function writePage(f: DayFacts, shop: DiaryPage['shop'], before: readonly
   add(best && best.hearts < 5, 56, '💗', [`和${best?.name}越來越有話聊了，還收到一份小禮物。`, `${best?.name}今天多坐了一會兒，跟我說了一個小祕密。`]);
   add(f.critic, 74, '📝', ['那位很挑剔的美食評論家，居然把盤子吃得乾乾淨淨，還寫了好評！', '美食評論家走的時候點了點頭，我猜那就是「好吃」的意思。', '報紙上有我們店的小專欄！剪下來，貼在收銀機旁邊。', '評論家又來了，這次還問我能不能外帶一份回家。']);
   add(f.influencer, 60, '🤳', ['有位網紅在店裡拍了好多照片，明天說不定會很忙。', '有人在店裡開直播，我端著咖啡經過，好像也入鏡了。', '網路上又多了好多店裡的照片，每一張看起來都好好吃。']);
-  add(f.incident, f.incident?.solved ? 72 : 46, f.incident?.id === 'stray' ? '🐈' : f.incident?.id === 'blackout' ? '⚡' : '🧽', INCIDENT_LINES[f.incident?.id ?? 'crowd'][f.incident?.solved ? 0 : 1]);
+  add(f.incident, f.incident?.solved ? 72 : 46, f.incident?.id === 'spill' ? '🧽' : INCIDENTS[f.incident?.id ?? 'crowd'].icon, INCIDENT_LINES[f.incident?.id ?? 'crowd'][f.incident?.solved ? 0 : 1]);
   add(f.debut.length > 0, 62, '🍽️', [`菜單上多了${f.debut.join('和')}，端出第一份的時候，手還有點抖。`]);
   add(f.day > 3 && f.best > 0 && f.income > f.best, 58, '🏃', ['今天是開店以來最忙的一天，腳好痠，可是好開心。', '忙到沒時間喝水，打烊時才發現，今天破紀錄了。']);
   add(f.grown.length > 0, 54, '🧑‍🍳', [`${f.grown[0]}的手藝又進步了，不用我說，就知道下一步要做什麼。`]);

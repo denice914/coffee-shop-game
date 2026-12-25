@@ -43,7 +43,7 @@ export const THEMES = {
       { body: 'kitty', bodyColor: 'black', hat: 'lionMane', back: 'catTail' },
     ],
     gift: 'lionMane',
-    reviews: ['整間店都是貓耳朵，我快被可愛暈了', '店長的尾巴會晃耶！今天捨不得走'],
+    reviews: ['整間店都是貓耳朵，我快被可愛暈了', '店長的尾巴會晃耶！今天捨不得走', '點餐的時候忍不住喵了一聲', '我家的貓看到照片吃醋了'],
     diary: ['今天每個人都戴著貓耳朵，店裡的寵物一直盯著大家的尾巴看。', '貓耳日！連最正經的客人，走的時候也「喵」了一聲。'],
   },
   pajama: {
@@ -63,7 +63,7 @@ export const THEMES = {
       { body: 'pajama', bodyColor: 'purple', hat: 'nightcap', back: 'backpack' },
     ],
     gift: 'sleepMask',
-    reviews: ['第一次穿睡衣出門，超放鬆的', '抱著枕頭喝熱可可，差點在沙發上睡著'],
+    reviews: ['第一次穿睡衣出門，超放鬆的', '抱著枕頭喝熱可可，差點在沙發上睡著', '全世界的店都應該有睡衣日', '隔壁桌真的打呼了，大家都小小聲'],
     diary: ['睡衣日。有人抱著枕頭進來，喝完一杯又打了個小盹。', '大家都穿著毛拖鞋，走起路來沙沙沙的，好像在家裡一樣。'],
   },
   pirate: {
@@ -83,7 +83,7 @@ export const THEMES = {
       { body: 'pirate', bodyColor: 'blue', hat: 'parrot' },
     ],
     gift: 'parrot',
-    reviews: ['寶藏原來是這裡的咖啡！啊哈！', '鸚鵡站在頭上點餐，笑到肚子痛'],
+    reviews: ['寶藏原來是這裡的咖啡！啊哈！', '鸚鵡站在頭上點餐，笑到肚子痛', '船長，我要加入你的船隊！', '戴著眼罩看菜單，差點點錯'],
     diary: ['今天店裡來了一船海盜，結帳的時候卻一個比一個有禮貌。', '海盜日。有位船長說，他找到的寶藏就是我們家的甜點。'],
   },
   space: {
@@ -103,7 +103,7 @@ export const THEMES = {
       { body: 'alien', bodyColor: 'blue', hat: 'antenna', back: 'rocketPack' },
     ],
     gift: 'ufo',
-    reviews: ['在別的星球找不到這麼好喝的', '隔壁桌是外星人，還教我怎麼打招呼'],
+    reviews: ['在別的星球找不到這麼好喝的', '隔壁桌是外星人，還教我怎麼打招呼', '杯子裡好像裝了一整片銀河', '回地球的車票可以晚一點再買'],
     diary: ['太空日！有位外星人說，牠們星球也該開一間這樣的店。', '今天的客人頭上都停著小飛碟，擦桌子的時候要小心低頭。'],
   },
   magic: {
@@ -124,7 +124,7 @@ export const THEMES = {
       { body: 'wizard', bodyColor: 'blue', hat: 'moonBand', back: 'broom' },
     ],
     gift: 'broom',
-    reviews: ['喝完真的有魔法，心情變好了！', '門口停了一排掃帚，好有氣氛'],
+    reviews: ['喝完真的有魔法，心情變好了！', '門口停了一排掃帚，好有氣氛', '跟店員學了一句咒語，不能說出來', '帽子太高，進門的時候卡住了'],
     diary: ['魔法日。有人問拿鐵裡加了什麼咒語，我說是牛奶。', '門邊靠著一整排掃帚，打烊時還多了一把，不知道是誰忘了騎走。'],
   },
   fruit: {
@@ -144,7 +144,7 @@ export const THEMES = {
       { body: 'farmer', bodyColor: 'green', hat: 'pineappleHat', back: 'grapes' },
     ],
     gift: 'melonHat',
-    reviews: ['被一顆鳳梨端咖啡，人生第一次', '整間店看起來好新鮮，心情也變甜了'],
+    reviews: ['被一顆鳳梨端咖啡，人生第一次', '整間店看起來好新鮮，心情也變甜了', '草莓跟香蕉坐同一桌，太可愛', '今天被一整籃水果包圍了'],
     diary: ['水果日！一顆草莓和一顆鳳梨在窗邊聊了一整個下午。', '今天的客人看起來都好新鮮，差點想拿去榨汁。'],
   },
 } satisfies Record<string, Theme>;

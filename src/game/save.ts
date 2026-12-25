@@ -6,6 +6,7 @@ import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, highestPrice, type GoodsId } 
 import { KITCHEN, repairItems, roomOf, spreadItems, type Item } from './layout.ts';
 import { MOST_PANTRY, PREP_IDS, RAW_IDS, STARTER, type Pantry } from './kitchen.ts';
 import { DEFAULT_LOOKS, checkLook, checkLooks, checkOwned, GIFTS, type Look, type Looks, type OwnedId } from './outfits.ts';
+import { isRank } from './ranks.ts';
 import { RECORD_KEYS, TROPHY_IDS, newTally, type Tally, type TrophyId } from './trophies.ts';
 import { PET_IDS, petLimit, type PetCare, type PetId } from './pets.ts';
 import { PET_WEAR_IDS, checkOutfits, type PetWearId } from './petwear.ts';
@@ -411,7 +412,7 @@ export function parseSave(text: string): Save | null {
     const gear = GEAR_IDS.filter((id) => Array.isArray(data.gear) && data.gear.includes(id));
     const gears = checkGears(saved.gear, gear);
     const brand = saved.brand ? checkBrand(saved.brand, signs, cups, wares) : undefined;
-    const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(decor && { decor }), ...(terrace && { terrace }), ...(items && { items }), ...(pets.length > 0 && { pets }), ...(petWear && { petWear }), ...(brand && { brand }), ...(Object.keys(gears).length > 0 && { gear: gears }) };
+    const shop: Shop = { level, place: places.includes(saved.place) ? saved.place : 'city', ...(decor && { decor }), ...(terrace && { terrace }), ...(isRank(saved.rank) && { rank: saved.rank }), ...(items && { items }), ...(pets.length > 0 && { pets }), ...(petWear && { petWear }), ...(brand && { brand }), ...(Object.keys(gears).length > 0 && { gear: gears }) };
     const beans = [...new Set<BeanId>([FIRST_BEAN, ...BEAN_IDS.filter((id) => Array.isArray(data.beans) && data.beans.includes(id))])];
     const stories = checkStories(data.stories);
     const reviews = checkReviews(data.reviews);
