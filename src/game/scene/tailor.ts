@@ -19,9 +19,11 @@ class Cloth extends Shape {
   }
 
   protected override sew(part: THREE.BufferGeometry, from: THREE.BufferGeometry): void {
-    const uv = part.attributes.uv!;
-    const seam = new Float32Array(uv.count * 2).fill(FAR);
+    const seam = new Float32Array(part.attributes.position!.count * 2).fill(FAR);
     part.setAttribute('seam', new THREE.BufferAttribute(seam, 2));
+    // 圓角方塊沒有布邊，也沒有貼圖座標
+    const uv = from.attributes.uv;
+    if (!uv) return;
     const { points, phiLength, radiusTop = 0, radiusBottom = 0, height = 0 } = (from.parameters ?? {}) as { points?: THREE.Vector2[]; phiLength?: number; radiusTop?: number; radiusBottom?: number; height?: number };
     let length: number;
     let round: number;
@@ -47,7 +49,7 @@ class Cloth extends Shape {
     if (length < 0.026 || round < 0.2 || (length > 0.06 && !this.hem)) return;
     const stitches = Math.round(round / STITCH) * STITCH;
     // 圓柱的上下兩個蓋子不算
-    const side = points ? uv.count : (from.groups?.[0]?.count ?? 0);
+    const side = points ? uv.count : 1 + Math.max(0, ...Array.from(from.index?.array ?? []).slice(0, from.groups?.[0]?.count ?? 0));
     for (let i = 0; i < side; i++) {
       seam[i * 2] = uv.array[i * 2]! * stitches;
       seam[i * 2 + 1] = up(uv.array[i * 2 + 1]!) - line;

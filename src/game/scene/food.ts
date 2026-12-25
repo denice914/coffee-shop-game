@@ -376,6 +376,13 @@ function bake(shape: Shape, rest: number): Food {
   return { geometry, reach, top, low };
 }
 
+const bitten = () => {
+  const parts: Eaten = { how: { value: new THREE.Vector4() }, from: { value: new THREE.Vector3() } };
+  return { ...parts, material: solidMaterial('glaze', parts) };
+};
+/** 咬過的餐點用的材質，開店前先準備一份 */
+export const eatenSample = (): THREE.Material => bitten().material;
+
 /** 一個可以放餐點的位置；內容改變時只換網格。 */
 export class FoodSpot extends THREE.Group {
   private shown = '';
@@ -407,11 +414,7 @@ export class FoodSpot extends THREE.Group {
       if (mesh.material !== glaze) mesh.material = glaze;
       return;
     }
-    if (!this.eaten) {
-      const parts: Eaten = { how: { value: new THREE.Vector4() }, from: { value: new THREE.Vector3() } };
-      this.eaten = { ...parts, material: solidMaterial('glaze', parts) };
-    }
-    const { how, from, material } = this.eaten;
+    const { how, from, material } = (this.eaten ??= bitten());
     // 精緻款的杯子有很多裝飾，褪色淡一點，不然整個變白
     how.value.set(amount, !this.drink ? 0 : this.plain ? 0.8 : 0.5, food.top, food.low);
     // 從客人那邊、稍微偏向鏡頭的方向咬進去，畫面上才看得出來

@@ -30,8 +30,9 @@ import type { ChoreId, Frame, Thing } from './chores.ts';
 import { Toolbelt, heldMesh } from './toolbelt.ts';
 import type { ItemId } from '../menu.ts';
 import { fabricOf } from './fabrics.ts';
-import { personMaterial, type Fabric, type Finish } from './finish.ts';
-import { Shape, paint, solid } from './shape.ts';
+import { CUTOUT, personMaterial, type Fabric, type Finish } from './finish.ts';
+import { SharedSkeleton } from './bones.ts';
+import { Shape, indexArray, paint, solid } from './shape.ts';
 
 export type Mood = 'calm' | 'smile' | 'happy' | 'wow' | 'wink' | 'worried' | 'sad' | 'angry' | 'love' | 'shy' | 'sleepy' | 'cry' | 'laugh' | 'smug' | 'pout' | 'sour';
 /** 手上的動作；bow 以下是互動用的表情動作 */
@@ -157,9 +158,21 @@ export async function loadAvatars(needed: AvatarName[], onProgress: (ratio: numb
   for (const name of ALL) if (!first.includes(name)) loadAvatar(name).catch(() => {});
 }
 
+/** 舊的 Safari 在背景解的圖顏色會錯，照原本的方法 */
+const OLD_SAFARI = Number(/(?:iPhone |CPU )OS (\d+)_/.exec(navigator.userAgent)?.[1] ?? /Version\/(\d+)[\d.]* Safari/.exec(navigator.userAgent)?.[1] ?? 99) < 17;
+/** 貼圖在背景先解好，客人第一次進門時才不會頓一下 */
+async function loadMap(url: string): Promise<THREE.Texture> {
+  if (OLD_SAFARI || !('createImageBitmap' in window)) return new THREE.TextureLoader().loadAsync(url);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`貼圖下載失敗（${response.status}）`);
+  const map = new THREE.Texture(await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
+  map.needsUpdate = true;
+  return map;
+}
+
 async function fetchAvatar(name: AvatarName): Promise<Avatar> {
   const base = `${import.meta.env.BASE_URL}avatars/${name}`;
-  const [response, map] = await Promise.all([fetch(`${base}.bin`), new THREE.TextureLoader().loadAsync(`${base}.webp`)]);
+  const [response, map] = await Promise.all([fetch(`${base}.bin`), loadMap(`${base}.webp`)]);
   if (!response.ok) throw new Error(`人物 ${name} 下載失敗（${response.status}）`);
   const buffer = await response.arrayBuffer();
   map.flipY = false;
@@ -858,12 +871,14 @@ function outfitGeometry(parts: Parts, bones: Header['bones']): THREE.BufferGeome
   }
   const joints = new Uint8Array(total * 4);
   const weights = new Uint8Array(total * 4);
-  let at = 0;
+  const faces = indexArray(list.reduce((sum, { g }) => sum + g.index!.array.length, 0), total);
+  let [at, face] = [0, 0];
   // 腰和上半身的零件垂到腰下面的（裙子、大衣下襬）會跟著晃
   const hips = bones[0]!.at;
   for (const { bone, g } of list) {
     const height = g.attributes.position!.array;
     const hangs = bone === 0 || bones[bone]!.name === 'spine';
+    for (const i of g.index!.array) faces[face++] = i + at / 4;
     for (let i = 0; i < g.attributes.position!.count; i++, at += 4) {
       joints[at] = bone;
       weights[at] = 255;
@@ -871,6 +886,7 @@ function outfitGeometry(parts: Parts, bones: Header['bones']): THREE.BufferGeome
     }
     g.dispose();
   }
+  merged.setIndex(new THREE.BufferAttribute(faces, 1));
   merged.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4));
   merged.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
   return merged;
@@ -1064,7 +1080,7 @@ export class Person extends THREE.Group {
     this.borrowed.splice(0).forEach((giveBack) => giveBack());
     this.blushMaterial.dispose();
     this.tearMaterial.dispose();
-    // 每一塊的骨架各有一張小貼圖，不清掉會越積越多
+    // 把骨架在大表裡佔的那一行空出來
     this.body.traverse((o) => {
       if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
     });
@@ -1096,6 +1112,7 @@ export class Person extends THREE.Group {
     });
     this.hipHeight = bones[0]!.at[1];
     this.joints = bones;
+    const skeletons: { from: unknown; size: number; skeleton: SharedSkeleton }[] = [];
     // 每一塊都用自己原本的關節位置綁到同一副骨架上，不同人的頭和身體才接得起來。
     const bind = (geometry: THREE.BufferGeometry, material: THREE.Material, from: Pick<Avatar, 'bones' | 'sphere'>, size = 1): THREE.SkinnedMesh => {
       // size 以頭的關節為中心縮放
@@ -1104,7 +1121,11 @@ export class Person extends THREE.Group {
         new THREE.Matrix4().makeTranslation(middle[0] - at[0], middle[1] - at[1], middle[2] - at[2]).scale(new THREE.Vector3(size, size, size));
       const mesh = new THREE.SkinnedMesh(geometry, material);
       mesh.boundingSphere = from.sphere;
-      mesh.bind(new THREE.Skeleton(list, from.bones.map(inverse)), new THREE.Matrix4());
+      // 同一個模型拆出來的幾塊（衣服和手掌）關節位置一樣，用同一副
+      const known = skeletons.find((s) => s.from === from && s.size === size)?.skeleton;
+      const skeleton = known ?? new SharedSkeleton(list, from.bones.map(inverse));
+      if (!known) skeletons.push({ from, size, skeleton });
+      skeleton.attach(mesh);
       this.body.add(mesh);
       return mesh;
     };
@@ -1122,7 +1143,7 @@ export class Person extends THREE.Group {
         this.tints.push(key);
       }
       const about = part === 'hair' ? '' : `${skin ?? ''}|${part === 'face' && bangs}`;
-      return lend(`${part}|${key}|${about}`, { map, alphaTest: 0.45 }, { part, tone, bangs }, !color && avatar !== made);
+      return lend(`${part}|${key}|${about}`, { map, ...CUTOUT }, { part, tone, bangs }, !color && avatar !== made);
     };
     /** 自製衣服：照布料分，顏色在頂點上 */
     const sewn = (fabric: Fabric) => lend(`made|${fabric}|${skin ?? ''}`, { vertexColors: true }, { part: 'made', fabric, tone, bare: SKIN });
@@ -1164,7 +1185,7 @@ export class Person extends THREE.Group {
       const size = new THREE.Vector3(fit, fit, fit);
       const [hx, hy, hz] = CROWN;
       mesh.boundingSphere = hair.sphere;
-      mesh.bind(new THREE.Skeleton([this.bones.head!, this.bones.hair!], [new THREE.Matrix4().scale(size), new THREE.Matrix4().makeTranslation(-hx, -hy, -hz).scale(size)]), new THREE.Matrix4());
+      new SharedSkeleton([this.bones.head!, this.bones.hair!], [new THREE.Matrix4().scale(size), new THREE.Matrix4().makeTranslation(-hx, -hy, -hz).scale(size)]).attach(mesh);
       this.body.add(mesh);
     } else bind(shape(hair).hair, paintOf(hair, 'hair', look.hairColor), hair, fit);
     const { body: outfit, bodyColor, costume } = look;

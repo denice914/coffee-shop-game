@@ -9,6 +9,8 @@ interface Sheet {
   cols: number;
   /** 一格幾像素 */
   cell: number;
+  /** 一列一列解好的圖。直接從整張大圖剪，瀏覽器會臨時把整張解開，畫面會頓一下 */
+  rows: ImageBitmap[];
 }
 /** 圖集裡的一格 */
 interface Cell {
@@ -17,7 +19,7 @@ interface Cell {
   y: number;
 }
 
-const sheet = (url: string, cols: number, cell: number): Sheet => ({ image: new Image(), url, cols, cell });
+const sheet = (url: string, cols: number, cell: number): Sheet => ({ image: new Image(), url, cols, cell, rows: [] });
 const SHEETS: Record<Cell['sheet'], Sheet> = {
   emoji: sheet(new URL('../assets/emoji.webp', import.meta.url).href, EMOJI_COLS, 96),
   food: sheet(new URL('../assets/food.webp', import.meta.url).href, 8, 96),
@@ -96,9 +98,14 @@ export function dressPage(): void {
 
 /** 圖集和字型都下載好；太久沒好就先開始，之後再補上 */
 export async function lookReady(longest: number): Promise<void> {
-  const images = Object.values(SHEETS).map(({ image, url }) => {
+  const images = Object.values(SHEETS).map(async ({ image, url, cell, rows }) => {
     image.src = url;
-    return image.decode();
+    await image.decode();
+    if (!('createImageBitmap' in window)) return;
+    // 先整張解開一次再剪；直接從圖片剪的話，每剪一列都會重解一次
+    const whole = await createImageBitmap(image);
+    rows.push(...(await Promise.all(Array.from({ length: Math.floor(whole.height / cell) }, (_, y) => createImageBitmap(whole, 0, y * cell, whole.width, cell)))));
+    whole.close();
   });
   // 畫布上的粗體字由瀏覽器加粗；網頁上的粗體在 style.css 用描邊，兩種手機才會一樣粗
   const fonts = [
@@ -131,13 +138,14 @@ export function drawRich(ctx: CanvasRenderingContext2D, text: string, x: number,
       at += ctx.measureText(p).width;
       continue;
     }
-    const { image, cell } = SHEETS[p.cell.sheet];
+    const { image, cell, rows } = SHEETS[p.cell.sheet];
+    const row = rows[p.cell.y];
     const w = size * BIG;
     if (image.complete && image.naturalWidth > 0) {
       ctx.save();
       ctx.imageSmoothingQuality = 'high';
       // 字的垂直中心比 middle 基準線高一點點
-      ctx.drawImage(image, p.cell.x * cell, p.cell.y * cell, cell, cell, at, y - w / 2 - size * 0.04, w, w);
+      ctx.drawImage(row ?? image, p.cell.x * cell, row ? 0 : p.cell.y * cell, cell, cell, at, y - w / 2 - size * 0.04, w, w);
       ctx.restore();
     }
     at += w;

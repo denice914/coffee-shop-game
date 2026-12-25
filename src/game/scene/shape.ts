@@ -1,11 +1,10 @@
 // 用基本形狀拼出模型。同一個 Shape 的零件會合併成一個網格，顏色存在頂點上，手機畫起來才快。
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { solidMaterial } from './finish.ts';
+import { CUTOUT, solidMaterial } from './finish.ts';
 import type { Made } from './stuff.ts';
 import type { Surface } from './surfaces.ts';
 import { addStirs, moveStir, type Stir } from './stirring.ts';
+import { settleTies } from './ties.ts';
 
 export type Vec = [number, number, number];
 
@@ -40,20 +39,71 @@ export function finely<T>(make: () => T): T {
 /** 一圈要切幾段 */
 export const cuts = (count: number, least = 6): number => (rough ? Math.min(count, least) : count);
 
+const blocks = new Map<number, THREE.BufferGeometry>();
+/** 圓角方塊：樣子和 three.js 的 RoundedBoxGeometry 一樣，但共用頂點，點數只有三分之一 */
+function roundedBox(w: number, h: number, d: number, cut: number, radius: number): THREE.BufferGeometry {
+  const n = cut * 2 + 1;
+  let block = blocks.get(n);
+  if (!block) {
+    // 先記下每個點在哪個角、朝哪邊；不同大小的方塊只差在這兩個數怎麼乘
+    block = new THREE.BoxGeometry(1, 1, 1, n, n, n);
+    const [at, out] = [block.attributes.position!.array as Float32Array, block.attributes.normal!.array as Float32Array];
+    for (let i = 0; i < at.length; i += 3) {
+      const [x, y, z] = [0, 1, 2].map((k) => at[i + k]! - (Math.sign(at[i + k]!) * 0.5) / n) as Vec;
+      const long = Math.hypot(x, y, z);
+      out.set([x / long, y / long, z / long], i);
+      at.set([Math.sign(at[i]!), Math.sign(at[i + 1]!), Math.sign(at[i + 2]!)], i);
+    }
+    blocks.set(n, block);
+  }
+  const r = Math.min(w / 2, h / 2, d / 2, radius);
+  const half = [w / 2 - r, h / 2 - r, d / 2 - r];
+  const [corner, normal] = [block.attributes.position!.array, block.attributes.normal!.array as Float32Array];
+  const at = new Float32Array(corner.length);
+  for (let i = 0; i < at.length; i++) at[i] = corner[i]! * half[i % 3]! + normal[i]! * r;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  g.setIndex(block.index as THREE.BufferAttribute);
+  return g;
+}
+
+const globes = new Map<string, THREE.BufferGeometry>();
+/** 半徑 1 的球；大小用縮放調，同樣細緻度的只算一次 */
+function globe(around: number, down: number): THREE.BufferGeometry {
+  const key = `${around},${down}`;
+  let g = globes.get(key);
+  if (!g) globes.set(key, (g = new THREE.SphereGeometry(1, around, down)));
+  return g;
+}
+
+const countOf = (part: THREE.BufferGeometry): number => part.attributes.position!.count;
+/** 頂點編號：大模型才用 32 位元 */
+export const indexArray = (length: number, count: number): Uint16Array | Uint32Array => (count > 65535 ? new Uint32Array(length) : new Uint16Array(length));
+
 export class Shape {
   protected readonly parts: THREE.BufferGeometry[] = [];
 
   add(geometry: THREE.BufferGeometry, color: string, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1] }: Place = {}, form: Made['form'] = 'other', size: Made['size'] = [1, 1, 1], soft = 0): this {
-    const part = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    // 傳進來的模型可能是大家共用的，抄一份再改
+    const part = new THREE.BufferGeometry();
+    for (const key of ['position', 'normal'] as const) part.setAttribute(key, new THREE.BufferAttribute(Float32Array.from(geometry.attributes[key]!.array), 3));
+    // 沒有共用頂點的（擠出來的形狀）就照順序編號
+    part.setIndex((geometry.index as THREE.BufferAttribute | null) ?? new THREE.BufferAttribute(indexArray(countOf(part), countOf(part)).map((_, i) => i), 1));
     this.sew(part, geometry);
-    part.deleteAttribute('uv');
     part.applyMatrix4(matrix(at, rot, scale));
     const paint = new THREE.Color(color);
     const { r, g, b } = paint;
     const count = part.attributes.position!.count;
     const colors = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) colors.set([r, g, b], i * 3);
-    part.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    for (let i = 0; i < colors.length; i += 3) {
+      colors[i] = r;
+      colors[i + 1] = g;
+      colors[i + 2] = b;
+    }
+    part.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    // 球和圓環沒有平的地方，找重疊的面時不用看
+    if (/Sphere|Torus/.test(geometry.type)) part.userData.round = true;
     part.userData.made = { form, color: `#${paint.getHexString()}`, size, soft } satisfies Made;
     this.parts.push(part);
     return this;
@@ -89,13 +139,13 @@ export class Shape {
   /** 圓角方塊；at 是底面中心。 */
   box(w: number, h: number, d: number, color: string, place: Place = {}, radius = 0.04): this {
     const r = rough ? 0 : Math.min(radius, Math.min(w, h, d) * 0.49);
-    const g = r <= (fine ? 0.008 : 0.02) ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, r < 0.06 ? 1 : 2, r);
+    const g = r <= (fine ? 0.008 : 0.02) ? new THREE.BoxGeometry(w, h, d) : roundedBox(w, h, d, r < 0.06 ? 1 : 2, r);
     return this.add(g.translate(0, h / 2, 0), color, place, 'box', [w, h, d], radius);
   }
 
   /** 橢圓球；at 是中心。 */
   ball(rx: number, ry: number, rz: number, color: string, place: Place = {}, detail = 14): this {
-    return this.add(new THREE.SphereGeometry(1, cuts(detail, 5), Math.ceil(cuts(detail) * 0.65)), color, { ...place, scale: [rx, ry, rz] }, 'ball', [rx * 2, ry * 2, rz * 2]);
+    return this.add(globe(cuts(detail, 5), Math.ceil(cuts(detail) * 0.65)), color, { ...place, scale: [rx, ry, rz] }, 'ball', [rx * 2, ry * 2, rz * 2]);
   }
 
   /** 圓柱或圓台；at 是底面中心。 */
@@ -113,7 +163,7 @@ export class Shape {
     for (const part of other.parts) {
       const copy = part.clone().applyMatrix4(m);
       // clone 只抄位址，不拆開的話同一組零件放兩次會互相影響
-      copy.userData = { ...part.userData };
+      copy.userData = { ...part.userData, settled: false };
       if (copy.userData.stir) copy.userData.stir = moveStir(copy.userData.stir as Stir, m);
       this.parts.push(copy);
     }
@@ -183,7 +233,30 @@ export class Shape {
   geometry(): THREE.BufferGeometry {
     // 衣服和一般零件混在一起時（扭蛋的小公仔），布邊用不到了；欄位不一樣就不能合併
     if (this.parts.some((p) => !p.attributes.seam)) for (const part of this.parts) part.deleteAttribute('seam');
-    const merged = mergeGeometries(this.parts);
+    settleTies(this.parts);
+    const merged = new THREE.BufferGeometry();
+    const [first, ...rest] = this.parts;
+    if (!first) return merged;
+    const total = this.parts.reduce((sum, part) => sum + countOf(part), 0);
+    for (const [key, { itemSize }] of Object.entries(first.attributes)) {
+      if (rest.some((part) => !part.attributes[key])) continue;
+      const all = new Float32Array(total * itemSize);
+      let at = 0;
+      for (const part of this.parts) {
+        const { array } = part.attributes[key]!;
+        all.set(array, at);
+        at += array.length;
+      }
+      merged.setAttribute(key, new THREE.BufferAttribute(all, itemSize));
+    }
+    const index = indexArray(this.parts.reduce((sum, part) => sum + part.index!.array.length, 0), total);
+    let [to, from] = [0, 0];
+    for (const part of this.parts) {
+      const { array } = part.index!;
+      for (let i = 0; i < array.length; i++) index[to++] = array[i]! + from;
+      from += countOf(part);
+    }
+    merged.setIndex(new THREE.BufferAttribute(index, 1));
     addStirs(merged, this.parts);
     return merged;
   }
@@ -203,7 +276,7 @@ export function picture(w: number, h: number, at: Vec, pw: number, ph: number, d
   const map = paint(pw, ph, (ctx) => draw(ctx, pw, ph));
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0),
-    new THREE.MeshStandardMaterial({ map, roughness: 0.8, ...(cutout && { alphaTest: 0.5 }) }),
+    new THREE.MeshStandardMaterial({ map, roughness: 0.8, ...(cutout && CUTOUT) }),
   );
   mesh.position.set(...at);
   mesh.rotation.set(...rot);

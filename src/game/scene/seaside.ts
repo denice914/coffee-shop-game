@@ -227,7 +227,7 @@ function parasol(s: Shape, x: number, z: number, color: string): void {
 function hut(s: Shape, x: number, z: number, color: string, turn: number): void {
   const h = new Shape().box(2.6, 0.2, 2.4, '#b98552', {}, 0.02);
   for (let i = 0; i < 7; i++) h.box(0.35, 2, 2, i % 2 ? '#ffffff' : color, { at: [-1.05 + i * 0.35, 0.2, 0] }, 0);
-  for (const side of [-1, 1]) h.box(1.75, 0.12, 2.5, '#2f6f9f', { at: [side * 0.68, 2.45, 0], rot: [0, 0, -side * 0.65] }, 0.02);
+  for (const side of [-1, 1]) h.box(1.75, 0.12, 2.5, '#2f6f9f', { at: [side * 0.68, 2.51, 0], rot: [0, 0, -side * 0.65] }, 0.02);
   h.box(0.8, 1.5, 0.08, '#2f6f9f', { at: [0, 0.2, 1.02] }, 0.02).ball(0.05, 0.05, 0.05, '#ffd23f', { at: [0.28, 0.95, 1.08] }, 8);
   h.ring(0.26, 0.08, '#ff6b6b', { at: [0, 2.05, 1.1] });
   s.put(h, { at: [x, GROUND, z], rot: [0, turn, 0] });

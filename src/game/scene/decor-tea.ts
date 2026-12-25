@@ -61,9 +61,9 @@ export const TEA_DECOR: Decor = {
   walls(s, _glow, layout) {
     const { width, depth } = layout;
     shell(s, layout, PLASTER, '#efe2c8');
-    // 黑木柱、橫樑、下半截的木板牆
-    s.box(width, 0.7, 0.04, '#7a5236', { at: [width / 2, 0, 0.02] }, 0.01).as('board').box(width, 0.12, 0.08, TIMBER, { at: [width / 2, 2.25, 0.04] }, 0.01);
-    along(0, width, 1.6, (x) => s.box(0.14, WALL, 0.08, TIMBER, { at: [x - 0.8, 0, 0.04] }, 0.01));
+    // 黑木柱、橫樑、下半截的木板牆；比窗景低一公分，才不會從窗裡透出來
+    s.box(width, 0.7, 0.04, '#7a5236', { at: [width / 2, 0, 0.02] }, 0.01).as('board').box(width, 0.12, 0.08, TIMBER, { at: [width / 2, 2.25, 0.03] }, 0.01);
+    along(0, width, 1.6, (x) => s.box(0.14, WALL, 0.08, TIMBER, { at: [x - 0.8, 0, 0.03] }, 0.01));
     for (const [z0, z1] of sideRuns(layout)) {
       s.box(0.04, 0.7, z1 - z0, '#7a5236', { at: [0.02, 0, (z0 + z1) / 2] }, 0.01).as('board').box(0.08, 0.12, z1 - z0, TIMBER, { at: [0.04, 2.25, (z0 + z1) / 2] }, 0.01);
       along(z0, z1, 1.6, (z) => s.box(0.08, WALL, 0.14, TIMBER, { at: [0.04, 0, z] }, 0.01));

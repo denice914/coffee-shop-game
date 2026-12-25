@@ -16,7 +16,7 @@ import { traderCart } from './scene/merchant.ts';
 import { Pet } from './scene/pets.ts';
 import { CASES, type MiniId } from './capsules.ts';
 import { setMinis } from './scene/minis.ts';
-import { EYE_HEIGHT, KINDS, SHOP_SCALE, type ItemKind, type PlayKind } from './furniture.ts';
+import { EYE_HEIGHT, KINDS, SHOP_SCALE, isBase, type ItemKind, type PlayKind } from './furniture.ts';
 import { shelved, type GoodsId } from './goods.ts';
 import { MENU, type ItemId, type StationId } from './menu.ts';
 import { drawRich } from './icons.ts';
@@ -35,7 +35,7 @@ import { gaitsOf } from './gaits.ts';
 import { chewing, isLifted, mealOf } from './scene/meal.ts';
 import { giveWay, track, type Body, type Hurdle } from './scene/courtesy.ts';
 import { savourChews, savourMood, savourWords } from './scene/savour.ts';
-import { FoodSpot, dirtyDishes, setCupStyle, setFoodTiers, useWare } from './scene/food.ts';
+import { FoodSpot, dirtyDishes, eatenSample, setCupStyle, setFoodTiers, useWare } from './scene/food.ts';
 import { ShelfGoods } from './scene/goods.ts';
 import { INCIDENTS, type IncidentId } from './incidents.ts';
 import { Overlay, bubbleAt, incidentAt } from './scene/overlay.ts';
@@ -52,11 +52,13 @@ import { buildReveal, type Reveal, type RevealShow } from './scene/unveil.ts';
 import { WAY_SECONDS, decorLine, freshLine, pickCharm, pickWay, turnTo, type Admire } from './scene/admire.ts';
 import { SIDE_ANGLE, SIDE_STEP, collectChore, counterChore, startChore, watchChore, type ChoreId } from './scene/chores.ts';
 import { Person, isLoaded, prepareBody, prepareCostume, prepareFace, prepareOutfit, prepareWig, type Act, type Mood, type Pose, type Sight } from './scene/people.ts';
+import { Batch } from './scene/batch.ts';
+import { ModelStore } from './scene/models.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildTerrace } from './scene/terrace.ts';
 import { buildRoom, caseSpots, floorGrid, itemObject, wallEnd, type ItemObject, type Room } from './scene/room.ts';
 import { stirTime } from './scene/stirring.ts';
-import { HAND, SHARED, Shape, picture } from './scene/shape.ts';
+import { HAND, SHARED, Shape, fur, glass, picture, solid } from './scene/shape.ts';
 import { machined } from './scene/stuff.ts';
 import { SIGN_SIZE, SIGN_TURN, brandSign } from './scene/brand.ts';
 import { Burst } from './scene/fx.ts';
@@ -178,6 +180,8 @@ const VIEW = { yaw: 0, pitch: 0.62 };
 /** 布置時斜著看，左牆的裝飾才看得到 */
 const ARRANGE_VIEW = { yaw: 0.42, pitch: 0.52 };
 const FOV = 24;
+/** 一天裡太陽分幾步走完 */
+const SUN_STEPS = 240;
 /** 坐下來看店：視野多大、眼睛多高、坐下要幾秒 */
 const SEAT_FOV = 58;
 const SEAT_EYE = 1.18;
@@ -200,13 +204,43 @@ const SIT_ANGLES = [1.25, 0.1, -0.75, 2.75];
 /** 寶寶坐在對面時面向哪裡 */
 const BABY_ANGLES = [-0.75, 2.75, 0.75, 0.1];
 const STATION_IDS: StationId[] = ['drink', 'dessert'];
+/** 位置定下來就不再變的東西 */
+function keepStill(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    o.updateMatrix();
+    o.matrixAutoUpdate = false;
+  });
+}
+
+/** 鏡頭大概往哪裡看：從店門口斜斜往下看進去 */
+const LOOKING = new THREE.Vector3(0, -0.6, -0.8);
+
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
+
+/** 街景、房間和露台：只看地點、裝潢和大小，買家具、換餐具時不用重做 */
+interface Shell {
+  key: string;
+  place: Place;
+  room: Room;
+  terrace: THREE.Object3D;
+}
+
+const shellKey = (shop: Shop): string => [shop.place, decorOf(shop), shop.level, shop.terrace === true].join('|');
+
+function buildShell(shop: Shop, layout: Layout): Shell {
+  const place = PLACE_BUILDERS[shop.place](layout);
+  const room = buildRoom(layout, decorOf(shop), place.window);
+  return { key: shellKey(shop), place, room, terrace: buildTerrace(layout, decorOf(shop), room.glow) };
+}
 
 /** 跟著店型和地點走的東西；擴建或搬家時整組重做。 */
 interface Stage {
   shop: Shop;
   layout: Layout;
   root: THREE.Group;
+  shell: Shell;
+  /** 不太動的東西併成一塊畫 */
+  batch: Batch;
   place: Place;
   room: Room;
   slots: Record<StationId, FoodSpot[]>;
@@ -326,6 +360,7 @@ export class View {
   private readonly sun = new THREE.DirectionalLight('#ffe9c4', 2.35);
   private readonly sky = new THREE.HemisphereLight('#f4ecff', '#ff9f7a', 0.8);
   private readonly lamps: THREE.PointLight[];
+  private readonly models = new ModelStore();
   private stage: Stage;
   private readonly overlay: Overlay;
   private readonly people = new Map<string, Actor>();
@@ -385,6 +420,8 @@ export class View {
     this.looks = looks;
     this.overlay = new Overlay(overlay, (point, height) => this.toScreen(point, height));
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    // 逐一檢查著色器要等顯示卡回報，第一次用到時會頓一下；測試版才檢查
+    this.renderer.debug.checkShaderErrors = import.meta.env.MODE !== 'production';
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // 影子隔一格才重畫一次，看不出差別，省下一半畫影子的時間
@@ -409,6 +446,7 @@ export class View {
     this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, helpers.drink, helpers.dessert);
     this.outline.rotation.x = -Math.PI / 2;
     this.outline.visible = false;
+    this.scene.matrixAutoUpdate = false;
     this.scene.add(this.outline, this.weather.root, this.puddle, this.breaker, this.cakeStand, this.flights, this.handoffs, this.happenings.root);
     this.puddle.visible = this.breaker.visible = false;
     this.mates = new Mates(this.scene, (at, height, icon) => this.overlay.emote(at, height, icon));
@@ -570,10 +608,15 @@ export class View {
 
   /** 擴建或搬家：拆掉舊的店面，照新的店型和地點重做。 */
   private setShop(shop: Shop): void {
-    const { root } = this.stage;
+    const { root, shell, batch } = this.stage;
     this.scene.remove(root);
+    root.remove(batch.root);
+    batch.dispose();
+    // 地點、裝潢、大小都沒變：街景、房間和露台原封不動搬過去
+    const same = shell.key === shellKey(shop);
+    if (same) for (const part of [shell.place.root, shell.room.root, shell.terrace]) part.removeFromParent();
     root.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return;
+      if (!(object instanceof THREE.Mesh) || this.models.holds(object.geometry)) return;
       object.geometry.dispose();
       const { material } = object;
       if (SHARED.has(material)) return;
@@ -583,18 +626,18 @@ export class View {
     this.shows = [];
     this.handoffs.drop();
     this.tables = [];
-    this.stage = this.buildStage(shop);
+    this.stage = this.buildStage(shop, same ? shell : null);
+    this.models.tidy();
     this.crew.reset(this.stage.layout, shop.pets ?? [], shop.petWear);
     this.frameRoom();
   }
 
-  private buildStage(shop: Shop): Stage {
+  private buildStage(shop: Shop, old: Shell | null = null): Stage {
     const layout = layoutOf(shop);
     const { width, depth, outer, stations, tables } = layout;
     const root = new THREE.Group();
-    const place = PLACE_BUILDERS[shop.place](layout);
-    const room = buildRoom(layout, decorOf(shop), place.window);
-    const terrace = buildTerrace(layout, decorOf(shop), room.glow);
+    const shell = old ?? buildShell(shop, layout);
+    const { place, room, terrace } = shell;
     root.add(place.root, room.root, terrace);
 
     const spot = (x: number, height: number, y: number, size: number): FoodSpot => {
@@ -606,9 +649,9 @@ export class View {
     };
     const counterSpots = (id: StationId) => stations[id].slots.map((x) => spot(x, COUNTER_HEIGHT + 0.04, COUNTER_Y + 0.1, 1));
     useWare(shop.brand?.ware ?? 'classic');
-    const dirty = dirtyDishes();
+    const dirty = `dirty|${shop.brand?.ware ?? 'classic'}`;
     const dishes = tables.map((t) => {
-      const mesh = dirty.mesh();
+      const mesh = this.models.take(dirty, room.glow, () => ({ root: dirtyDishes().mesh(), deco: null })).root;
       mesh.position.set(t.x, TABLE_TOP, t.y + 0.1);
       mesh.scale.setScalar(SHOP_SCALE);
       root.add(mesh);
@@ -626,7 +669,9 @@ export class View {
     const furniture = layout.items.map((item) => {
       const index = counts.get(item.kind) ?? 0;
       counts.set(item.kind, index + 1);
-      const object = itemObject(item, index, place.theme, room.glow, decorOf(shop));
+      // 店裡原本的家具照地點、裝潢和第幾件換款式
+      const look = isBase(item.kind) ? `${item.kind}|${index}|${shop.place}|${decorOf(shop)}` : item.kind;
+      const object = this.models.take(look, room.glow, () => itemObject(item, index, place.theme, room.glow, decorOf(shop)));
       putItem(object, item, decorOf(shop));
       root.add(object.root);
       return object;
@@ -651,7 +696,8 @@ export class View {
     this.overlay.heights = heights;
     const machines = Object.fromEntries(
       MACHINE_IDS.map((id) => {
-        const group = new THREE.Group().add(machined(models[id].shape()));
+        const gear = `machine|${id}|${shop.gear?.[id] ?? ''}`;
+        const group = new THREE.Group().add(this.models.take(gear, room.glow, () => ({ root: machined(models[id].shape()), deco: null })).root);
         group.position.set(machineAt(layout, id), 0, MACHINE_DEPTH / 2 - 0.02);
         group.scale.setScalar(MACHINE_SCALE);
         root.add(group);
@@ -663,7 +709,7 @@ export class View {
     const parts = Object.fromEntries(
       MACHINE_IDS.map((id) => {
         const { shape, pivot, motion } = models[id].part();
-        const object: THREE.Object3D = machined(shape);
+        const object = this.models.take(`part|${id}|${shop.gear?.[id] ?? ''}`, room.glow, () => ({ root: machined(shape), deco: null })).root;
         object.position.set(...pivot);
         machines[id].add(object);
         return [id, { object, motion, base: object.position.clone() }];
@@ -695,6 +741,13 @@ export class View {
     const grounding = new Grounding(floor, [room.root, terrace, ...Object.values(machines)], furniture.map((f) => f.root));
     root.add(grounding.mesh);
     this.scene.add(root);
+    const batch = new Batch(root, [solid, room.glow], LOOKING);
+    root.add(batch.root);
+    this.scene.onBeforeRender = () => batch.sync();
+    // 不會自己動的，位置不用每一格重算；家具搬動時只算最外面那一層
+    root.matrixAutoUpdate = false;
+    for (const part of [place.root, room.root, terrace, grounding.mesh, batch.root]) keepStill(part);
+    for (const { root: item, moving } of furniture) for (const child of item.children) if (child !== moving) keepStill(child);
 
     // 太陽、吊燈和吧台人員跟著店面大小移動。
     this.sun.position.set(outer / 2 + 6, 13, depth / 2 + 7.25);
@@ -711,6 +764,8 @@ export class View {
       shop,
       layout,
       root,
+      shell,
+      batch,
       place,
       room,
       slots: { drink: counterSpots('drink'), dessert: counterSpots('dessert') },
@@ -945,6 +1000,8 @@ export class View {
     const left = x - aside * far * Math.tan((FOV * Math.PI) / 360) * this.camera.aspect;
     this.camera.position.set(left, y + up + Math.sin(SCENE_PITCH) * far, z + Math.cos(SCENE_PITCH) * far);
     this.camera.lookAt(new THREE.Vector3(left, y + up, z));
+    this.camera.near = 1;
+    this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld(true);
   }
 
@@ -1114,6 +1171,14 @@ export class View {
     // 膚色和自製髮型各有自己的畫法：留一個看不見的人用著，程式才不會被丟掉
     const sample = new THREE.Group();
     this.sample = sample;
+    // 寵物的毛、玻璃和咬過的餐點也先準備好，第一次出現時才不會頓一下
+    const ball = new Shape().ball(0.1, 0.1, 0.1, '#ffffff').geometry();
+    for (const material of [fur, glass, eatenSample()]) {
+      const mesh = new THREE.Mesh(ball, material);
+      mesh.receiveShadow = material !== glass;
+      sample.add(mesh);
+    }
+    void this.renderer.compileAsync(sample, this.camera, this.scene).catch(() => {});
     for (const look of [{ face: 'vivi', hair: 'braids', body: 'farmer', skin: 'wheat' }, { face: 'vivi', hair: 'vivi', body: 'vivi', skin: 'wheat' }] satisfies Look[]) {
       const person = new Person(look, 'shop');
       sample.add(person);
@@ -1273,10 +1338,12 @@ export class View {
     this.pan.x = Math.max(-1 - this.baseTarget.x, Math.min(width + 1 - this.baseTarget.x, this.pan.x));
     this.pan.z = Math.max(-1 - this.baseTarget.z, Math.min(depth + 1 - this.baseTarget.z, this.pan.z));
     const target = new THREE.Vector3(this.baseTarget.x + (free ? this.pan.x : 0), this.baseTarget.y, this.baseTarget.z + (free ? this.pan.z : 0));
-    this.camera.position.copy(target).addScaledVector(away, this.baseDistance / (free ? this.zoom : 1));
+    const reach = this.baseDistance / (free ? this.zoom : 1);
+    this.camera.position.copy(target).addScaledVector(away, reach);
     this.camera.lookAt(target);
-    // 視野很小時鏡頭會拉得很遠，看得到的最遠距離也要跟著拉長
-    this.camera.far = this.baseDistance / (free ? this.zoom : 1) + 90;
+    // 視野很小時鏡頭會拉得很遠，看得到的最遠距離也要跟著拉長；最近距離也跟著，貼得很近的兩個面才分得出前後
+    this.camera.far = reach + 90;
+    this.camera.near = this.seat ? 0.08 : Math.max(1, reach * 0.2);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld(true);
   }
@@ -1364,7 +1431,7 @@ export class View {
     this.seat = null;
     if (this.horizon) this.scene.remove(this.horizon.view.root);
     this.crew.sitWith(null);
-    Object.assign(this.camera, { fov: FOV, near: 1 });
+    this.camera.fov = FOV;
     this.placeCamera();
   }
 
@@ -1402,7 +1469,7 @@ export class View {
     const eye = new THREE.Vector3(at.x, SEAT_EYE + Math.sin(seat.bob * 1.3) * 0.006, at.y);
     const flat = Math.cos(seat.pitch);
     const look = new THREE.Vector3(eye.x + Math.sin(seat.yaw) * flat, eye.y + Math.sin(seat.pitch), eye.z + Math.cos(seat.yaw) * flat);
-    Object.assign(this.camera, { fov: FOV + (SEAT_FOV - FOV) * ease, near: 0.08 });
+    this.camera.fov = FOV + (SEAT_FOV - FOV) * ease;
     this.placeCamera();
     if (seat.k < 1) {
       const from = this.camera.position.clone();
@@ -1608,6 +1675,7 @@ export class View {
   setMinis(got: readonly MiniId[]): void {
     if (!setMinis(got)) return;
     forgetCases();
+    this.models.forget((key) => key in CASES);
     if (this.stage.layout.items.some(({ kind, away }) => !away && kind in CASES)) this.setShop(this.stage.shop);
   }
 
@@ -1664,7 +1732,9 @@ export class View {
       this.sun.color.g *= g;
       this.sun.color.b *= b;
       this.sun.intensity *= sun.intensity / 2.35;
-      this.sun.position.set(this.sunBase.x - 6 * sun.side - 0.6, sun.height, this.sunBase.z);
+      // 位置大約一秒才動一小步：每格都動的話，影子的邊會細細地閃
+      const spot = sunAt(Math.round(progress * SUN_STEPS) / SUN_STEPS);
+      this.sun.position.set(this.sunBase.x - 6 * spot.side - 0.6, spot.height, this.sunBase.z);
     } else this.sun.position.set(this.sunBase.x + 6, 13, this.sunBase.z);
     this.sky.intensity = night ? 0.45 : 0.8;
     this.sky.color.set('#f4ecff').lerp(DUSK, !night && progress !== null ? duskAt(progress) * 0.8 : 0);

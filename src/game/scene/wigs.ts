@@ -216,10 +216,8 @@ export class Wig {
       push(this.at, g.attributes.position!.array);
       push(this.normals, g.attributes.normal!.array);
       push(this.colors, g.attributes.color!.array);
-      for (let i = 0; i < count; i++) {
-        this.uv.push(PLAIN_U / 2, 0.5);
-        this.index.push(start + i);
-      }
+      for (let i = 0; i < count; i++) this.uv.push(PLAIN_U / 2, 0.5);
+      for (const i of (g.index as THREE.BufferAttribute).array) this.index.push(start + i);
       g.dispose();
     }
     const geometry = new THREE.BufferGeometry();

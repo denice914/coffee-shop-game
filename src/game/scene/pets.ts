@@ -374,8 +374,8 @@ const lighter = (color: string): string => `#${new THREE.Color(color).lerp(new T
 
 /** 鼻子下面的小嘴巴：沿著臉的表面，左右各一道往上翹的弧線 */
 function smile(head: Shape): Shape {
-  const { position, color } = head.geometry().attributes;
-  const [at, tint] = [position!.array, color!.array];
+  const { attributes: { position, color }, index } = head.geometry();
+  const [at, tint, faces] = [position!.array, color!.array, index!.array];
   // 先找鼻子：正中間、顏色是鼻子的那些點
   let [low, front] = [Infinity, -Infinity];
   for (let i = 0; i < position!.count; i++) {
@@ -388,14 +388,15 @@ function smile(head: Shape): Shape {
   /** 從正前方看過去，臉的表面在哪裡 */
   const surface = (x: number, y: number): number => {
     let best = -Infinity;
-    for (let i = 0; i < position!.count; i += 3) {
-      const [ax, ay, bx, by, cx, cy] = [at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 3]!, at[i * 3 + 4]!, at[i * 3 + 6]!, at[i * 3 + 7]!];
+    for (let i = 0; i < faces.length; i += 3) {
+      const [a, b, c] = [faces[i]! * 3, faces[i + 1]! * 3, faces[i + 2]! * 3];
+      const [ax, ay, bx, by, cx, cy] = [at[a]!, at[a + 1]!, at[b]!, at[b + 1]!, at[c]!, at[c + 1]!];
       const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
       if (Math.abs(area) < 1e-9) continue;
       const u = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / area;
       const v = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / area;
       if (u < 0 || v < 0 || u + v > 1) continue;
-      best = Math.max(best, u * at[i * 3 + 2]! + v * at[i * 3 + 5]! + (1 - u - v) * at[i * 3 + 8]!);
+      best = Math.max(best, u * at[a + 2]! + v * at[b + 2]! + (1 - u - v) * at[c + 2]!);
     }
     return best;
   };
@@ -435,6 +436,66 @@ function furry(shape: Shape, coat = 1): THREE.Mesh {
 
 export type PetMood = 'walk' | 'stand' | 'sit' | 'sleep' | 'happy';
 
+/** 一種寵物（連同穿戴）做好的零件；同一種又來了就直接用 */
+type Mold = Record<'open' | 'closed' | 'head' | 'tail' | 'body' | 'limb', THREE.Mesh>;
+const molds = new Map<string, Mold>();
+/** 最多留幾種；太久沒來的重做就好 */
+const MOLDS = 16;
+const again = ({ geometry, material, castShadow }: THREE.Mesh): THREE.Mesh => {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
+  return mesh;
+};
+function moldOf(id: AnyPetId, outfit: PetOutfit): Mold {
+  const key = `${id}|${JSON.stringify(outfit)}`;
+  const mold = molds.get(key) ?? makeMold(id, outfit);
+  // 剛用過的排到最後面
+  molds.delete(key);
+  molds.set(key, mold);
+  if (molds.size > MOLDS) molds.delete(molds.keys().next().value!);
+  return mold;
+}
+
+function makeMold(id: AnyPetId, outfit: PetOutfit): Mold {
+  const model = modelOf(id);
+  const body = new Shape();
+  const head = new Shape();
+  const tail = new Shape();
+  model.body(body);
+  model.head(head);
+  model.tail(tail);
+  const { fit } = model;
+  if (outfit.hat && fit) head.put(hatShape(outfit.hat).ware(), { at: [0, fit.top.y, fit.top.z], scale: [fit.top.size, fit.top.size, fit.top.size] });
+  else if (model.hat) head.put(worn(model.hat));
+  if (outfit.neck && fit) body.put(neckShape(outfit.neck, fit.neck).ware(), { at: [0, fit.neck.y, fit.neck.z] });
+  else if (model.collar) body.put(worn(model.collar));
+  if (outfit.back && fit) body.put(backShape(outfit.back, fit.back).ware(), { at: [0, fit.back.y, fit.back.z] });
+
+  const { x, y, z, size, color } = model.eyes;
+  const eyes = new Shape();
+  const shut = new Shape();
+  const lids = color === undefined || id === 'husky' ? INK : color;
+  for (const side of SIDES) {
+    // 圓滾滾的大眼睛：深色的邊、下半圈比較亮的眼珠、一大一小兩個亮點，跟著臉的弧度往外轉一點
+    const one = new Shape();
+    const [w, h] = color ? [0.046 * size, 0.052 * size] : [0.041 * size, 0.052 * size];
+    one.ball(w, h, 0.019, INK, {}, 16);
+    if (color) one.ball(w * 0.9, h * 0.9, 0.0195, color, { at: [0, 0, 0.0015] }, 16).ball(w * 0.66, h * 0.5, 0.017, lighter(color), { at: [0, -h * 0.32, 0.0045] }, 12).ball(w * 0.5, h * 0.7, 0.017, INK, { at: [0, h * 0.04, 0.0065] }, 12);
+    else one.ball(w * 0.66, h * 0.42, 0.016, '#7d4a30', { at: [0, -h * 0.4, 0.0042] }, 12).ball(w * 0.55, h * 0.55, 0.016, INK, { at: [0, -h * 0.02, 0.0055] }, 12);
+    one.ball(w * 0.34, h * 0.32, 0.007, WHITE, { at: [w * 0.32, h * 0.42, 0.0185] }, 9).ball(w * 0.17, h * 0.15, 0.006, WHITE, { at: [-w * 0.34, -h * 0.3, 0.0185] }, 7);
+    eyes.put(one, { at: [side * x, y, z], rot: [0, side * 0.28, 0] });
+    shut.ring(0.034 * size, 0.008, lids, { at: [side * x, y - 0.01, z + 0.01] }, Math.PI);
+  }
+  const open = eyes.mesh(glaze);
+  const closed = shut.mesh();
+  open.castShadow = closed.castShadow = false;
+  const { leg } = model;
+  const paw = leg.pom ? new Shape().ball(leg.pom, leg.pom, leg.pom, leg.paw, { at: [0, -leg.length + leg.pom * 0.8, 0] }, 9) : new Shape().ball(leg.r * 1.12, 0.036, leg.r * 1.4, leg.paw, { at: [0, -leg.length + 0.015, 0.015] }, 9);
+  const limb = new Shape().tube(leg.r, leg.r * 0.85, leg.length + 0.02, leg.color, { at: [0, -leg.length, 0] }, 12).ball(leg.r, 0.05, leg.r, leg.color, { at: [0, 0.018, 0] }, 12).put(paw);
+  return { open, closed, head: furry(head.put(smile(head)), model.coat), tail: furry(tail, model.coat), body: furry(body, model.coat), limb: furry(limb, model.coat) };
+}
+
 export class Pet extends THREE.Group {
   private readonly body = new THREE.Group();
   private readonly head = new THREE.Group();
@@ -454,38 +515,10 @@ export class Pet extends THREE.Group {
     const model = modelOf(id);
     this.kind = kindOf(id);
     this.cat = this.kind !== 'dog';
-    const body = new Shape();
-    const head = new Shape();
-    const tail = new Shape();
-    model.body(body);
-    model.head(head);
-    model.tail(tail);
-    const { fit } = model;
-    if (outfit.hat && fit) head.put(hatShape(outfit.hat).ware(), { at: [0, fit.top.y, fit.top.z], scale: [fit.top.size, fit.top.size, fit.top.size] });
-    else if (model.hat) head.put(worn(model.hat));
-    if (outfit.neck && fit) body.put(neckShape(outfit.neck, fit.neck).ware(), { at: [0, fit.neck.y, fit.neck.z] });
-    else if (model.collar) body.put(worn(model.collar));
-    if (outfit.back && fit) body.put(backShape(outfit.back, fit.back).ware(), { at: [0, fit.back.y, fit.back.z] });
-
-    const { x, y, z, size, color } = model.eyes;
-    const eyes = new Shape();
-    const shut = new Shape();
-    const lids = color === undefined || id === 'husky' ? INK : color;
-    for (const side of SIDES) {
-      // 圓滾滾的大眼睛：深色的邊、下半圈比較亮的眼珠、一大一小兩個亮點，跟著臉的弧度往外轉一點
-      const one = new Shape();
-      const [w, h] = color ? [0.046 * size, 0.052 * size] : [0.041 * size, 0.052 * size];
-      one.ball(w, h, 0.019, INK, {}, 16);
-      if (color) one.ball(w * 0.9, h * 0.9, 0.0195, color, { at: [0, 0, 0.0015] }, 16).ball(w * 0.66, h * 0.5, 0.017, lighter(color), { at: [0, -h * 0.32, 0.0045] }, 12).ball(w * 0.5, h * 0.7, 0.017, INK, { at: [0, h * 0.04, 0.0065] }, 12);
-      else one.ball(w * 0.66, h * 0.42, 0.016, '#7d4a30', { at: [0, -h * 0.4, 0.0042] }, 12).ball(w * 0.55, h * 0.55, 0.016, INK, { at: [0, -h * 0.02, 0.0055] }, 12);
-      one.ball(w * 0.34, h * 0.32, 0.007, WHITE, { at: [w * 0.32, h * 0.42, 0.0185] }, 9).ball(w * 0.17, h * 0.15, 0.006, WHITE, { at: [-w * 0.34, -h * 0.3, 0.0185] }, 7);
-      eyes.put(one, { at: [side * x, y, z], rot: [0, side * 0.28, 0] });
-      shut.ring(0.034 * size, 0.008, lids, { at: [side * x, y - 0.01, z + 0.01] }, Math.PI);
-    }
-    this.open = eyes.mesh(glaze);
-    this.closed = shut.mesh();
-    this.open.castShadow = this.closed.castShadow = false;
-    this.head.add(furry(head.put(smile(head)), model.coat), this.open, this.closed);
+    const mold = moldOf(id, outfit);
+    this.open = again(mold.open);
+    this.closed = again(mold.closed);
+    this.head.add(again(mold.head), this.open, this.closed);
     this.head.position.set(...model.headAt);
 
     const { leg } = model;
@@ -493,16 +526,14 @@ export class Pet extends THREE.Group {
     this.two = leg.two === true;
     for (const [side, at] of [[-1, leg.front], [1, leg.front], ...(leg.two ? [] : ([[-1, leg.back], [1, leg.back]] as const))] as const) {
       const group = new THREE.Group();
-      const paw = leg.pom ? new Shape().ball(leg.pom, leg.pom, leg.pom, leg.paw, { at: [0, -leg.length + leg.pom * 0.8, 0] }, 9) : new Shape().ball(leg.r * 1.12, 0.036, leg.r * 1.4, leg.paw, { at: [0, -leg.length + 0.015, 0.015] }, 9);
-      const limb = new Shape().tube(leg.r, leg.r * 0.85, leg.length + 0.02, leg.color, { at: [0, -leg.length, 0] }, 12).ball(leg.r, 0.05, leg.r, leg.color, { at: [0, 0.018, 0] }, 12).put(paw);
-      group.add(furry(limb, model.coat));
+      group.add(again(mold.limb));
       group.position.set(side * leg.x, leg.length + 0.02, at);
       this.legs.push(group);
     }
-    this.tail.add(furry(tail, model.coat));
+    this.tail.add(again(mold.tail));
     this.tail.position.set(...model.tailAt);
 
-    this.body.add(furry(body, model.coat), this.head, this.tail, ...this.legs);
+    this.body.add(again(mold.body), this.head, this.tail, ...this.legs);
     this.add(this.body);
     this.animate(0, 'stand');
   }

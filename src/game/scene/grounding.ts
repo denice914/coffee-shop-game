@@ -13,47 +13,74 @@ const STRENGTH = 0.7;
 /** 一組點：x、z、多濃 */
 type Prints = Float32Array;
 
+/** 同一個模型只算一次，用它的第一個零件認 */
+const done = new WeakMap<THREE.BufferGeometry, Prints>();
+
 /** 模型貼近地面的部分，轉成一格一格的點；座標是 root 裡面的 */
 function printsOf(root: THREE.Object3D): Prints {
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((o) => void (o instanceof THREE.Mesh && !(o instanceof THREE.SkinnedMesh) && o.geometry.attributes.position && meshes.push(o)));
+  const key = meshes[0]?.geometry;
+  const known = key && done.get(key);
+  if (known) return known;
   root.updateMatrixWorld(true);
-  const cells = new Map<string, [number, number, number]>();
+  const cells = new Map<number, number>();
+  const list: number[] = [];
   const home = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const place = new THREE.Matrix4();
   const step = CELL * 0.8;
   const mark = (x: number, y: number, z: number): void => {
     if (y < FLAT || y > NEAR) return;
-    const key = `${Math.round(x / step)},${Math.round(z / step)}`;
+    const cell = (Math.round(x / step) + 4096) * 8192 + Math.round(z / step) + 4096;
     const dark = 1 - (y / NEAR) * 0.75;
-    const old = cells.get(key);
-    if (!old || old[2] < dark) cells.set(key, [x, z, dark]);
+    const old = cells.get(cell);
+    if (old === undefined) {
+      cells.set(cell, list.length);
+      list.push(x, z, dark);
+    } else if (list[old + 2]! < dark) {
+      list[old] = x;
+      list[old + 1] = z;
+      list[old + 2] = dark;
+    }
   };
-  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) || object instanceof THREE.SkinnedMesh) return;
-    const { position } = object.geometry.attributes;
-    if (!position) return;
-    const { array } = position;
-    const index = (object.geometry.index as THREE.BufferAttribute | null)?.array;
-    const place = new THREE.Matrix4().multiplyMatrices(home, object.matrixWorld);
-    const count = index ? index.length : position.count;
-    for (let i = 0; i < count; i += 3) {
-      [a, b, c].forEach((v, k) => {
-        const at = (index ? index[i + k]! : i + k) * 3;
-        v.set(array[at]!, array[at + 1]!, array[at + 2]!).applyMatrix4(place);
-      });
-      if (Math.min(a.y, b.y, c.y) > NEAR || Math.max(a.y, b.y, c.y) < FLAT) continue;
-      // 小三角形點三個角就夠，大塊的面要鋪滿
-      const long = Math.max(Math.hypot(a.x - b.x, a.z - b.z), Math.hypot(b.x - c.x, b.z - c.z), Math.hypot(c.x - a.x, c.z - a.z), 0.001);
+  for (const { geometry, matrixWorld } of meshes) {
+    const { array, count } = geometry.attributes.position!;
+    const m = place.multiplyMatrices(home, matrixWorld).elements;
+    const at = new Float32Array(count * 3);
+    for (let i = 0; i < at.length; i += 3) {
+      const [x, y, z] = [array[i]!, array[i + 1]!, array[i + 2]!];
+      at[i] = m[0]! * x + m[4]! * y + m[8]! * z + m[12]!;
+      at[i + 1] = m[1]! * x + m[5]! * y + m[9]! * z + m[13]!;
+      at[i + 2] = m[2]! * x + m[6]! * y + m[10]! * z + m[14]!;
+      mark(at[i]!, at[i + 1]!, at[i + 2]!);
+    }
+    // 小三角形有三個角就夠了，大塊的面要鋪滿
+    const index = geometry.index?.array;
+    const total = index ? index.length : count;
+    for (let i = 0; i < total; i += 3) {
+      const a = (index ? index[i]! : i) * 3;
+      const b = (index ? index[i + 1]! : i + 1) * 3;
+      const c = (index ? index[i + 2]! : i + 2) * 3;
+      const [ax, ay, az] = [at[a]!, at[a + 1]!, at[a + 2]!];
+      const [bx, by, bz] = [at[b]!, at[b + 1]!, at[b + 2]!];
+      const [cx, cy, cz] = [at[c]!, at[c + 1]!, at[c + 2]!];
+      if ((ay > NEAR && by > NEAR && cy > NEAR) || (ay < FLAT && by < FLAT && cy < FLAT)) continue;
+      const long = Math.sqrt(Math.max((ax - bx) ** 2 + (az - bz) ** 2, (bx - cx) ** 2 + (bz - cz) ** 2, (cx - ax) ** 2 + (cz - az) ** 2));
       const n = Math.min(80, Math.ceil(long / step));
+      if (n < 2) continue;
       for (let u = 0; u <= n; u++) {
         for (let v = 0; v <= n - u; v++) {
-          const [p, q] = [u / n, v / n];
+          const p = u / n;
+          const q = v / n;
           const r = 1 - p - q;
-          mark(a.x * p + b.x * q + c.x * r, a.y * p + b.y * q + c.y * r, a.z * p + b.z * q + c.z * r);
+          mark(ax * p + bx * q + cx * r, ay * p + by * q + cy * r, az * p + bz * q + cz * r);
         }
       }
     }
-  });
-  return Float32Array.from([...cells.values()].flat());
+  }
+  const prints = Float32Array.from(list);
+  if (key) done.set(key, prints);
+  return prints;
 }
 
 export class Grounding {
@@ -63,7 +90,9 @@ export class Grounding {
   private readonly canvas = document.createElement('canvas');
   private readonly map: THREE.CanvasTexture;
   private readonly image: ImageData;
-  private seen = '';
+  private drawn = false;
+  /** 上次每件家具在哪裡：x、z、有沒有左右翻、轉多少、有沒有擺出來 */
+  private readonly seen: Float32Array;
 
   /** box 是地板的範圍；fixed 是不會搬的（牆、櫃台、機器），movable 是家具 */
   constructor(private readonly box: readonly [number, number, number, number], fixed: readonly THREE.Object3D[], private readonly movable: readonly THREE.Object3D[]) {
@@ -76,6 +105,7 @@ export class Grounding {
     this.fixed = new Float32Array(w * h);
     for (const object of fixed) this.stamp(this.fixed, printsOf(object), object);
     this.prints = movable.map(printsOf);
+    this.seen = new Float32Array(movable.length * 5).fill(NaN);
     this.map = new THREE.CanvasTexture(this.canvas);
     this.map.colorSpace = THREE.SRGBColorSpace;
     this.mesh = new THREE.Mesh(
@@ -105,9 +135,18 @@ export class Grounding {
 
   /** 家具的位置或收起來的樣子變了才重算 */
   update(): void {
-    const now = this.movable.map(({ visible, position, scale, rotation }) => (visible ? `${position.x.toFixed(2)},${position.z.toFixed(2)},${scale.x > 0},${rotation.y.toFixed(1)}` : '')).join('|');
-    if (now === this.seen) return;
-    this.seen = now;
+    const { seen } = this;
+    let moved = false;
+    this.movable.forEach(({ visible, position, scale, rotation }, i) => {
+      const now = visible ? [position.x, position.z, Math.sign(scale.x), rotation.y, 1] : [0, 0, 0, 0, 0];
+      for (let k = 0; k < 5; k++) {
+        if (Math.abs(seen[i * 5 + k]! - now[k]!) < 0.005) continue;
+        seen[i * 5 + k] = now[k]!;
+        moved = true;
+      }
+    });
+    if (!moved && this.drawn) return;
+    this.drawn = true;
     const { width: w, height: h } = this.canvas;
     let grid: Float32Array = this.fixed.slice();
     this.movable.forEach((object, i) => object.visible && this.stamp(grid, this.prints[i]!, object));
@@ -120,18 +159,19 @@ export class Grounding {
   }
 }
 
-/** 往一個方向抹開：每一格換成前後 r 格的平均 */
+/** 往一個方向抹開：每一格換成前後 r 格的平均。邊走邊加新的、減舊的，不用每格重加 */
 function smear(from: Float32Array, w: number, h: number, step: number, r: number): Float32Array {
   const to = new Float32Array(from.length);
   const across = step === 1;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      let sum = 0;
-      for (let k = -r; k <= r; k++) {
-        const [i, j] = across ? [x + k, y] : [x, y + k];
-        if (i >= 0 && j >= 0 && i < w && j < h) sum += from[j * w + i]!;
-      }
-      to[y * w + x] = sum / (r * 2 + 1);
+  const [lines, long, jump] = across ? [h, w, w] : [w, h, 1];
+  for (let line = 0; line < lines; line++) {
+    const start = line * jump;
+    let sum = 0;
+    for (let i = 0; i < Math.min(r, long); i++) sum += from[start + i * step]!;
+    for (let i = 0; i < long; i++) {
+      if (i + r < long) sum += from[start + (i + r) * step]!;
+      to[start + i * step] = sum / (r * 2 + 1);
+      if (i >= r) sum -= from[start + (i - r) * step]!;
     }
   }
   return to;

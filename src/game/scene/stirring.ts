@@ -127,32 +127,37 @@ export function stirUp(kind: string, { name, sale }: { name: string; sale?: { ca
 // ---------- 著色器 ----------
 
 const TIME = { value: 0 };
+/** 併成一塊畫的東西，每一件的位置和動法（batch.ts）：一行六格，前四格是位置，後兩格是動法。單獨畫的 row 是 0，不查表 */
+export const ROWS: { value: THREE.DataTexture } = { value: new THREE.DataTexture(new Float32Array(24), 6, 1, THREE.RGBAFormat, THREE.FloatType) };
 /** 每一格畫面更新一次 */
 export const stirTime = (time: number): void => void (TIME.value = time);
 
 const VERTEX = `attribute vec4 stirAt, stirBy;
+    attribute float row;
+    uniform highp sampler2D uRows;
     uniform float uTime;
     varying vec3 vRipple;
+    mat4 home;
+    vec4 pivot, turn;
     vec3 turnBy(vec3 v, vec3 axis, float a) {
       float c = cos(a), s = sin(a);
       return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
     }
     // 同一種家具擺兩個，動作要錯開
-    float stirPhase() { return fract(dot(stirAt.xyz, vec3(7.13, 3.71, 5.39)) + dot(modelMatrix[3].xz, vec2(0.37, 0.61))) * 6.2832; }
+    float stirPhase() { return fract(dot(pivot.xyz, vec3(7.13, 3.71, 5.39)) + dot((modelMatrix * home[3]).xz, vec2(0.37, 0.61))) * 6.2832; }
     vec3 stirTurn(vec3 v) {
-      float act = stirAt.w, t = uTime * stirBy.w;
-      if (act < 2.5) return turnBy(v, normalize(stirBy.xyz), t);
-      if (act < 3.5) return turnBy(v, normalize(stirBy.xyz), sin(t + stirPhase()) * length(stirBy.xyz));
-      if (act > 6.5 && act < 7.5) {
-        float a = t + stirPhase();
-        return turnBy(v, vec3(0.0, 1.0, 0.0), atan(sin(a) * stirBy.z, cos(a) * stirBy.x));
-      }
-      return v;
+      float act = pivot.w, t = uTime * turn.w;
+      vec3 axis = act < 3.5 ? normalize(turn.xyz) : vec3(0.0, 1.0, 0.0);
+      float angle = 0.0;
+      if (act < 2.5) angle = t;
+      else if (act < 3.5) angle = sin(t + stirPhase()) * length(turn.xyz);
+      else if (act > 6.5 && act < 7.5) angle = atan(sin(t + stirPhase()) * turn.z, cos(t + stirPhase()) * turn.x);
+      return turnBy(v, axis, angle);
     }
     vec3 stirred(vec3 p) {
-      float act = stirAt.w, t = uTime * stirBy.w;
+      float act = pivot.w, t = uTime * turn.w;
       if (act < 1.5) return p;
-      vec3 at = stirAt.xyz, by = stirBy.xyz, v = p - at;
+      vec3 at = pivot.xyz, by = turn.xyz, v = p - at;
       float phase = stirPhase();
       if (act < 3.5) return at + stirTurn(v);
       if (act < 4.5) {
@@ -182,7 +187,17 @@ const VERTEX = `attribute vec4 stirAt, stirBy;
       return p + by * sin(t + phase);
     }
     void main() {
-      vRipple = stirAt.w > 8.5 && stirAt.w < 9.5 ? vec3(position.xz - stirAt.xz, stirBy.x) : vec3(0.0);`;
+      int line = int(row + 0.5);
+      if (line == 0) {
+        home = mat4(1.0);
+        pivot = stirAt;
+        turn = stirBy;
+      } else {
+        home = mat4(texelFetch(uRows, ivec2(0, line), 0), texelFetch(uRows, ivec2(1, line), 0), texelFetch(uRows, ivec2(2, line), 0), texelFetch(uRows, ivec2(3, line), 0));
+        pivot = texelFetch(uRows, ivec2(4, line), 0);
+        turn = texelFetch(uRows, ivec2(5, line), 0);
+      }
+      vRipple = pivot.w > 8.5 && pivot.w < 9.5 ? vec3(position.xz - pivot.xz, turn.x) : vec3(0.0);`;
 
 type Shader = Parameters<THREE.Material['onBeforeCompile']>[0];
 const swap = (source: string, at: string, text: string): string => {
@@ -192,9 +207,10 @@ const swap = (source: string, at: string, text: string): string => {
 /** 讓一種材質看得懂零件的動法 */
 export function stirShader(shader: Shader): void {
   shader.uniforms.uTime = TIME;
+  shader.uniforms.uRows = ROWS;
   shader.vertexShader = swap(shader.vertexShader, 'void main() {', VERTEX);
-  shader.vertexShader = swap(shader.vertexShader, '#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (stirAt.w > 1.5) objectNormal = stirTurn(objectNormal);');
-  shader.vertexShader = swap(shader.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\ntransformed = stirred(transformed);');
+  shader.vertexShader = swap(shader.vertexShader, '#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (pivot.w > 1.5) objectNormal = stirTurn(objectNormal);\nobjectNormal = mat3(home) * objectNormal;');
+  shader.vertexShader = swap(shader.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\ntransformed = (home * vec4(stirred(transformed), 1.0)).xyz;');
   shader.fragmentShader = swap(shader.fragmentShader, 'void main() {', 'uniform float uTime;\nvarying vec3 vRipple;\nvoid main() {');
   shader.fragmentShader = swap(shader.fragmentShader, '#include <opaque_fragment>', `
       if (vRipple.z > 0.0) {

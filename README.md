@@ -116,6 +116,10 @@ npm run dev
 | `src/game/scene/stirring.ts` | 小家具自己會動：指針、魚、噴泉、唱片、燭火；全在顯示卡上算，不加重手機負擔 |
 | `src/game/scene/surfaces.ts`、`ground.ts` | 店面的質感：磚牆、木板、磁磚、灰泥、玻璃，和地板的縫、木紋、反光、地毯織紋 |
 | `src/game/scene/grounding.ts` | 家具、櫃台和機器底下的柔和陰影（整間店共用一張小貼圖，家具搬動才重算） |
+| `src/game/scene/models.ts` | 做好的家具、機器和用過的杯盤先留著，搬家具或重組店面時直接拿來用，不用重做 |
+| `src/game/scene/batch.ts` | 把店裡的家具、店面和街景併成幾次畫完；會動的家具照樣會動 |
+| `src/game/scene/bones.ts` | 所有人的骨架放在同一張表裡，一次交給顯示卡 |
+| `src/game/scene/ties.ts` | 兩塊不同顏色落在同一個平面時，小的那塊浮起來一公釐，畫面才不會閃 |
 | `src/game/passersby.ts` | 路過的客人每天怎麼搭配（臉、髮型、髮色、膚色、身材、衣服、配件） |
 | `src/sound.ts` | 用程式合成的音樂和音效（公版曲），沒有音檔 |
 | `src/game/nav.ts` | 找路：人物繞開家具走，也用來檢查座位走不走得到 |

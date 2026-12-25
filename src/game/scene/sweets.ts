@@ -356,7 +356,7 @@ export const SWEET_MODELS: Record<SweetKind, Build> = {
     s.tube(0.84, 0.84, 0.12, WHITE, { at: [0, 1.46, 0] }, 32);
     // 條紋尖頂：一圈由外往內縮的扇片
     for (const [y, r] of [[1.56, 0.78], [1.66, 0.6], [1.76, 0.42], [1.86, 0.24]] as const) {
-      ring(16, (a, i) => s.box(0.2, 0.12, r * 0.42, i % 2 ? RED : WHITE, { at: [Math.cos(a) * r, y, Math.sin(a) * r], rot: [0, Math.PI / 2 - a, 0] }, 0.01));
+      ring(16, (a, i) => s.box(Math.min(0.2, r * 0.41), 0.12, r * 0.42, i % 2 ? RED : WHITE, { at: [Math.cos(a) * r, y, Math.sin(a) * r], rot: [0, Math.PI / 2 - a, 0] }, 0.01));
       s.tube(r * 0.82, r, 0.1, '#ff7f99', { at: [0, y, 0] }, 24);
     }
     ring(16, (a, i) => s.ball(0.1, 0.09, 0.04, i % 2 ? RED : '#ffd23f', { at: [Math.cos(a) * 0.84, 1.46, Math.sin(a) * 0.84], rot: [0, Math.PI / 2 - a, 0] }, 10));

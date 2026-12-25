@@ -77,6 +77,7 @@ import { HAND, Shape, paint, picture, type Draw, type Vec } from './shape.ts';
 import { built, furnish } from './stuff.ts';
 import { groundMaterial } from './ground.ts';
 import { stirUp, stirring } from './stirring.ts';
+import { settleTies } from './ties.ts';
 
 const WOOD = '#a65a2e';
 const WOOD_LIGHT = '#e0984f';
@@ -138,6 +139,7 @@ export function buildRoom(layout: Layout, decorId: DecorId, view: (night: boolea
     bulbs.put(bulb, place);
   }
 
+  settleTies([...fixed.pieces, ...bulbs.pieces, ...fire.pieces]);
   const windows = (night: boolean) => new THREE.Group().add(...windowsOf(layout).map((x) => windowView(x, decor.window, view(night))));
   const views = { day: windows(false), night: windows(true) };
   root.add(
@@ -382,6 +384,8 @@ export function itemObject({ kind }: Pick<Item, 'kind'>, index: number, theme: T
     const extra = new Shape();
     const move = new Shape();
     MODELS[kind](s, light, extra, move);
+    // 發亮的、玻璃的和一般的零件分開畫，重疊的面要一起找
+    settleTies([...s.pieces, ...light.pieces, ...extra.pieces]);
     stirUp(kind, KINDS[kind], s, light);
     if (!light.empty) group.add(new THREE.Mesh(light.geometry(), glow));
     const deco = extra.empty ? null : furnish(extra, KINDS[kind]);

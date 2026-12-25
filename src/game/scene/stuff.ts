@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Category, Furniture } from '../furniture.ts';
 import { Shape, glass, solid } from './shape.ts';
 import { SURFACES, type Surface } from './surfaces.ts';
+import { settleTies } from './ties.ts';
 
 /** 零件是用什麼形狀做的；size 是寬高深，soft 是邊角磨圓多少 */
 export interface Made {
@@ -86,6 +87,7 @@ const FINE = 0.3;
 
 /** 把一件家具做出來：看得出布紋、金屬會亮，玻璃另外畫一層透明的 */
 export function furnish(shape: Shape, item: Pick<Furniture, 'name' | 'sale' | 'height'>): THREE.Object3D {
+  settleTies(shape.pieces);
   const kinds = sortOut(shape.pieces, item);
   const cloth = STUFF.cloth + (item.height < 0.75 ? FINE : 0);
   const [body, clear] = [new Shape(), new Shape()];

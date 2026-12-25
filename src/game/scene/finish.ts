@@ -75,6 +75,13 @@ export function insert(source: string, at: string, text: string): string {
   return source.replace(at, () => text);
 }
 
+// 吊燈白天是關的，關著的燈不用算；晚上照舊
+THREE.ShaderChunk.lights_fragment_begin = insert(
+  insert(THREE.ShaderChunk.lights_fragment_begin!, 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'if ( pointLight.color != vec3( 0.0 ) ) {\n\t\tgetPointLightInfo( pointLight, geometryPosition, directLight );'),
+  'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );',
+  'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );\n\t\t}',
+);
+
 export type PersonPart = 'face' | 'hair' | 'body' | 'wig' | 'made';
 export interface Finish {
   part: PersonPart;
@@ -93,6 +100,19 @@ const vec3 = (color: string): THREE.Vector3 => {
   const { r, g, b } = new THREE.Color(color);
   return new THREE.Vector3(r, g, b);
 };
+
+/** 邊緣是用貼圖剪出來的（頭髮、蕾絲、有花邊的地毯）：交給顯示卡的反鋸齒，邊才會柔。透明度只拿來算邊，不能讓畫布變透明 */
+const SOFT = { alphaToCoverage: true, blending: THREE.CustomBlending };
+export const CUTOUT = { ...SOFT, alphaTest: 0.4, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor };
+/** 拍去背照片時底是透明的，柔邊會多一圈白，先關掉；回傳的函式會恢復 */
+export function hardEdges(root: THREE.Object3D): () => void {
+  const list = new Set<THREE.Material>();
+  root.traverse((part) => {
+    if (part instanceof THREE.Mesh && part.material.alphaToCoverage) list.add(part.material);
+  });
+  for (const material of list) Object.assign(material, { alphaToCoverage: false, blending: THREE.NormalBlending });
+  return () => list.forEach((material) => Object.assign(material, SOFT));
+}
 
 /** 人物的材質：part 決定是哪個部位，同一個部位的程式大家共用，差別都放在 uniform */
 export function personMaterial(options: Record<string, unknown>, { part, tone = [1, 1, 1], dye = '#ffffff', fabric = 'cotton', bare = '#000000', bangs = true }: Finish): THREE.Material {
@@ -412,7 +432,9 @@ export function solidMaterial(look: Look = 'solid', eaten?: Eaten): THREE.Materi
   material.onBeforeCompile = (shader: Shader) => {
     shader.uniforms.uDetail = DETAIL;
     if (look === 'solid' || look === 'glass') stirShader(shader);
-    shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'varying vec3 vWorld;\nvoid main() {\n vWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
+    const rows = look === 'solid' || look === 'glass';
+    shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'varying vec3 vWorld;\nvoid main() {');
+    shader.vertexShader = insert(shader.vertexShader, '#include <begin_vertex>', `vWorld = (modelMatrix * ${rows ? 'home * ' : ''}vec4(position, 1.0)).xyz;\n#include <begin_vertex>`);
     if (look === 'solid') shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'attribute float stuff;\nvarying float vStuff;\nvarying vec3 vHere;\nvoid main() {\n vHere = position; vStuff = stuff;');
     else shader.vertexShader = insert(shader.vertexShader, 'void main() {', `varying vec3 vHere;${look === 'fur' ? '\nattribute float fur;\nvarying float vFur;\nvarying vec3 vGrow;' : ''}\nvoid main() {\n vHere = position;${look === 'fur' ? '\n vFur = fur; vGrow = normal;' : ''}`);
     let out = insert(shader.fragmentShader, 'void main() {', 'uniform sampler2D uDetail;\nvarying vec3 vWorld;\nvoid main() {');

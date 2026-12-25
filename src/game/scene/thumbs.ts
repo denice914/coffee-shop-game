@@ -13,6 +13,7 @@ import { LOCAL_IDS, LONG_HAIR, SHORT_HAIRS, type LocalId } from '../locals.ts';
 import { Pet } from './pets.ts';
 import type { AccessoryId, HairId, Look } from '../outfits.ts';
 import { accessoryShape } from './accessories.ts';
+import { hardEdges } from './finish.ts';
 import { Person } from './people.ts';
 import type { Theme } from './place.ts';
 import type { DecorId } from '../decors.ts';
@@ -58,7 +59,9 @@ function shoot(object: THREE.Object3D, [cx, cy, cz]: Vec, radius: number, angle:
   camera.position.set(cx + Math.sin(0.45) * Math.cos(angle) * distance, cy + Math.sin(angle) * distance, cz + Math.cos(0.45) * Math.cos(angle) * distance);
   camera.lookAt(new THREE.Vector3(cx, cy, cz));
   scene.add(object);
+  const restore = hardEdges(object);
   renderer.render(scene, camera);
+  restore();
   const photo = renderer.domElement.toDataURL();
   scene.remove(object);
   if (object instanceof Person) {

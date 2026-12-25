@@ -117,14 +117,20 @@ function streets(s: Shape, shop: Layout, dx: number, dz: number): void {
 function block(s: Shape, x0: number, x1: number, z0: number, z1: number, shop?: Layout): void {
   const [w, d, x, z] = [x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2];
   s.box(w, 0.1, d, CURB, { at: [x, GROUND - 0.1, z] }, 0);
-  s.box(w - 0.3, 0.11, d - 0.3, '#d9b6a0', { at: [x, GROUND - 0.1, z] }, 0);
-  // 鋪面只畫看得到的範圍
-  const tile = 0.8;
-  for (let a = Math.max(x0, -10) + 0.3; a < Math.min(x1, 33) - 0.3; a += tile) {
-    for (let b = Math.max(z0, -8.2) + 0.3; b < Math.min(z1, 14) - 0.3; b += tile) {
-      if (shop && a > 0 && b > (a > shop.width ? shop.terrace?.[1] ?? 99 : 0) && a < shop.outer - tile && b < shop.depth - tile) continue;
-      const pick = Math.abs(Math.round(a / tile) * 3 + Math.round(b / tile) * 5) % 4;
-      s.box(tile - 0.06, 0.012, tile - 0.06, ['#f4dcc4', '#ecd0b6', '#f7e4cf', '#eac7b2'][pick]!, { at: [a + tile / 2, GROUND + 0.005, b + tile / 2] }, 0);
+  // 路緣以內只有一片：做成薄板的話，側面細得不到一個畫素，遠看會變成一排黑點
+  s.add(new THREE.PlaneGeometry(w - 0.3, d - 0.3), '#d9b6a0', { at: [x, GROUND + 0.01, z], rot: [-Math.PI / 2, 0, 0] });
+  // 磚的大小微調到剛好鋪滿，不會凸出路邊；只畫看得到的範圍
+  const [columns, rows] = [Math.round((w - 0.6) / 0.8), Math.round((d - 0.6) / 0.8)];
+  const [tw, td] = [(w - 0.6) / columns, (d - 0.6) / rows];
+  for (let i = 0; i < columns; i++) {
+    const a = x0 + 0.3 + i * tw;
+    if (a < -15 || a > 36) continue;
+    for (let k = 0; k < rows; k++) {
+      const b = z0 + 0.3 + k * td;
+      if (b < -9 || b > 24) continue;
+      if (shop && a > 0 && b > (a > shop.width ? shop.terrace?.[1] ?? 99 : 0) && a < shop.outer - tw && b < shop.depth - td) continue;
+      // 只看得到上面，畫一片就好
+      s.add(new THREE.PlaneGeometry(tw - 0.06, td - 0.06), ['#f4dcc4', '#ecd0b6', '#f7e4cf', '#eac7b2'][(i * 3 + k * 5) % 4]!, { at: [a + tw / 2, GROUND + 0.017, b + td / 2], rot: [-Math.PI / 2, 0, 0] });
     }
   }
 }

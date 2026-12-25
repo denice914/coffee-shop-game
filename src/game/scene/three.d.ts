@@ -26,18 +26,19 @@ declare module 'three' {
   export class Vector2 { constructor(x?: number, y?: number); x: number; y: number; set(x: number, y: number): this }
   export class Euler { constructor(x?: number, y?: number, z?: number); order: string; setFromQuaternion(q: Quaternion): this; x: number; y: number; z: number; set(x: number, y: number, z: number): this }
   export class Quaternion { copy(q: Quaternion): this; slerp(q: Quaternion, t: number): this; setFromEuler(e: Euler): this; setFromAxisAngle(axis: Vector3, angle: number): this; setFromUnitVectors(from: Vector3, to: Vector3): this; premultiply(q: Quaternion): this }
-  export class Matrix4 { copy(m: Matrix4): this; invert(): this; multiplyMatrices(a: Matrix4, b: Matrix4): this; makeTranslation(x: number, y: number, z: number): this; compose(p: Vector3, q: Quaternion, s: Vector3): this; scale(s: Vector3): this }
+  export class Matrix4 { elements: number[]; copy(m: Matrix4): this; invert(): this; multiplyMatrices(a: Matrix4, b: Matrix4): this; makeTranslation(x: number, y: number, z: number): this; compose(p: Vector3, q: Quaternion, s: Vector3): this; scale(s: Vector3): this }
   export class Color { getHexString(): string; constructor(c?: string | number); r: number; g: number; b: number; set(c: string | number): this; lerp(c: Color, t: number): this; getHex(): number }
   export class Box3 { constructor(min?: Vector3, max?: Vector3); min: Vector3; max: Vector3 }
   export class Ray { intersectBox(box: Box3, target: Vector3): Vector3 | null; origin: Vector3; direction: Vector3 }
   export class Raycaster { ray: Ray; setFromCamera(p: Vector2, camera: Camera): void }
 
-  export class BufferAttribute { constructor(a: ArrayLike<number>, size: number, normalized?: boolean); count: number; array: ArrayLike<number>; needsUpdate: boolean; getY(i: number): number }
+  export class BufferAttribute { constructor(a: ArrayLike<number>, size: number, normalized?: boolean); count: number; itemSize: number; array: ArrayLike<number> & Iterable<number>; needsUpdate: boolean; getY(i: number): number }
   export class Float32BufferAttribute extends BufferAttribute { constructor(a: ArrayLike<number>, size: number) }
   export class Vector4 { constructor(x?: number, y?: number, z?: number, w?: number); x: number; y: number; z: number; w: number; set(x: number, y: number, z: number, w: number): this }
   export class BufferGeometry {
+    type: string;
     userData: Record<string, unknown>;
-    index: unknown;
+    index: BufferAttribute | null;
     parameters?: unknown;
     groups?: { start: number; count: number }[];
     attributes: Record<string, BufferAttribute>;
@@ -59,7 +60,7 @@ declare module 'three' {
     computeBoundingBox(): void;
   }
   export class Sphere { constructor(center?: Vector3, radius?: number); center: Vector3; radius: number; clone(): Sphere }
-  export class BoxGeometry extends BufferGeometry { constructor(w: number, h: number, d: number) }
+  export class BoxGeometry extends BufferGeometry { constructor(w: number, h: number, d: number, wide?: number, high?: number, deep?: number) }
   export class PlaneGeometry extends BufferGeometry { constructor(w: number, h: number) }
   export class CircleGeometry extends BufferGeometry { constructor(r: number, seg?: number) }
   export class SphereGeometry extends BufferGeometry {
@@ -89,10 +90,11 @@ declare module 'three' {
   }
   export class ExtrudeGeometry extends BufferGeometry { constructor(shape: Shape, options: Params) }
 
-  export class Texture { wrapS: number; wrapT: number; colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean; flipY: boolean; image: CanvasImageSource; repeat: Vector2; offset: Vector2; dispose(): void }
+  export class DataTexture extends Texture { constructor(data: ArrayLike<number>, w: number, h: number, format: unknown, type: unknown) }
+  export class Texture { constructor(image?: CanvasImageSource); wrapS: number; wrapT: number; colorSpace: string; anisotropy: number; minFilter: number; magFilter: number; needsUpdate: boolean; flipY: boolean; image: CanvasImageSource; repeat: Vector2; offset: Vector2; dispose(): void }
   export class TextureLoader { loadAsync(url: string): Promise<Texture> }
   export class CanvasTexture extends Texture { constructor(c: HTMLCanvasElement) }
-  export class Material { onBeforeCompile: (shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, { value: unknown }> }) => void; customProgramCacheKey: () => string; opacity: number; emissiveIntensity: number; map?: Texture | null; emissiveMap?: Texture | null; emissive?: Color; color?: Color; dispose(): void }
+  export class Material { alphaToCoverage: boolean; onBeforeCompile: (shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, { value: unknown }> }) => void; customProgramCacheKey: () => string; opacity: number; emissiveIntensity: number; map?: Texture | null; emissiveMap?: Texture | null; emissive?: Color; color?: Color; dispose(): void }
   type Params = Record<string, unknown>;
   export class MeshBasicMaterial extends Material { constructor(p?: Params) }
   export class MeshStandardMaterial extends Material { constructor(p?: Params) }
@@ -102,6 +104,7 @@ declare module 'three' {
 
   export class Object3D {
     parent: Object3D | null;
+    matrixAutoUpdate: boolean; updateMatrix(): void; layers: { mask: number };
     removeFromParent(): this;
     clear(): this;
     position: Vector3; rotation: Euler; quaternion: Quaternion; scale: Vector3; visible: boolean; matrixWorld: Matrix4; children: Object3D[];
@@ -118,15 +121,19 @@ declare module 'three' {
   export class Group extends Object3D {}
   export class Points extends Object3D { constructor(g: BufferGeometry, m: Material); geometry: BufferGeometry; material: Material }
   export class LineSegments extends Object3D { constructor(g: BufferGeometry, m: Material); geometry: BufferGeometry; material: Material }
-  export class Mesh extends Object3D { constructor(g: BufferGeometry, m: Material); geometry: BufferGeometry; material: Material }
+  export class Mesh extends Object3D { constructor(g: BufferGeometry, m: Material); geometry: BufferGeometry; material: Material; customDepthMaterial?: Material }
+  export class MeshDepthMaterial extends Material { constructor() }
+  export const RGBAFormat: unique symbol;
+  export const FloatType: unique symbol;
   export class InstancedMesh extends Mesh { constructor(g: BufferGeometry, m: Material, count: number); instanceMatrix: BufferAttribute; setMatrixAt(i: number, m: Matrix4): void; setColorAt(i: number, c: Color): void; dispose(): void }
   export class Bone extends Object3D {}
-  export class Skeleton { constructor(bones: Bone[], inverses?: Matrix4[]); dispose(): void }
+  export class Skeleton { constructor(bones: Bone[], inverses?: Matrix4[]); bones: Bone[]; boneMatrices: Float32Array; dispose(): void }
   export class SkinnedMesh extends Mesh { skeleton: Skeleton; morphTargetInfluences?: number[]; boundingSphere: Sphere | null; bind(s: Skeleton, m?: Matrix4): void }
-  export class Scene extends Object3D { background: Color | Texture | null; environment: Texture | null; environmentIntensity: number }
+  export class Scene extends Object3D { background: Color | Texture | null; environment: Texture | null; environmentIntensity: number; onBeforeRender: () => void }
   export class Camera extends Object3D {}
   export class PerspectiveCamera extends Camera {
     constructor(fov: number, aspect: number, near: number, far: number);
+    near: number;
     aspect: number;
     fov: number;
     far: number;
@@ -151,6 +158,7 @@ declare module 'three' {
     toneMapping: number;
     toneMappingExposure: number;
     info: { render: { calls: number; triangles: number } };
+    debug: { checkShaderErrors: boolean };
     setPixelRatio(r: number): void;
     setSize(w: number, h: number, style?: boolean): void;
     render(s: Scene, c: Camera): void;
@@ -163,6 +171,10 @@ declare module 'three' {
   export const BackSide: number;
   export const DoubleSide: number;
   export const AdditiveBlending: number;
+  export const NormalBlending: number;
+  export const CustomBlending: number;
+  export const OneFactor: number;
+  export const ZeroFactor: number;
   export const PCFSoftShadowMap: number;
   export const PCFShadowMap: number;
   export const CustomToneMapping: number;
