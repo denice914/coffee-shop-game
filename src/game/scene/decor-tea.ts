@@ -73,7 +73,7 @@ export const TEA_DECOR: Decor = {
     s.box(0.7, 0.08, depth + 0.3, TIMBER, { at: [-0.05, WALL - 0.08, depth / 2] }, 0.02);
     along(-0.1, depth + 0.1, 0.2, (z) => s.tube(0.1, 0.1, 0.72, TILE, { at: [-0.41, WALL + 0.02, z], rot: [0, 0, -(Math.PI / 2 - 0.25)] }, 8));
     // 門口的藍色布簾和兩旁的竹子
-    for (let i = 0; i < 3; i++) s.box(0.03, 0.62, 0.46, INDIGO, { at: [0.16, 1.68, DOOR_FROM + 0.27 + i * 0.48] }, 0.01).box(0.035, 0.1, 0.1, WHITE, { at: [0.16, 1.95, DOOR_FROM + 0.27 + i * 0.48] }, 0.03);
+    for (let i = 0; i < 3; i++) s.stir({ act: 'hang', at: [0.16, 2.3, DOOR_FROM + 0.05 + i * 0.48], axis: [0.07, 0, 0.02], rate: 1.3 }, () => s.box(0.03, 0.62, 0.46, INDIGO, { at: [0.16, 1.68, DOOR_FROM + 0.27 + i * 0.48] }, 0.01).box(0.035, 0.1, 0.1, WHITE, { at: [0.16, 1.95, DOOR_FROM + 0.27 + i * 0.48] }, 0.03));
     s.tube(0.025, 0.025, 1.55, TIMBER, { at: [0.16, 2.3, DOOR_FROM - 0.03], rot: [Math.PI / 2, 0, 0] }, 6);
     for (const z of [DOOR_FROM - 0.2, DOOR_TO + 0.2]) {
       s.tube(0.04, 0.04, 2.4, '#7fb24e', { at: [0.25, 0, z] }, 8);

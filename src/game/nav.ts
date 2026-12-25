@@ -39,9 +39,16 @@ export function buildNav(width: number, depth: number, boxes: Box[]): Nav {
 const center = ({ cols }: Nav, i: number): Point => ({ x: ((i % cols) + 0.5) * CELL, y: (Math.floor(i / cols) + 0.5) * CELL });
 
 /** 人的中心可不可以在這個點 */
-export function isFree({ width, depth, solids }: Nav, { x, y }: Point): boolean {
+export const isFree = (nav: Nav, { x, y }: Point): boolean => open(nav, x, y);
+
+/** 找一條路會問好幾千次，所以寫成最省的樣子 */
+function open({ width, depth, solids }: Nav, x: number, y: number): boolean {
   if (x < BODY / 2 || y < BODY / 2 || x > width - BODY / 2 || y > depth - BODY / 2) return false;
-  return !solids.some(([x0, y0, x1, y1]) => x > x0 && x < x1 && y > y0 && y < y1);
+  for (let i = 0; i < solids.length; i++) {
+    const s = solids[i]!;
+    if (x > s[0] && x < s[2] && y > s[1] && y < s[3]) return false;
+  }
+  return true;
 }
 
 /** 離這個點最近、中間沒有東西擋住的格子；附近都不能走就回傳 -1。 */
@@ -75,15 +82,17 @@ function anyCellNear(nav: Nav, { x, y }: Point): number {
 }
 
 /** 相鄰的格子和距離。斜走時兩邊都要是空的，才不會切過家具的角。 */
-function* neighbours({ cols, rows, blocked }: Nav, cell: number): Generator<[number, number]> {
+function eachNeighbour({ cols, rows, blocked }: Nav, cell: number, visit: (next: number, distance: number) => void): void {
   const x = cell % cols;
   const y = Math.floor(cell / cols);
-  const open = (i: number, j: number) => i >= 0 && j >= 0 && i < cols && j < rows && !blocked[j * cols + i];
   for (let dy = -1; dy <= 1; dy++) {
+    const j = y + dy;
+    if (j < 0 || j >= rows) continue;
     for (let dx = -1; dx <= 1; dx++) {
-      if ((!dx && !dy) || !open(x + dx, y + dy)) continue;
-      if (dx && dy && !(open(x + dx, y) && open(x, y + dy))) continue;
-      yield [(y + dy) * cols + x + dx, dx && dy ? Math.SQRT2 : 1];
+      const i = x + dx;
+      if ((!dx && !dy) || i < 0 || i >= cols || blocked[j * cols + i]) continue;
+      if (dx && dy && (blocked[y * cols + i] || blocked[j * cols + x])) continue;
+      visit(j * cols + i, dx && dy ? Math.SQRT2 : 1);
     }
   }
 }
@@ -95,11 +104,11 @@ function flood(nav: Nav, start: Point): Uint8Array {
   const stack = first < 0 ? [] : [first];
   if (first >= 0) seen[first] = 1;
   while (stack.length > 0) {
-    for (const [next] of neighbours(nav, stack.pop()!)) {
-      if (seen[next]) continue;
+    eachNeighbour(nav, stack.pop()!, (next) => {
+      if (seen[next]) return;
       seen[next] = 1;
       stack.push(next);
-    }
+    });
   }
   return seen;
 }
@@ -144,7 +153,13 @@ export function findPath(nav: Nav, from: Point, targets: Point[]): Point[] {
   if (start < 0 || goals.size === 0) return [targets[0]!];
 
   const ends = [...goals.keys()].map((cell) => [cell % nav.cols, Math.floor(cell / nav.cols)] as const);
-  const guess = (cell: number) => Math.min(...ends.map(([x, y]) => Math.hypot(x - (cell % nav.cols), y - Math.floor(cell / nav.cols))));
+  const guess = (cell: number) => {
+    const x = cell % nav.cols;
+    const y = Math.floor(cell / nav.cols);
+    let least = Infinity;
+    for (const end of ends) least = Math.min(least, Math.hypot(end[0] - x, end[1] - y));
+    return least;
+  };
   const cost = new Float32Array(nav.blocked.length).fill(Infinity);
   const parent = new Int32Array(nav.blocked.length).fill(-1);
   const heap = new Heap();
@@ -158,13 +173,13 @@ export function findPath(nav: Nav, from: Point, targets: Point[]): Point[] {
       for (let c = parent[cell]!; c >= 0; c = parent[c]!) path.push(center(nav, c));
       return straighten(nav, from, path.reverse());
     }
-    for (const [next, distance] of neighbours(nav, cell)) {
+    eachNeighbour(nav, cell, (next, distance) => {
       const total = cost[cell]! + distance;
-      if (total >= cost[next]! - 1e-4) continue;
+      if (total >= cost[next]! - 1e-4) return;
       cost[next] = total;
       parent[next] = cell;
       heap.push(next, total + guess(next));
-    }
+    });
   }
   return [targets[0]!];
 }
@@ -187,7 +202,7 @@ function clearLine(nav: Nav, a: Point, b: Point): boolean {
   const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.08);
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    if (!isFree(nav, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })) return false;
+    if (!open(nav, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false;
   }
   return true;
 }

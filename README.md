@@ -118,6 +118,15 @@ npm run dev
 | `src/game/scene/grounding.ts` | 家具、櫃台和機器底下的柔和陰影（整間店共用一張小貼圖，家具搬動才重算） |
 | `src/game/scene/models.ts` | 做好的家具、機器和用過的杯盤先留著，搬家具或重組店面時直接拿來用，不用重做 |
 | `src/game/scene/batch.ts` | 把店裡的家具、店面和街景併成幾次畫完；會動的家具照樣會動 |
+| `src/game/scene/street.ts` | 店外走路的人：散步、遛狗、趕上班、看櫥窗，和離開店裡走遠的客人；手機跑不動時自動變少 |
+| `src/game/scene/traffic.ts` | 車子：輪子會轉、等紅綠燈、讓行人過斑馬線、晚上開車燈 |
+| `src/game/scene/deliveries.ts`、`deliverers.ts` | 外送員騎車來拿外送箱、送貨車隔天早上卸貨，和這兩個人的制服 |
+| `src/game/scene/wildlife.ts`、`beach.ts` | 街上的鴿子和麻雀、海邊的海鷗和螃蟹；海邊丟球和潑水的人 |
+| `src/game/scene/belongings.ts` | 客人的包包、外套和小東西：坐下時放好，離開時帶走 |
+| `src/game/scene/wisps.ts` | 熱飲和剛出爐的點心冒的煙；布丁抖、飲料晃、冰淇淋變軟寫在 `food.ts` |
+| `src/game/scene/drapes.ts` | 窗簾：每一款裝潢的剪裁都不一樣，會被風吹動 |
+| `src/game/scene/still.ts` | 固定不動的東西不用每一格重算；自己會動的（車、船、鳥）用 `moving()` 註明 |
+| `src/game/scene/shades.ts` | 所有人投在地上的影子一次畫完 |
 | `src/game/scene/bones.ts` | 所有人的骨架放在同一張表裡，一次交給顯示卡 |
 | `src/game/scene/ties.ts` | 兩塊不同顏色落在同一個平面時，小的那塊浮起來一公釐，畫面才不會閃 |
 | `src/game/passersby.ts` | 路過的客人每天怎麼搭配（臉、髮型、髮色、膚色、身材、衣服、配件） |

@@ -127,8 +127,25 @@ export function stirUp(kind: string, { name, sale }: { name: string; sale?: { ca
 // ---------- 著色器 ----------
 
 const TIME = { value: 0 };
-/** 併成一塊畫的東西，每一件的位置和動法（batch.ts）：一行六格，前四格是位置，後兩格是動法。單獨畫的 row 是 0，不查表 */
-export const ROWS: { value: THREE.DataTexture } = { value: new THREE.DataTexture(new Float32Array(24), 6, 1, THREE.RGBAFormat, THREE.FloatType) };
+/** 併成一塊畫的東西，每一件的位置和動法（batch.ts）：一行七格，前四格是位置，中間兩格是動法，最後一格是被人碰到的樣子。單獨畫的 row 是 0，不查表 */
+export const ROWS: { value: THREE.DataTexture } = { value: new THREE.DataTexture(new Float32Array(28), 7, 1, THREE.RGBAFormat, THREE.FloatType) };
+/** 被人碰到的家具：feel 是（沙發凹下去多少、對面的椅子凹多少、對面的椅子拉開多少、葉子晃多大）。
+    座位和椅子在模型裡的位置每一種都一樣（seats.ts）；椅子拉開是負的代表整張餐椅，不是圓凳。
+    自己坐的餐椅也會拉開：第一個數字的整數部分是拉開幾公釐 */
+export const FELT = `vec3 felt(vec3 p, vec4 feel) {
+      if (feel == vec4(0.0)) return p;
+      vec3 q = p;
+      float soft = smoothstep(0.27, 0.42, p.y) * (1.0 - smoothstep(0.54, 0.62, p.y));
+      float drawn = floor(feel.x) * 0.001;
+      if (drawn > 0.0 && p.x < -0.53 && p.y > 0.05) q.x -= drawn;
+      q.y -= fract(feel.x) * soft * (1.0 - smoothstep(0.35, 1.0, length((p.xz - vec2(-0.97, 0.0)) / vec2(0.42, 0.4))));
+      q.y -= feel.y * soft * (1.0 - smoothstep(0.35, 1.0, length((p.xz - vec2(0.73, 0.14)) / vec2(0.3, 0.3))));
+      if (feel.z != 0.0 && p.y > 0.05) {
+        bool chair = feel.z < 0.0 ? p.x > 0.365 && (p.y < 0.56 || p.x > 0.55) : p.x > 0.472 && p.y < 0.56;
+        if (chair) q.x += abs(feel.z);
+      }
+      return q;
+    }`;
 /** 每一格畫面更新一次 */
 export const stirTime = (time: number): void => void (TIME.value = time);
 
@@ -138,7 +155,8 @@ const VERTEX = `attribute vec4 stirAt, stirBy;
     uniform float uTime;
     varying vec3 vRipple;
     mat4 home;
-    vec4 pivot, turn;
+    vec4 pivot, turn, feel;
+    ${FELT}
     vec3 turnBy(vec3 v, vec3 axis, float a) {
       float c = cos(a), s = sin(a);
       return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
@@ -162,7 +180,9 @@ const VERTEX = `attribute vec4 stirAt, stirBy;
       if (act < 3.5) return at + stirTurn(v);
       if (act < 4.5) {
         float k = max(0.0, v.y);
-        return p + by * k * k * (sin(t + phase + v.y * 0.8) + 0.35 * sin(t * 2.3 + phase * 1.7 + p.x * 3.0));
+        // 有人擦過去：葉子跟著晃好幾下
+        float brush = feel.w * sin(uTime * 13.0 + p.x * 4.0 + p.y * 2.0);
+        return p + by * k * k * (sin(t + phase + v.y * 0.8) + 0.35 * sin(t * 2.3 + phase * 1.7 + p.x * 3.0) + brush);
       }
       if (act < 5.5) {
         float k = max(0.0, -v.y);
@@ -190,12 +210,14 @@ const VERTEX = `attribute vec4 stirAt, stirBy;
       int line = int(row + 0.5);
       if (line == 0) {
         home = mat4(1.0);
+        feel = vec4(0.0);
         pivot = stirAt;
         turn = stirBy;
       } else {
         home = mat4(texelFetch(uRows, ivec2(0, line), 0), texelFetch(uRows, ivec2(1, line), 0), texelFetch(uRows, ivec2(2, line), 0), texelFetch(uRows, ivec2(3, line), 0));
         pivot = texelFetch(uRows, ivec2(4, line), 0);
         turn = texelFetch(uRows, ivec2(5, line), 0);
+        feel = texelFetch(uRows, ivec2(6, line), 0);
       }
       vRipple = pivot.w > 8.5 && pivot.w < 9.5 ? vec3(position.xz - pivot.xz, turn.x) : vec3(0.0);`;
 
@@ -210,7 +232,7 @@ export function stirShader(shader: Shader): void {
   shader.uniforms.uRows = ROWS;
   shader.vertexShader = swap(shader.vertexShader, 'void main() {', VERTEX);
   shader.vertexShader = swap(shader.vertexShader, '#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (pivot.w > 1.5) objectNormal = stirTurn(objectNormal);\nobjectNormal = mat3(home) * objectNormal;');
-  shader.vertexShader = swap(shader.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\ntransformed = (home * vec4(stirred(transformed), 1.0)).xyz;');
+  shader.vertexShader = swap(shader.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\ntransformed = (home * vec4(stirred(felt(transformed, feel)), 1.0)).xyz;');
   shader.fragmentShader = swap(shader.fragmentShader, 'void main() {', 'uniform float uTime;\nvarying vec3 vRipple;\nvoid main() {');
   shader.fragmentShader = swap(shader.fragmentShader, '#include <opaque_fragment>', `
       if (vRipple.z > 0.0) {

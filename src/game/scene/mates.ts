@@ -88,6 +88,11 @@ interface Mate extends Point {
   seated: boolean;
   /** 坐在對面的椅子上了 */
   sitting: boolean;
+  /** 坐下到一半：0 站著、1 坐好了；站起來之後還會停一下 */
+  sit: number;
+  rise: number;
+  /** 腳踩的地方多高 */
+  h: number;
   /** 正在離開店門 */
   gone: number;
   seen: boolean;
@@ -121,7 +126,22 @@ export class Mates {
 
   /** 已經坐好了，可以一起互動 */
   isSeated(key: string): boolean {
-    return this.all.get(key)?.sitting === true;
+    const m = this.all.get(key);
+    return m?.sitting === true && m.sit >= 1;
+  }
+
+  /** 對面的椅子現在怎麼樣：有沒有人坐、坐下多少 */
+  sitOf(key: string): number {
+    return this.all.get(key)?.sit ?? 0;
+  }
+
+  /** 走出店門了，交給街上（scene/street.ts）接手 */
+  release(key: string): Person | undefined {
+    const m = this.all.get(key);
+    if (!m) return undefined;
+    this.all.delete(key);
+    if (m.prop) m.prop.visible = true;
+    return m.person;
   }
 
   get count(): number {
@@ -133,7 +153,7 @@ export class Mates {
   }
 
   /** 每格更新一位；lead 是帶路的人在畫面上的位置（讓路時會側開一點），pose 是他現在的樣子 */
-  step(key: string, c: Customer, lead: Point, create: () => MateLook, pose: Pose, layout: Layout, time: number, dt: number, duet: Duet | null): void {
+  step(key: string, c: Customer, lead: Point, create: () => MateLook, pose: Pose, layout: Layout, time: number, dt: number, duet: Duet | null, floor: (x: number, z: number) => number, late: boolean): void {
     const kind = c.mate!;
     let m = this.all.get(key);
     if (!m) {
@@ -143,7 +163,7 @@ export class Mates {
       const prop = propOf(kind);
       if (prop) person.lap.add(prop);
       this.scene.add(person);
-      m = { person, kind, size, prop, x: c.x - 0.5, y: c.y + 0.05, trail: [{ x: c.x - 0.8, y: c.y }], route: [], seated: false, sitting: false, gone: 0, seen: true, movedAt: -1, heading: 0.5, next: time + 2 + Math.random() * 3, icon: time + 1.5 + Math.random() * 4, flash: null, slide: 0 };
+      m = { person, kind, size, prop, x: lead.x - 0.5, y: lead.y + 0.05, trail: [{ x: lead.x - 0.8, y: lead.y }], sit: 0, rise: 0, h: floor(lead.x - 0.5, lead.y), route: [], seated: false, sitting: false, gone: 0, seen: true, movedAt: -1, heading: 0.5, next: time + 2 + Math.random() * 3, icon: time + 1.5 + Math.random() * 4, flash: null, slide: 0 };
       this.all.set(key, m);
     }
     m.seen = true;
@@ -152,31 +172,49 @@ export class Mates {
     if (m.trail.length > 40) m.trail.splice(0, m.trail.length - 40);
 
     const table = c.seat !== null && c.path.length === 0 && c.state !== 'leaving' && c.state !== 'shopping' ? layout.tables[c.seat] : undefined;
-    if (table && !m.seated) {
+    if (table && !m.seated && !late) {
       m.seated = true;
       m.route = [besideStool(table, m)];
     } else if (!table && m.seated) {
       m.seated = false;
       const from = c.seat !== null ? layout.tables[c.seat] : undefined;
+      m.rise = m.sit > 0 ? 0.001 : 0;
       m.route = from ? [besideStool(from, c)] : [];
     }
     m.sitting = false;
-    const goal = m.route[0] ?? (table ? stoolOf(table) : c.path.length === 0 ? { x: c.x - 0.56, y: c.y + 0.1 } : this.behind(m, c));
+    // 站起來要一點時間，站好了才走
+    if (m.rise > 0) {
+      m.rise += dt;
+      m.sit = Math.max(0, 1 - m.rise / 0.55);
+      if (m.rise > (c.angry ? 0.6 : 1.05)) m.rise = 0;
+    } else if (!m.seated) m.sit = 0;
+    const goal = m.route[0] ?? (table && m.seated ? stoolOf(table) : c.path.length === 0 && !late ? { x: c.x - 0.56, y: c.y + 0.1 } : this.behind(m, lead));
     const left = far(m, goal);
     const arrive = m.route.length > 0 ? 0.12 : 0.03;
-    if (left > arrive) this.walk(m, goal, left, time, dt);
+    if (m.rise > 0) m.sitting = m.sit > 0;
+    else if (left > arrive) this.walk(m, goal, left, time, dt);
     else if (m.route.length > 0) m.route.shift();
-    else if (table) m.sitting = true;
+    else if (table && m.seated) {
+      m.sitting = true;
+      m.sit = Math.min(1, m.sit + dt / 0.85);
+    }
 
     const walking = time - m.movedAt < 0.08;
-    const together = duet && m.sitting ? duetPart(duet, 'b', time) : null;
+    const at = m.rise > 0 && c.seat !== null ? layout.tables[c.seat] : table;
+    const down = m.sit * m.sit * (3 - 2 * m.sit);
+    const together = duet && m.sitting && m.sit >= 1 ? duetPart(duet, 'b', time) : null;
     m.slide += ((together?.slide ?? 0) - m.slide) * Math.min(1, dt * 14);
-    const rest = together && isFacing(duet!) ? Math.atan2(lead.x - m.x, lead.y - m.y) : m.sitting ? STOOL_ANGLES[facingOf(table!)]! : 0.35;
+    const rest = together && isFacing(duet!) ? Math.atan2(lead.x - m.x, lead.y - m.y) : at && (m.sitting || m.rise > 0) ? STOOL_ANGLES[facingOf(at)]! : 0.35;
     m.person.turn(walking ? m.heading : rest, dt);
     const { y: turned } = m.person.rotation;
-    m.person.position.set(m.x + Math.sin(turned) * m.slide, m.sitting ? HIP * (1 - m.size) + 0.015 : 0.03, m.y + Math.cos(turned) * m.slide);
+    m.h += (floor(m.x, m.y) - m.h) * Math.min(1, dt * 10);
+    // 還沒坐下時站在椅子外面一點，椅子拉開、坐下再靠近桌子
+    const out = at ? spotOn(at, STOOL.x + 0.2 * (1 - down), STOOL.y) : null;
+    const seat = at ? stoolOf(at) : null;
+    const [ox, oy] = out && seat && (m.sitting || m.rise > 0) ? [out.x - seat.x, out.y - seat.y] : [0, 0];
+    m.person.position.set(m.x + ox + Math.sin(turned) * m.slide, m.sitting ? (HIP * (1 - m.size) + 0.015) * down + 0.03 * (1 - down) : m.h, m.y + oy + Math.cos(turned) * m.slide);
     if (m.prop) m.prop.visible = !m.sitting || kind === 'couple';
-    m.person.animate(time, { ...(together ? { mood: together.mood, talk: together.talk === true, mime: { id: duet!.id, frame: together } } : this.pose(m, c, pose, walking, time)), walking, sitting: m.sitting, headTurn: together ? 0 : m.sitting ? [0.35, 0.3, -0.35, 0][facingOf(table!)]! : 0, look: walking ? null : (pose.look ?? { x: c.x, y: EYE_HEIGHT, z: c.y }) });
+    m.person.animate(time, { ...(together ? { mood: together.mood, talk: together.talk === true, mime: { id: duet!.id, frame: together } } : m.sit > 0 && m.sit < 1 ? { mood: 'smile' as const } : this.pose(m, c, pose, walking, time)), walking, sitting: m.sitting, ...(m.sitting && { sit: down }), headTurn: together ? 0 : m.sitting && at ? [0.35, 0.3, -0.35, 0][facingOf(at)]! : 0, look: walking ? null : (pose.look ?? { x: c.x, y: EYE_HEIGHT, z: c.y }) });
     if (!walking && time > m.icon && !c.angry) {
       m.icon = time + 6 + Math.random() * 6;
       this.emote(m, (m.sitting ? 1.5 : 1.75) * m.size + 0.35, pick(PAIRS[kind].chat));
@@ -193,7 +231,7 @@ export class Mates {
       if (m.gone < 1.6 && left > 0.1 && far(m, door) < 2.5) {
         this.walk(m, goal, left, time, dt);
         m.person.turn(m.heading, dt);
-        m.person.position.set(m.x, 0.03, m.y);
+        m.person.position.set(m.x, m.h, m.y);
         m.person.animate(time, { walking: true, mood: 'smile' });
         continue;
       }

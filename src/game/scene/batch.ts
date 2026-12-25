@@ -2,12 +2,12 @@
 // 每一件的位置記在一張小表：搬動、藏起來、轉動時只改表格，樣子和分開畫的一模一樣。
 import * as THREE from 'three';
 import { indexArray } from './shape.ts';
-import { ROWS } from './stirring.ts';
+import { FELT, ROWS } from './stirring.ts';
 
 /** 每個頂點記的東西：名字、幾個數字、沒有寫的時候當成什麼。動法記在表格裡，頂點只記第幾行 */
 const FIELDS = [['position', 3, 0], ['color', 3, 1], ['stuff', 1, 0]] as const;
-/** 表格一行幾個數字：位置 16 個，動法 8 個 */
-const ROW = 24;
+/** 表格一行幾個數字：位置 16 個，動法 8 個，被人碰到的樣子 4 個 */
+const ROW = 28;
 const STILL = [0, 0, 0, 1, 0, 0, 0, 1];
 
 interface Part {
@@ -61,9 +61,9 @@ const shadow = new THREE.MeshDepthMaterial();
 shadow.onBeforeCompile = (shader) => {
   shader.uniforms.uRows = ROWS;
   shader.vertexShader = shader.vertexShader
-    .replace('void main() {', 'attribute float row;\nuniform highp sampler2D uRows;\nvoid main() {')
+    .replace('void main() {', `attribute float row;\nuniform highp sampler2D uRows;\n${FELT}\nvoid main() {`)
     .replace('#include <begin_vertex>', `int line = int(row + 0.5);
-      vec3 transformed = (mat4(texelFetch(uRows, ivec2(0, line), 0), texelFetch(uRows, ivec2(1, line), 0), texelFetch(uRows, ivec2(2, line), 0), texelFetch(uRows, ivec2(3, line), 0)) * vec4(position, 1.0)).xyz;`);
+      vec3 transformed = (mat4(texelFetch(uRows, ivec2(0, line), 0), texelFetch(uRows, ivec2(1, line), 0), texelFetch(uRows, ivec2(2, line), 0), texelFetch(uRows, ivec2(3, line), 0)) * vec4(felt(position, texelFetch(uRows, ivec2(6, line), 0)), 1.0)).xyz;`);
 };
 shadow.customProgramCacheKey = () => 'rows';
 
@@ -148,6 +148,25 @@ export class Batch {
     mesh.frustumCulled = false;
     this.root.add(mesh);
   }
+
+  /** 這件家具被坐了、椅子拉開了、葉子被碰到了：四個數字的意思在 stirring.ts 的 FELT */
+  touch(object: THREE.Object3D, feel: readonly [number, number, number, number]): void {
+    let parts = this.touched.get(object);
+    if (!parts) {
+      parts = this.parts.filter(({ mesh }) => {
+        for (let o: THREE.Object3D | null = mesh; o; o = o.parent) if (o === object) return true;
+        return false;
+      });
+      this.touched.set(object, parts);
+    }
+    for (const { rows: [first, last] } of parts) {
+      const at = first * ROW + 24;
+      if (feel.every((v, k) => this.table[at + k] === Math.fround(v))) continue;
+      for (let line = first; line <= last; line++) this.table.set(feel, line * ROW + 24);
+      this.map.needsUpdate = true;
+    }
+  }
+  private readonly touched = new Map<THREE.Object3D, Part[]>();
 
   /** 畫之前叫一次：哪一件動了、藏起來了，就改那一行 */
   sync(): void {

@@ -8,6 +8,7 @@ import { FANCY, type Badge } from './food-fancy.ts';
 import { LEARNED } from './food-learned.ts';
 import { solidMaterial, type Eaten } from './finish.ts';
 import { Shape, finely, glaze } from './shape.ts';
+import type { Steaming } from './wisps.ts';
 import { CUP_TOP, badgeSpot, currentWare, onMat, setWare, wareCup, warePlate, wareTray, wareDirty } from './ware.ts';
 
 const plate = (): Shape => warePlate();
@@ -79,6 +80,11 @@ function rosette(s: Shape, x: number, y: number, z: number, size: number, color 
 
 /** 沒升級時，用熱飲杯子裝的飲料；其他飲料有自己的玻璃杯 */
 const HOT: readonly ItemId[] = ['americano', 'matcha', 'latte', 'cappuccino', 'mocha'];
+
+/** 剛出爐，前半分鐘還熱熱的 */
+const WARM: readonly ItemId[] = ['pancake', 'waffle', 'pie', 'croissant'];
+/** 有多軟：碰一下會抖多少 */
+const SOFT: Partial<Record<ItemId, number>> = { pudding: 1, starMousse: 0.75, pancake: 0.7, tiramisu: 0.45, cake: 0.42, cupcake: 0.38, iceCream: 0.35, puffTower: 0.3, waffle: 0.22, fruitTart: 0.15 };
 
 const MODELS: Record<ItemId, () => Shape> = {
   ...LEARNED,
@@ -377,14 +383,16 @@ function bake(shape: Shape, rest: number): Food {
 }
 
 const bitten = () => {
-  const parts: Eaten = { how: { value: new THREE.Vector4() }, from: { value: new THREE.Vector3() } };
+  const parts: Eaten = { how: { value: new THREE.Vector4() }, from: { value: new THREE.Vector3(0, 0, 1) }, sway: { value: new THREE.Vector4() }, soft: { value: new THREE.Vector4() } };
   return { ...parts, material: solidMaterial('glaze', parts) };
 };
 /** 咬過的餐點用的材質，開店前先準備一份 */
 export const eatenSample = (): THREE.Material => bitten().material;
 
+const between = (from: number, to: number, x: number): number => Math.max(0, Math.min(1, (x - from) / (to - from)));
+
 /** 一個可以放餐點的位置；內容改變時只換網格。 */
-export class FoodSpot extends THREE.Group {
+export class FoodSpot extends THREE.Group implements Steaming {
   private shown = '';
   private mesh: THREE.Mesh | null = null;
   private food: Food | null = null;
@@ -393,7 +401,21 @@ export class FoodSpot extends THREE.Group {
   /** 正在吃的材質，每個位置一份；沒人在吃就用大家共用的 */
   private eaten: (Eaten & { material: THREE.Material }) | null = null;
 
+  /** 現在放的是哪一道、放多久了 */
+  private item: ItemId | null = null;
+  private age = 0;
+  /** 吃掉幾成 */
+  private gone = 0;
+  /** 歪向哪裡、多快：左右、前後 */
+  private readonly lean = [0, 0];
+  private readonly speed = [0, 0];
+
   show(item: ItemId | null): void {
+    if (item !== this.item) {
+      [this.item, this.age, this.gone] = [item, 0, 0];
+      this.lean.fill(0);
+      this.speed.fill(0);
+    }
     const tier = (item && tiers[item]) || 1;
     this.drink = item !== null && MENU[item].station === 'drink';
     this.plain = tier === 1;
@@ -403,23 +425,73 @@ export class FoodSpot extends THREE.Group {
 
   /** 杯子被端起來喝，桌上的先藏起來 */
   lift(up: boolean): void {
-    if (this.mesh) this.mesh.visible = !up;
+    if (!this.mesh || this.mesh.visible === !up) return;
+    this.mesh.visible = !up;
+    if (!up) this.bump(0.8, 1.6);
   }
 
   /** 吃掉幾成（0 到 1）；side 是客人坐在哪一邊：-1 左、1 右 */
   eat(amount: number, side = -1): void {
-    const { mesh, food } = this;
-    if (!mesh || !food) return;
-    if (amount <= 0) {
-      if (mesh.material !== glaze) mesh.material = glaze;
-      return;
-    }
-    const { how, from, material } = (this.eaten ??= bitten());
+    const { food } = this;
+    // 叉子碰到，點心抖一下
+    if (amount > this.gone + 0.03 && !this.drink) this.bump(-side * 2.2, 0.6);
+    this.gone = amount;
+    if (amount <= 0 || !food) return;
+    const { how, from } = (this.eaten ??= bitten());
     // 精緻款的杯子有很多裝飾，褪色淡一點，不然整個變白
     how.value.set(amount, !this.drink ? 0 : this.plain ? 0.8 : 0.5, food.top, food.low);
     // 從客人那邊、稍微偏向鏡頭的方向咬進去，畫面上才看得出來
     from.value.set(side * 0.62, 0.78, food.reach);
+  }
+
+  /** 輕輕碰一下：軟的點心會抖，飲料的水面會晃 */
+  bump(x: number, z: number): void {
+    this.speed[0]! += x;
+    this.speed[1]! += z;
+  }
+
+  /** 每一格叫一次：抖完慢慢停、冰淇淋越放越軟；pushX、pushZ 是端著走的時候往哪邊甩 */
+  live(dt: number, pushX = 0, pushZ = 0): void {
+    const { mesh, food, item, lean, speed } = this;
+    if (!mesh || !food || !item) return;
+    this.age += dt;
+    const melt = item === 'iceCream' ? 0.3 * between(5, 40, this.age) : 0;
+    const loose = this.drink ? 1 : (SOFT[item] ?? 0);
+    const step = Math.min(dt, 0.04);
+    let busy = false;
+    if (loose > 0) [pushX, pushZ].forEach((push, i) => {
+      // 點心彈得快、停得快；飲料晃得慢、晃得久
+      speed[i]! += (push * (this.drink ? 15 : 42) - lean[i]! * (this.drink ? 150 : 420) - speed[i]! * (this.drink ? 3.4 : 7.5)) * step;
+      lean[i]! += speed[i]! * step;
+      if (Math.abs(lean[i]!) + Math.abs(speed[i]!) * 0.05 > 0.004) busy = true;
+    });
+    // 沒在動也沒人吃，就用大家共用的材質
+    const own = busy || melt > 0 || this.gone > 0;
+    if (!own) {
+      if (mesh.material !== glaze) mesh.material = glaze;
+      return;
+    }
+    const { how, sway, soft, material } = (this.eaten ??= bitten());
+    if (this.gone <= 0) how.value.set(0, 0, 0, 0);
+    const [x, z] = [Math.max(-0.4, Math.min(0.4, lean[0]!)) * loose, Math.max(-0.4, Math.min(0.4, lean[1]!)) * loose];
+    if (this.drink) sway.value.set(0, 0, x, z);
+    else sway.value.set(x, z, 0, 0);
+    soft.value.set(melt, food.low, food.top, this.drink ? 1 : 0);
     mesh.material = material;
+  }
+
+  /** 現在冒多少煙 */
+  get steam(): number {
+    const { item, mesh, age } = this;
+    if (!item || !mesh?.visible || !this.visible || this.gone > 0.9) return 0;
+    if (HOT.includes(item)) return (1 - this.gone * 0.7) * (1 - 0.45 * between(15, 60, age));
+    return WARM.includes(item) ? 0.7 * (1 - between(12, 30, age)) * (1 - this.gone) : 0;
+  }
+
+  /** 煙從哪裡冒出來 */
+  get mouth(): [number, number, number] {
+    const { elements: m } = this.matrixWorld;
+    return [m[12]!, m[13]! + m[5]! * Math.min(0.2, this.food?.top ?? 0.2), m[14]!];
   }
 
   /** 端東西的托盤 */

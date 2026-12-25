@@ -1,8 +1,10 @@
 // 地點：海邊。店開在沙灘的木棧板上，後面是海。
 import * as THREE from 'three';
 import type { Layout } from '../layout.ts';
-import type { Place, Theme } from './place.ts';
+import type { Place, Ride, Theme, Walks } from './place.ts';
 import { Shape, solid, type Draw } from './shape.ts';
+import { moving } from './still.ts';
+import type { Vehicle } from './traffic.ts';
 
 const GROUND = -0.36;
 /** 海岸線的位置，往後都是海 */
@@ -31,7 +33,7 @@ export function buildSeaside(layout: Layout): Place {
   still.castShadow = false;
 
   const lampMaterial = new THREE.MeshStandardMaterial({ color: '#fff3cf', emissive: '#ffd27a', emissiveIntensity: 0.2 });
-  const foam = new THREE.Mesh(foamLine().geometry(), solid);
+  const foam = moving(new THREE.Mesh(foamLine().geometry(), solid));
   root.add(still, foam, new THREE.Mesh(lamps.geometry(), lampMaterial));
 
   const boats = [
@@ -39,16 +41,24 @@ export function buildSeaside(layout: Layout): Place {
     { x: 13, z: -17, color: '#ffd23f', speed: -0.2 },
     { x: 24, z: -12, color: '#2f8fd0', speed: 0.18 },
   ].map(({ color, ...route }) => {
-    const mesh = new THREE.Mesh(boat(color).geometry(), solid);
+    const mesh = moving(new THREE.Mesh(boat(color).geometry(), solid));
     root.add(mesh);
     return { mesh, ...route };
   });
-  const gullGeometry = gull().geometry();
+  const [gullBody, wing] = gull().map((s) => s.geometry());
   const gulls = [0, 2.1, 4.2].map((phase) => {
-    const mesh = new THREE.Mesh(gullGeometry, solid);
+    const mesh = moving(new THREE.Group());
+    const wings = [1, -1].map((side) => {
+      const one = new THREE.Mesh(wing!, solid);
+      one.scale.x = side;
+      return one;
+    });
+    mesh.add(new THREE.Mesh(gullBody!, solid), ...wings);
     root.add(mesh);
-    return { mesh, phase };
+    return { mesh, wings, phase };
   });
+  const rides: Shuttle[] = [];
+  let last = 0;
 
   return {
     root,
@@ -63,12 +73,115 @@ export function buildSeaside(layout: Layout): Place {
         mesh.position.set(x + Math.sin(time * speed * 0.4) * 5, GROUND - 0.1 + Math.sin(time * 1.3 + i) * 0.06, z);
         mesh.rotation.set(0, 0.3, Math.sin(time * 1.1 + i * 2) * 0.05);
       });
-      for (const { mesh, phase } of gulls) {
+      const dt = Math.min(0.1, Math.max(0, time - last));
+      last = time;
+      for (const ride of rides) ride.update(dt);
+      for (let i = rides.length - 1; i >= 0; i--) if (rides[i]!.gone) rides.splice(i, 1);
+      for (const { mesh, wings, phase } of gulls) {
         const a = time * 0.35 + phase;
         mesh.position.set(8 + Math.cos(a) * 9, 2.6 + Math.sin(time + phase) * 0.3, -10 + Math.sin(a) * 2.5);
-        mesh.rotation.set(0, -a, Math.sin(time * 5 + phase) * 0.18);
+        mesh.rotation.set(0, -a, 0.22);
+        // 拍幾下翅膀，再張開來滑翔
+        const glide = Math.max(0, Math.sin(time * 0.6 + phase * 2));
+        const flap = Math.sin(time * 9 + phase) * 0.5 * (1 - glide) + 0.12;
+        for (const one of wings) one.rotation.z = flap * one.scale.x;
         mesh.visible = !night;
       }
+    },
+    walks: walksOf(layout),
+    call(vehicle, truck) {
+      const ride = new Shuttle(vehicle, layout.outer + (truck ? 3.4 : 2.9), layout.outer + 26);
+      root.add(vehicle.root);
+      rides.push(ride);
+      return ride;
+    },
+  };
+}
+
+/** 沙灘上沒有馬路：外送機車和送貨車從右邊開過來，辦完事掉頭離開 */
+class Shuttle implements Ride {
+  readonly root: THREE.Object3D;
+  parked = false;
+  gone = false;
+  private leaving = 0;
+  private speed = 0;
+  private x: number;
+  constructor(private readonly vehicle: Vehicle, private readonly goal: number, private readonly far: number) {
+    this.root = vehicle.root;
+    this.root.visible = true;
+    this.x = far;
+    this.update(0);
+  }
+  leave(): void {
+    this.leaving = 0.001;
+  }
+  update(dt: number): void {
+    const { root, vehicle, goal } = this;
+    let turn = 1;
+    if (this.leaving) {
+      this.leaving += dt;
+      // 先原地慢慢轉過去，再開走
+      turn = Math.max(0, 1 - this.leaving / 1.5);
+      this.speed = turn > 0 ? 0.5 : Math.min(3.6, this.speed + dt * 1.8);
+      if (this.x >= this.far) this.gone = true;
+      this.x += this.speed * dt;
+    } else {
+      const room = Math.max(0, this.x - goal);
+      this.speed = Math.min(3.8, Math.sqrt(4.4 * room));
+      this.x -= Math.min(room, this.speed * dt);
+      this.parked = room < 0.04;
+    }
+    const k = turn * turn * (3 - 2 * turn);
+    root.position.set(this.x, GROUND - 0.05, 4.9 + Math.sin(k * Math.PI) * 0.3);
+    root.rotation.y = Math.PI * k;
+    root.visible = !this.gone;
+    for (const wheel of vehicle.axles) wheel.rotation.z -= (this.speed * dt) / vehicle.radius;
+  }
+}
+
+/** 散步的人走的路：海邊的浪花邊、木棧板和門前的沙灘 */
+function walksOf({ width, outer, depth }: Layout): Walks {
+  const front = depth + 2.25;
+  const hut = [{ x: -1.6, z: 9.2 }, { x: -2.6, z: 7.3 }, { x: -7.5, z: 7.4 }];
+  return {
+    floor(x, z) {
+      if (x > -0.3 && x < width + 0.25 && z > -0.2 && z < depth + 0.2) return 0.03;
+      if (x > -2 && x < outer + 1.8 && z > -1.2 && z < depth + 2) return GROUND + 0.04;
+      return z < -6.6 ? GROUND - 0.3 : GROUND - 0.045;
+    },
+    routes: [
+      [{ x: outer + 15, z: 1.7 }, { x: outer + 4.7, z: 1.9 }, { x: outer + 4.2, z: 4.4 }, { x: outer + 2.15, z: 4.25, stop: 'cart' }, { x: outer + 2.35, z: 6 }, { x: outer + 2.35, z: 8.8 }, { x: outer + 2.2, z: front }, { x: -2.4, z: front }, ...hut.slice(1)],
+      [{ x: -18, z: -5.7 }, { x: -3.4, z: -5.6, stop: 'rest' }, { x: outer + 4.4, z: -5.5, stop: 'rest' }, { x: outer + 20, z: -5.7 }],
+      [{ x: outer + 15, z: 1.7 }, { x: outer + 4.7, z: 1.9 }, { x: outer + 4.2, z: 4.9 }, { x: outer + 2.35, z: 6 }, { x: outer + 0.6, z: 9.5, stop: 'window' }, { x: outer + 2.3, z: 10.4 }, { x: outer + 2.2, z: front }, { x: -2.4, z: front }, ...hut.slice(1)],
+    ],
+    loop: [
+      { x: outer + 2.2, z: -1.8 }, { x: outer + 1.2, z: 0.8 }, { x: outer + 1.2, z: 4.6 }, { x: outer + 2.35, z: 6.2, stop: 'sniff' }, { x: outer + 2.35, z: 9 },
+      { x: outer + 2.2, z: front }, { x: -2.4, z: front }, { x: -2.7, z: 7.8, stop: 'sniff' }, { x: -2.6, z: 0 }, { x: -2.3, z: -2.3 }, { x: outer + 1, z: -2.3 },
+    ],
+    out: [
+      [{ x: -1.4, z: 9.8 }, { x: -1.9, z: front }, { x: outer + 2.2, z: front }, { x: outer + 2.35, z: 8.6 }, { x: outer + 2.35, z: 6 }, { x: outer + 4.4, z: 4.8 }, { x: outer + 4.8, z: 1.8 }, { x: outer + 15, z: 1.7 }],
+      hut,
+      [{ x: -1.5, z: 9.2 }, { x: -2.6, z: 6 }, { x: -2.6, z: -2 }, { x: 0, z: -5.6 }, { x: outer + 20, z: -5.6 }],
+    ],
+    into: [
+      [{ x: 2, z: front }, { x: -1.5, z: front - 0.4 }, { x: -1.4, z: 9.9 }, { x: -0.7, z: 9.8 }],
+      [{ x: -3, z: 5.4 }, { x: -1.7, z: 9.2 }, { x: -0.7, z: 9.8 }],
+    ],
+    mayCross: () => true,
+    play: [
+      { id: 'ball', at: [[outer + 3.3, 8.2], [outer + 2.95, 11.5]] },
+      { id: 'paddle', at: [[outer + 4.4, -7.1], [outer + 5.7, -7.5]] },
+    ],
+    perches: [
+      ...[[1.6, -1, 1.47], [1.6, 2.6, 1.47], [3.4, 1.0, -0.04], [2.7, 0.3, -0.04]].map(([x, z, h]) => ({ kind: 'gull' as const, x: outer + x!, z: z!, h: GROUND + h! })),
+      ...[[2.5, 5.2], [3.3, 10.6], [2.3, 0.9]].map(([x, z]) => ({ kind: 'crab' as const, x: outer + x!, z: z!, h: GROUND - 0.05 })),
+      { kind: 'crab', x: -2.9, z: 2, h: GROUND - 0.05 },
+    ],
+    delivery: {
+      curb: { x: outer + 2.2, z: 4.6 },
+      truck: { x: outer + 2.3, z: 4.6 },
+      to: () => [{ x: outer + 1.1, z: 4.0 }, { x: width + 0.32, z: 3.5 }],
+      boxes: { x: width + 0.62, z: 2.4 },
     },
   };
 }
@@ -118,7 +231,7 @@ function foamLine(): Shape {
 
 function beach(s: Shape, lamps: Shape, { outer: width, depth }: Layout): void {
   const palms = [
-    [-3.4, 0.6, 1], [-4.6, 5.4, 0.9], [width + 3, 0.2, 1], [width + 3.6, 6, 0.95], [1.2, -3.6, 1],
+    [-3.4, 0.6, 1], [-4.6, 5.4, 0.9], [width + 3, 0.2, 1], [width + 5.1, 7.6, 0.95], [1.2, -3.6, 1],
     [12.6, -4, 1.05], [width + 7, -3, 1.1], [-8, -2.5, 1.1], [3.2, depth + 2.6, 0.5],
   ] as const;
   for (const [x, z, k] of palms) palm(s, x, z, k);
@@ -184,6 +297,11 @@ function beach(s: Shape, lamps: Shape, { outer: width, depth }: Layout): void {
 }
 
 function palm(s: Shape, x: number, z: number, k: number): void {
+  // 海風大，葉子晃得比街上的樹多
+  s.stir({ act: 'sway', at: [x, GROUND + 0.4 * k, z], axis: [0.021 / k, 0, 0.012 / k], rate: 1.2 }, () => fronds(s, x, z, k));
+}
+
+function fronds(s: Shape, x: number, z: number, k: number): void {
   const lean = Math.sin(x * 3.1) * 0.5;
   for (let i = 0; i < 7; i++) {
     const t = i / 6;
@@ -207,10 +325,12 @@ function palm(s: Shape, x: number, z: number, k: number): void {
 
 function canopy(s: Shape, x: number, z: number, color: string): void {
   s.tube(0.04, 0.04, 1.75, '#f2e3c6', { at: [x, GROUND, z] }, 8);
-  for (let i = 0; i < 8; i++) {
-    const slice = new THREE.SphereGeometry(1.02, 6, 5, (i / 8) * Math.PI * 2, Math.PI / 4, 0, 1.15);
-    s.add(slice, i % 2 ? '#ffffff' : color, { at: [x, GROUND + 1.32, z], scale: [1, 0.55, 1] });
-  }
+  s.stir({ act: 'sway', at: [x, GROUND + 0.7, z], axis: [0.036, 0.008, 0.02], rate: 1.6 }, () => {
+    for (let i = 0; i < 8; i++) {
+      const slice = new THREE.SphereGeometry(1.02, 6, 5, (i / 8) * Math.PI * 2, Math.PI / 4, 0, 1.15);
+      s.add(slice, i % 2 ? '#ffffff' : color, { at: [x, GROUND + 1.32, z], scale: [1, 0.55, 1] });
+    }
+  });
 }
 
 /** 沙灘傘和躺椅 */
@@ -251,12 +371,18 @@ function boat(color: string): Shape {
     .box(0.4, 0.2, 0.03, '#ffd23f', { at: [0.2, 2.45, 0] }, 0.01);
 }
 
-function gull(): Shape {
-  return new Shape()
-    .ball(0.1, 0.09, 0.24, '#ffffff', {}, 8)
-    .ball(0.42, 0.02, 0.1, '#ffffff', { at: [0.38, 0.1, 0], rot: [0, 0, 0.35] }, 8)
-    .ball(0.42, 0.02, 0.1, '#ffffff', { at: [-0.38, 0.1, 0], rot: [0, 0, -0.35] }, 8)
-    .tube(0, 0.03, 0.1, '#ffb52e', { at: [0, 0, 0.22], rot: [Math.PI / 2, 0, 0] }, 6);
+/** 海鷗的身體和一片翅膀（朝左；另一片翻過來用） */
+function gull(): [Shape, Shape] {
+  const body = new Shape()
+    .ball(0.1, 0.09, 0.24, '#ffffff', {}, 10)
+    .ball(0.075, 0.072, 0.08, '#ffffff', { at: [0, 0.05, 0.2] }, 10)
+    .ball(0.07, 0.015, 0.09, '#c9d3dd', { at: [0, 0.02, -0.25] }, 8)
+    .tube(0, 0.025, 0.1, '#ffb52e', { at: [0, 0.04, 0.27], rot: [Math.PI / 2, 0, 0] }, 6);
+  const wing = new Shape()
+    .ball(0.26, 0.02, 0.11, '#ffffff', { at: [0.28, 0.06, 0], rot: [0, 0, 0.28] }, 10)
+    .ball(0.24, 0.016, 0.075, '#d5dde8', { at: [0.66, 0.11, -0.03], rot: [0, 0.2, -0.06] }, 9)
+    .ball(0.08, 0.014, 0.035, '#4a4f5a', { at: [0.88, 0.1, -0.07], rot: [0, 0.3, -0.1] }, 7);
+  return [body, wing];
 }
 
 /** 彩色海灘球 */

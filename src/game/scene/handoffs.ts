@@ -25,11 +25,11 @@ export class Handoffs extends THREE.Group {
   private time = 0;
 
   /** 場景裡本來就有的東西（桌上的盤子），從手邊滑到它該在的地方 */
-  land(object: THREE.Object3D, from: Spot, seconds = 0.42, arc = 0.13, wait = 0): void {
+  land(object: THREE.Object3D, from: Spot, seconds = 0.42, arc = 0.13, wait = 0, then?: () => void): void {
     const now = this.hops.find((h) => h.object === object);
     const to = now ? now.to : object.position.clone();
     if (now) this.hops.splice(this.hops.indexOf(now), 1);
-    this.hops.push({ object, from: new THREE.Vector3(...from), to, start: this.time + wait, seconds, arc, spin: 0, size: object.scale.x, keep: true, then: undefined });
+    this.hops.push({ object, from: new THREE.Vector3(...from), to, start: this.time + wait, seconds, arc, spin: 0, size: object.scale.x, keep: true, then });
     object.position.set(...from);
   }
 

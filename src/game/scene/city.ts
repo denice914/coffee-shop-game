@@ -1,8 +1,10 @@
 // 地點：城市街角。店外的馬路、商店、路樹和車子都在這裡；之後每個新地點各寫一個這樣的檔案。
 import * as THREE from 'three';
 import type { Layout } from '../layout.ts';
-import type { Place, Theme } from './place.ts';
-import { HAND, Shape, picture, solid, type Draw, type Vec } from './shape.ts';
+import type { Place, Theme, Walks } from './place.ts';
+import { HAND, Shape, picture, type Draw, type Vec } from './shape.ts';
+import type { Stir } from './stirring.ts';
+import { Traffic } from './traffic.ts';
 
 const GROUND = -0.36;
 const ROAD = '#6c7190';
@@ -33,6 +35,7 @@ export function buildCity(layout: Layout): Place {
   streets(s, layout, dx, dz);
   for (const b of buildings) building(s, glass, b);
   street(s, lamps, dx, dz, layout.terrace !== null);
+  const traffic = new Traffic(root, s, dx, GROUND - 0.055);
   // 咖啡店和露台的地基
   if (layout.terrace) {
     const [x0, z0, x1, z1] = layout.terrace;
@@ -55,12 +58,7 @@ export function buildCity(layout: Layout): Place {
     );
   }
 
-  const cars = CARS.map(({ color, taxi, ...route }) => {
-    const mesh = new THREE.Mesh(car(color, taxi).geometry(), solid);
-    root.add(mesh);
-    return { mesh, ...route };
-  });
-
+  let last = 0;
   return {
     root,
     day: '#9fdcff',
@@ -70,18 +68,58 @@ export function buildCity(layout: Layout): Place {
     update(time, night) {
       glassMaterial.emissiveIntensity = night ? 0.85 : 0;
       lampMaterial.emissiveIntensity = night ? 2.4 : 0.2;
-      for (const { mesh, axis, lane, from, to, speed, start } of cars) {
-        const length = Math.abs(to - from);
-        const at = from + Math.sign(to - from) * ((time * speed + start) % length);
-        const forward = to > from;
-        if (axis === 'x') {
-          mesh.position.set(at, GROUND, lane);
-          mesh.rotation.y = forward ? 0 : Math.PI;
-        } else {
-          mesh.position.set(lane + dx, GROUND, at);
-          mesh.rotation.y = forward ? -Math.PI / 2 : Math.PI / 2;
-        }
-      }
+      traffic.update(Math.min(0.1, Math.max(0, time - last)), night);
+      last = time;
+    },
+    walks: walksOf(layout, buildings, traffic),
+    call: (vehicle, truck) => traffic.call(vehicle, truck ? 2.2 : 2.9),
+  };
+}
+
+/** 行人走的路。店的四周繞得到一圈：右邊、前面、左邊的人行道和後面的巷子 */
+function walksOf({ width, outer, depth }: Layout, buildings: Building[], traffic: Traffic): Walks {
+  const [right, front, left, back] = [outer + 2.3, depth + 1.95, -2.25, -0.7];
+  /** 對街的人行道 */
+  const over = outer + 7.35;
+  // 後面那條街，離斑馬線最近的那家店的門口
+  const doors = buildings.filter((b) => !b.side && b.z < -8).map((b) => b.x + b.w * 0.28);
+  const door = doors.reduce((a, b) => (Math.abs(b - outer - 1.2) < Math.abs(a - outer - 1.2) ? b : a));
+  const toyShop = [{ x: left - 0.25, z: 8.3, cross: 'left' }, { x: -6.95, z: 8.3 }, { x: -6.95, z: 5.2 }, { x: -7.35, z: 5.2 }] as const;
+  const overHere = [{ x: over, z: depth + 9 }, { x: over, z: back, cross: 'right' }, { x: outer + 2.45, z: back }, { x: right, z: back + 0.5 }] as const;
+  const window = { x: outer + 0.55, z: 9.5, stop: 'window' } as const;
+  return {
+    floor(x, z) {
+      if (x > -0.3 && x < width + 0.25 && z > -0.2 && z < depth + 0.2) return 0.03;
+      const road = (x > outer + 2.6 && x < outer + 7) || x < -2.6 && x > -6.8 || (z < -1.9 && z > -6.2);
+      return GROUND + (road ? -0.035 : 0.025);
+    },
+    routes: [
+      [...overHere, { x: right, z: front }, { x: left, z: front }, ...toyShop],
+      [{ x: door, z: -7.35 }, { x: door, z: -6.45 }, { x: outer + 1.2, z: -6.45, cross: 'back' }, { x: outer + 1.2, z: -1.75 }, { x: outer + 0.7, z: -1.6 }, { x: outer + 0.7, z: back }, { x: right, z: back + 0.4 }, { x: right, z: 8.8 }, window, { x: right, z: 10.2 }, { x: right, z: front }, { x: left, z: front }, { x: left, z: back }, { x: 6, z: back }],
+      [...overHere, { x: right, z: 8.8 }, window, { x: right, z: 10.2 }, { x: right, z: front }, { x: left, z: front }, { x: left, z: back }, { x: 6, z: back }],
+    ],
+    loop: [{ x: right, z: back + 0.1 }, { x: right, z: 5.35, stop: 'sniff' }, { x: right, z: front }, { x: left, z: front }, { x: left, z: 2.1, stop: 'sniff' }, { x: left, z: back }],
+    out: [
+      [{ x: -1.45, z: 9.8 }, { x: left + 0.3, z: front }, { x: right, z: front }, { x: right, z: back + 0.5 }, { x: outer + 2.45, z: back, cross: 'right' }, { x: over, z: back }, { x: over, z: depth + 9 }],
+      [{ x: -1.6, z: 9.6 }, ...toyShop],
+      [{ x: -1.5, z: 9.4 }, { x: left, z: 8 }, { x: left, z: back }, { x: 6, z: back }],
+    ],
+    into: [
+      [{ x: 1.6, z: front }, { x: -1.3, z: front - 0.2 }, { x: -1.4, z: 9.9 }, { x: -0.7, z: 9.8 }],
+      [{ x: left, z: 4 }, { x: left + 0.3, z: 9 }, { x: -1.3, z: 9.8 }, { x: -0.7, z: 9.8 }],
+    ],
+    mayCross: (where, seconds) => traffic.mayCross(where, seconds),
+    play: [],
+    perches: [
+      ...[[0.9, 2.6], [1.3, 3.0], [0.6, 3.2], [1.1, 3.5], [1.5, 2.5]].map(([x, z]) => ({ kind: 'pigeon' as const, x: outer + x!, z: z!, h: GROUND + 0.02 })),
+      ...[[1.42, 3.9], [1.98, 3.9], [1.55, -1.2]].map(([x, z]) => ({ kind: 'sparrow' as const, x: outer + x!, z: z!, h: GROUND + 2.4 })),
+      ...[[4.1, 1.7], [8.3, 1.7], [12.1, 1.7]].map(([x, h]) => ({ kind: 'sparrow' as const, x: x!, z: -6.82, h: GROUND + h! })),
+    ],
+    delivery: {
+      curb: { x: outer + 2.35, z: 3.1 },
+      truck: { x: outer + 2.35, z: 1.05 },
+      to: () => [{ x: outer + 0.9, z: 3.1 }, { x: width + 0.32, z: 3.5 }],
+      boxes: { x: width + 0.62, z: 2.4 },
     },
   };
 }
@@ -198,12 +236,14 @@ function building(s: Shape, glass: Shape, b: Building): void {
   body.ball(0.045, 0.045, 0.045, '#ffc53d', { at: [door - 0.32, 0.75, front + 0.1] }, 8);
   body.box(bw * 0.7, 0.54, 0.1, trim, { at: [0, 1.94, front + 0.06] }, 0.03);
   const stripes = Math.round(bw / 0.36);
-  for (let i = 0; i < stripes; i++) {
+  // 遮陽棚靠牆那邊不動，外緣被風吹得一波一波
+  const flap: Stir = { act: 'hang', at: [0, 1.86, front], axis: [0, 0.035, 0.05], rate: 1.7 };
+  for (let i = 0; i < stripes; i++) body.stir(flap, () => {
     const x = -bw / 2 + 0.1 + ((i + 0.5) * (bw - 0.2)) / stripes;
     const color = i % 2 ? '#ffffff' : awning;
     body.box((bw - 0.2) / stripes, 0.06, 0.95, color, { at: [x, 1.62, front + 0.42], rot: [0.5, 0, 0] }, 0);
     body.ball((bw - 0.2) / stripes / 2, 0.1, 0.03, color, { at: [x, 1.42, front + 0.83] }, 8);
-  }
+  });
   // 兩側的牆也開窗，坐在店裡往旁邊看才不會是一整片空牆
   for (const side of [-1, 1]) {
     for (let floor = 1; floor < floors; floor++) {
@@ -259,6 +299,10 @@ function building(s: Shape, glass: Shape, b: Building): void {
 function street(s: Shape, lamps: Shape, dx: number, dz: number, terrace: boolean): void {
   const tree = (x: number, z: number, k = 1) => {
     s.box(0.95, 0.06, 0.95, '#8a5a3b', { at: [x, GROUND, z] }, 0.02);
+    // 風吹過來，樹梢輕輕晃
+    s.stir({ act: 'sway', at: [x, GROUND + 0.5, z], axis: [0.017 / k, 0, 0.009 / k], rate: 1.05 }, () => leaves(x, z, k));
+  };
+  const leaves = (x: number, z: number, k: number) => {
     s.tube(0.09, 0.13, 1.5 * k, '#8a4b2a', { at: [x, GROUND, z] }, 10);
     s.ball(0.75 * k, 0.7 * k, 0.75 * k, '#37b85a', { at: [x, GROUND + 1.95 * k, z] }, 12);
     s.ball(0.52 * k, 0.5 * k, 0.52 * k, '#63d774', { at: [x + 0.25, GROUND + 2.4 * k, z + 0.2] }, 12);
@@ -289,10 +333,9 @@ function street(s: Shape, lamps: Shape, dx: number, dz: number, terrace: boolean
   for (const [x, color] of [[0.2, '#ff5c74'], [6.9, '#22b8a7']] as const) {
     const z = 8.75 + dz;
     s.tube(0.42, 0.42, 0.05, '#ffffff', { at: [x, GROUND + 0.62, z] }).tube(0.04, 0.04, 1.75, '#8a5a3b', { at: [x, GROUND, z] }, 8);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      s.add(new THREE.SphereGeometry(1.02, 6, 5, a, Math.PI / 4, 0, 1.15), i % 2 ? '#ffffff' : color, { at: [x, GROUND + 1.32, z], scale: [1, 0.55, 1] });
-    }
+    s.stir({ act: 'sway', at: [x, GROUND + 0.7, z], axis: [0.03, 0.006, 0.018], rate: 1.5 }, () => {
+      for (let i = 0; i < 8; i++) s.add(new THREE.SphereGeometry(1.02, 6, 5, (i / 8) * Math.PI * 2, Math.PI / 4, 0, 1.15), i % 2 ? '#ffffff' : color, { at: [x, GROUND + 1.32, z], scale: [1, 0.55, 1] });
+    });
     for (const dx of [-0.75, 0.75]) {
       s.tube(0.2, 0.2, 0.06, color, { at: [x + dx, GROUND + 0.38, z] }, 12).tube(0.03, 0.1, 0.38, '#ffffff', { at: [x + dx, GROUND, z] }, 8);
     }
@@ -304,33 +347,6 @@ function street(s: Shape, lamps: Shape, dx: number, dz: number, terrace: boolean
   bike.box(0.04, 0.5, 0.04, '#ff5c74', { at: [0.42, 0.29, 0], rot: [0, 0, 0.2] }, 0.01).box(0.2, 0.06, 0.12, '#5b3322', { at: [-0.25, 0.7, 0] }, 0.02);
   bike.box(0.05, 0.04, 0.4, '#34405e', { at: [0.32, 0.78, 0] }, 0.01).box(0.24, 0.18, 0.28, '#e0984f', { at: [0.5, 0.58, 0] }, 0.02);
   s.put(bike, { at: terrace ? [12.6 + dx, GROUND, 0.3] : [15.1 + dx, GROUND, 7.6], rot: [0, terrace ? 0.25 : 1.2, 0] });
-}
-
-const CARS = [
-  { color: '#ffcf33', taxi: true, axis: 'x', lane: -3.2, from: -26, to: 40, speed: 3.6, start: 10 },
-  { color: '#ff5c74', taxi: false, axis: 'x', lane: -4.9, from: 40, to: -26, speed: 3.1, start: 30 },
-  { color: '#4fc3f7', taxi: false, axis: 'x', lane: -4.9, from: 40, to: -26, speed: 3.1, start: 4 },
-  { color: '#ffffff', taxi: false, axis: 'z', lane: 17.9, from: -26, to: 26, speed: 3.3, start: 22 },
-  { color: '#7bd88f', taxi: false, axis: 'z', lane: 19.8, from: 26, to: -26, speed: 2.9, start: 8 },
-] as const;
-
-function car(color: string, taxi: boolean): Shape {
-  const s = new Shape()
-    .box(2.1, 0.42, 0.98, color, { at: [0, 0.18, 0] }, 0.14)
-    .box(1.2, 0.42, 0.86, color, { at: [-0.1, 0.54, 0] }, 0.14)
-    .box(1.08, 0.27, 0.88, '#5d89ad', { at: [-0.1, 0.58, 0] }, 0.05)
-    .box(1.23, 0.25, 0.7, '#78a9cc', { at: [-0.1, 0.59, 0] }, 0.05);
-  for (const x of [-0.62, 0.66]) {
-    for (const z of [-0.46, 0.46]) {
-      s.tube(0.21, 0.21, 0.12, '#2d3148', { at: [x, 0.21, z - 0.06], rot: [Math.PI / 2, 0, 0] }, 14);
-      s.tube(0.1, 0.1, 0.14, '#e6ecf2', { at: [x, 0.21, z - 0.07], rot: [Math.PI / 2, 0, 0] }, 10);
-    }
-  }
-  for (const z of [-0.33, 0.33]) {
-    s.ball(0.05, 0.08, 0.1, '#fff6c9', { at: [1.04, 0.42, z] }, 8).ball(0.04, 0.07, 0.1, '#ff3b4e', { at: [-1.04, 0.42, z] }, 8);
-  }
-  if (taxi) s.box(0.34, 0.14, 0.2, '#ffffff', { at: [-0.1, 0.95, 0] }, 0.04);
-  return s;
 }
 
 // ---------- 貼圖 ----------

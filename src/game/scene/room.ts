@@ -76,6 +76,7 @@ import { TERRACES } from './terrace.ts';
 import { HAND, Shape, paint, picture, type Draw, type Vec } from './shape.ts';
 import { built, furnish } from './stuff.ts';
 import { groundMaterial } from './ground.ts';
+import { DRAPES } from './drapes.ts';
 import { stirUp, stirring } from './stirring.ts';
 import { settleTies } from './ties.ts';
 
@@ -115,7 +116,10 @@ export function buildRoom(layout: Layout, decorId: DecorId, view: (night: boolea
 
   const [fixed, bulbs, fire] = [new Shape(), new Shape(), new Shape()];
   decor.walls(fixed, bulbs, layout);
-  for (const x of windowsOf(layout)) decor.frame(fixed, bulbs, x);
+  for (const x of windowsOf(layout)) {
+    decor.frame(fixed, bulbs, x);
+    DRAPES[decorId](fixed, x);
+  }
   // 飲料吧台後面的造型牆、黑板和杯架是照最左邊的位置做的，整組跟著吧台移動
   const shift = drink.left - BAR_LEFT;
   const [wall, wallBulbs] = [new Shape(), new Shape()];
@@ -179,11 +183,12 @@ const WINDOW_PATHS: Record<Exclude<WindowForm, 'square'>, (ctx: CanvasRenderingC
 };
 
 function windowView(x: number, form: WindowForm, draw: Draw): THREE.Mesh {
-  if (form === 'square') return picture(1.85, 1.35, [x, 1.2, 0.06], 350, 270, draw);
+  if (form === 'square') return picture(1.85, 1.35, [x, 1.2, 0.1], 350, 270, draw);
   const height = form === 'arch' ? 1.72 : 1.62;
   // 圓形的中心要落在 y = 1.86；愛心比窗框小一圈，放在框的前面。
   const y = form === 'round' ? 1.2 : form === 'arch' ? 1.1 : 1.2;
-  return picture(1.85, height, [x, y, form === 'heart' ? 0.14 : 0.08], 350, Math.round((350 * height) / 1.85), (ctx, w, h) => {
+  // 圓木牆會凸出來，拱窗要再往前一點，木頭才不會從窗景裡冒出來
+  return picture(1.85, height, [x, y, form === 'heart' ? 0.14 : form === 'arch' ? 0.134 : 0.08], 350, Math.round((350 * height) / 1.85), (ctx, w, h) => {
     ctx.beginPath();
     WINDOW_PATHS[form](ctx, w, h);
     ctx.clip();

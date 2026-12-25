@@ -440,7 +440,7 @@ export type PetMood = 'walk' | 'stand' | 'sit' | 'sleep' | 'happy';
 type Mold = Record<'open' | 'closed' | 'head' | 'tail' | 'body' | 'limb', THREE.Mesh>;
 const molds = new Map<string, Mold>();
 /** 最多留幾種；太久沒來的重做就好 */
-const MOLDS = 16;
+const MOLDS = 40;
 const again = ({ geometry, material, castShadow }: THREE.Mesh): THREE.Mesh => {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.castShadow = castShadow;
@@ -453,8 +453,17 @@ function moldOf(id: AnyPetId, outfit: PetOutfit): Mold {
   // 剛用過的排到最後面
   molds.delete(key);
   molds.set(key, mold);
-  if (molds.size > MOLDS) molds.delete(molds.keys().next().value!);
+  if (molds.size > MOLDS) {
+    const [oldest, parts] = molds.entries().next().value!;
+    molds.delete(oldest);
+    for (const { geometry } of Object.values(parts)) geometry.dispose();
+  }
   return mold;
+}
+
+/** 客人會帶來的寵物先把模型做好，進門那一下才不會頓 */
+export async function preparePet(id: AnyPetId): Promise<void> {
+  moldOf(id, {});
 }
 
 function makeMold(id: AnyPetId, outfit: PetOutfit): Mold {

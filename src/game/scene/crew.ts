@@ -9,7 +9,7 @@ import { findPath, reachableCells } from '../nav.ts';
 import { PETS, type GuestPetId, type PetId, type PetTreat } from '../pets.ts';
 import type { PetOutfits } from '../petwear.ts';
 import { LEVELS, layoutOf } from '../shop.ts';
-import type { GameState, Slot } from '../sim.ts';
+import type { Customer, GameState, Slot } from '../sim.ts';
 import { SIDE_ANGLE, SIDE_STEP, collectChore, counterChore, startChore, type ChoreId } from './chores.ts';
 import { Person, type Act, type Mood } from './people.ts';
 import { EMOTES, REPLY_RANGE, pickReply, type EmoteId } from '../emotes.ts';
@@ -39,6 +39,9 @@ interface Staff extends Body {
   mood: Mood;
   /** 被點到時打招呼的剩餘秒數 */
   hello: number;
+  /** 沒單的時候手上找的小事，和多久以後換 */
+  fiddle: ChoreId | null;
+  idle: number;
   walking: boolean;
   /** 動作開始了幾秒 */
   since: number;
@@ -72,6 +75,9 @@ interface PetBody extends Body {
 /** 客人牽來的寵物：跟在主人後面，主人坐下就趴在桌邊 */
 interface GuestPet extends Point {
   pet: Pet;
+  /** 腳踩的地方多高；主人不見了幾秒 */
+  h: number;
+  lost: number;
   angle: number;
   mood: PetMood;
   seen: boolean;
@@ -98,6 +104,9 @@ export interface CrewEvents {
   /** 讓一件互動家具動起來（沒有聲音） */
   play(item: number): void;
   isMusicOn(): boolean;
+  /** 這位客人在畫面上的位置（剛進門、剛起身時會比規則慢一點） */
+  whereIs(c: Customer): Point & { late: boolean; heading: number };
+  floor(x: number, z: number): number;
 }
 
 const LANE = COUNTER_Y - 0.78;
@@ -156,7 +165,7 @@ export class Crew {
     this.scene = scene;
     this.events = events;
     const make = (id: StaffId, person: Person | null): Staff => ({
-      id, person, x: 0, y: 0, path: [], wait: random(3, 8), angle: CAMERA_ANGLE, home: null, gap: 0, out: false, act: undefined, mood: 'calm', hello: 0, walking: false, trip: null, since: 0, chore: null, emote: null,
+      id, person, x: 0, y: 0, path: [], wait: random(3, 8), angle: CAMERA_ANGLE, home: null, gap: 0, out: false, act: undefined, mood: 'calm', hello: 0, fiddle: null, idle: random(1, 3), walking: false, trip: null, since: 0, chore: null, emote: null,
     });
     this.staff = [make('drink', people.drink), make('dessert', people.dessert), make('helper', null)];
   }
@@ -411,6 +420,13 @@ export class Crew {
     return at;
   }
 
+  /** 主人走出店門了，寵物也交給街上（scene/street.ts） */
+  releasePet(key: string): Pet | undefined {
+    const g = this.guestPets.get(key);
+    this.guestPets.delete(key);
+    return g?.pet;
+  }
+
   private stepGuestPets(state: GameState, dt: number, time: number): void {
     for (const g of this.guestPets.values()) g.seen = false;
     for (const c of state.customers) {
@@ -418,17 +434,19 @@ export class Crew {
       const key = `${state.day}-${c.id}`;
       let g = this.guestPets.get(key);
       if (!g) {
-        g = { pet: new Pet(c.pet as GuestPetId), x: c.x - 0.5, y: c.y + 0.3, angle: CAMERA_ANGLE, mood: 'walk', seen: true, icon: random(2, 5), deed: null, bored: random(2, 6), did: null };
+        g = { pet: new Pet(c.pet as GuestPetId), x: this.events.whereIs(c).x - 0.5, y: this.events.whereIs(c).y + 0.3, h: this.events.floor(c.x, c.y), lost: 0, angle: CAMERA_ANGLE, mood: 'walk', seen: true, icon: random(2, 5), deed: null, bored: random(2, 6), did: null };
         g.pet.scale.setScalar(0.9 * SHOP_SCALE);
         this.scene.add(g.pet);
         this.guestPets.set(key, g);
       }
       g.seen = true;
-      const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving' && c.state !== 'shopping';
+      g.lost = 0;
+      const owner = this.events.whereIs(c);
+      const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving' && c.state !== 'shopping' && !owner.late;
       // 走路時跟在主人斜後方；主人坐下就去桌邊趴著。
       const next = c.path[0];
-      const heading = next ? Math.atan2(next.x - c.x, next.y - c.y) : 0.5;
-      const target = sitting ? this.besideSeat(c.seat!) : { x: c.x - Math.sin(heading) * 0.55 + Math.cos(heading) * 0.22, y: c.y - Math.cos(heading) * 0.55 - Math.sin(heading) * 0.22 };
+      const heading = owner.late ? owner.heading : next ? Math.atan2(next.x - c.x, next.y - c.y) : 0.5;
+      const target = sitting ? this.besideSeat(c.seat!) : { x: owner.x - Math.sin(heading) * 0.55 + Math.cos(heading) * 0.22, y: owner.y - Math.cos(heading) * 0.55 - Math.sin(heading) * 0.22 };
       const left = far(g, target);
       if (left > 4) Object.assign(g, target);
       else if (left > 0.06) {
@@ -448,16 +466,17 @@ export class Crew {
           this.events.emote(g, 0.85, friend ? pick(['💕', '🐾', '✨']) : g.mood === 'sleep' ? '💤' : '🐾');
         }
       }
-      g.pet.position.set(g.x, 0.02, g.y);
+      g.h += (this.events.floor(g.x, g.y) - 0.01 - g.h) * Math.min(1, dt * 10);
+      g.pet.position.set(g.x, g.h, g.y);
       const turn = Math.atan2(Math.sin(g.angle - g.pet.rotation.y), Math.cos(g.angle - g.pet.rotation.y));
       g.pet.rotation.y += turn * Math.min(1, dt * 10);
       g.pet.watch(g.mood === 'sleep' || g.mood === 'walk' ? null : (this.someoneNear(g, state, time, 2.4) ?? c), dt);
       g.pet.animate(time, g.mood, this.potter(g, g.mood === 'sit', false, dt, time));
     }
     for (const [key, g] of [...this.guestPets]) {
-      if (g.seen) continue;
+      // 主人剛走出門：等一下看街上要不要接手
+      if (g.seen || (g.lost += dt) < 0.12) continue;
       this.scene.remove(g.pet);
-      g.pet.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
       this.guestPets.delete(key);
     }
   }
@@ -522,11 +541,52 @@ export class Crew {
     return false;
   }
 
+  /** 沒單的時候，一位店員走到另一位旁邊，兩個人靠著吧台聊天；有單進來就各自回去 */
+  private chat: { from: Staff; to: Staff; left: number } | null = null;
+
+  private isBusy(s: Staff, state: GameState): boolean {
+    return state.phase === 'open' && s.id !== 'helper' && state.stations[s.id].some((slot) => slot && slot.left > 0);
+  }
+
+  /** 正在聊天就照聊天的站；回傳 true 就不做別的 */
+  private gossip(s: Staff, state: GameState, dt: number): boolean {
+    const { chat } = this;
+    if (!chat || (s !== chat.from && s !== chat.to)) return false;
+    const { from, to } = chat;
+    chat.left -= dt / 2;
+    if (chat.left <= 0 || [from, to].some((one) => this.isBusy(one, state) || one.trip || one.out || one.hello > 0 || one.emote)) {
+      this.chat = null;
+      from.path = from.out || !from.home ? from.path : [from.home];
+      from.fiddle = to.fiddle = null;
+      from.wait = to.wait = random(5, 9);
+      return false;
+    }
+    s.act = undefined;
+    if (advance(s, STROLL * dt)) s.walking = true;
+    else {
+      const side = Math.sign((s === from ? to : from).x - s.x);
+      s.angle = CAMERA_ANGLE * 0.4 + side * 0.55;
+      s.fiddle = from.path.length > 0 ? null : s === from ? 'lounge' : s.id === 'drink' ? 'polish' : 'lounge';
+      s.mood = Math.sin(chat.left * 1.7) > 0.5 ? 'laugh' : 'smile';
+    }
+    return true;
+  }
+
+  /** 兩個人都在吧台裡、手上沒事，就聊一下 */
+  private meet(s: Staff, state: GameState): boolean {
+    const other = this.staff.find((one) => one !== s && one.id !== 'helper' && one.home);
+    if (this.chat || !other || !s.home || s.id === 'helper' || other.out || other.path.length > 0 || other.trip || this.isBusy(other, state) || other.emote || other.hello > 0) return false;
+    this.chat = { from: s, to: other, left: random(6, 10) };
+    s.path = [{ x: other.home!.x + Math.sign(s.x - other.home!.x) * 0.78, y: s.home.y }];
+    return true;
+  }
+
   private stepStaff(s: Staff, state: GameState, dt: number): void {
     const open = state.phase === 'open';
     const busy = open && s.id !== 'helper' && state.stations[s.id].some((slot) => slot && slot.left > 0);
     s.walking = false;
     if (this.kitchenTrip(s, state, dt)) return;
+    if (this.gossip(s, state, dt)) return;
     if (s.emote) {
       // 回應玩家：停下來面向玩家做動作
       s.angle = toward(s, s.emote.face);
@@ -567,9 +627,17 @@ export class Crew {
       s.act = busy ? 'work' : undefined;
       s.mood = busy ? 'smile' : 'calm';
       if (busy) s.wait = Math.max(s.wait, 2.5);
-    }
+      // 手上沒單：擦擦吧台、擦亮杯子、把蛋糕排整齊
+      if (busy) s.fiddle = null;
+      else if ((s.idle -= dt) <= 0) {
+        s.fiddle = s.fiddle ? null : pick(s.id === 'dessert' ? (['arrange', 'arrange', 'wipe'] as const) : (['polish', 'polish', 'wipe'] as const));
+        s.idle = s.fiddle === 'polish' ? 7.2 : s.fiddle ? random(3.6, 5.4) : random(1.5, 3.5);
+        s.angle = CAMERA_ANGLE;
+      }
+    } else s.fiddle = null;
     s.wait -= dt;
     if (s.wait > 0) return;
+    if (!s.out && s.home && Math.random() < 0.45 && this.meet(s, state)) return;
     if (s.out && s.home && Math.random() < (open ? 0.5 : 0.2)) return this.recall(s);
     this.leave(s, state);
   }
@@ -656,6 +724,7 @@ export class Crew {
   private doing(s: Staff, state: GameState): ChoreId | null {
     if (s.walking) return null;
     if (s.trip) return s.trip.back ? null : s.trip.chore;
+    if (s.fiddle) return s.fiddle;
     if (s.act !== 'work') return null;
     if (s.out || s.id === 'helper') return 'tidy';
     const slot = state.stations[s.id].find((one) => one && one.left > 0);
@@ -681,13 +750,16 @@ export class Crew {
     const doing = hello ? null : this.doing(s, state);
     s.chore = doing ? { id: doing, t: s.chore?.id === doing ? s.chore.t + dt : 0 } : null;
     const dance = this.events.isMusicOn() && !s.walking && !s.act && !doing;
-    const near = s.walking || doing ? null : this.someoneNear(s, state, time, 4.5);
+    const partner = this.chat?.from === s ? this.chat.to : this.chat?.to === s ? this.chat.from : null;
+    const near = partner && !s.walking ? partner : s.walking || doing ? null : this.someoneNear(s, state, time, 4.5);
+    // 聊天時輪流說話
+    const saying = partner !== null && !s.walking && this.chat!.from.path.length === 0 && Math.sin(time * 1.2) > 0 === (this.chat!.from === s);
     person.animate(time, {
       chore: s.chore,
       look: near && { x: near.x, y: EYE_HEIGHT, z: near.y },
       walking: s.walking,
       act: hello ? 'wave' : dance ? 'dance' : s.act,
-      talk: hello || s.act === 'wave',
+      talk: hello || s.act === 'wave' || saying,
       mood: hello || dance ? 'smile' : s.walking && state.phase === 'open' && s.mood === 'calm' ? 'smile' : s.mood,
       since: s.since,
     });
@@ -837,7 +909,11 @@ export class Crew {
 
   private nearest(to: Point): Point {
     let best: Point = START;
-    for (const cell of this.cells) if (far(cell, to) < far(best, to)) best = cell;
+    let least = (START.x - to.x) ** 2 + (START.y - to.y) ** 2;
+    for (const cell of this.cells) {
+      const d = (cell.x - to.x) ** 2 + (cell.y - to.y) ** 2;
+      if (d < least) [best, least] = [cell, d];
+    }
     return best;
   }
 }

@@ -8,6 +8,10 @@ const COARSER = [2, 1.5, 1];
 /** 平均一格超過這麼久算慢、低於這麼久算很順（秒） */
 const SLOW = 1 / 36;
 const SMOOTH = 1 / 50;
+/** 比這慢就算有點吃力，街上的人先少一點；比 RELAXED 快一陣子才加回來，每加回來一次就等久一點 */
+const TIGHT = 1 / 50;
+const RELAXED = 1 / 56;
+const REST_SECONDS = 20;
 /** 每量一次要多久；正在試的時候量快一點，才不會糊太久 */
 const LOOK_SECONDS = 1.5;
 const TRY_SECONDS = 0.7;
@@ -31,6 +35,11 @@ export class Sharpness {
   private trial: { at: number; avg: number } | null = null;
   /** 試過了，畫粗也不會變快時的一格多久 */
   private capped = 0;
+  /** 有點吃力：連續量到幾次、現在是不是、輕鬆了多久、要輕鬆多久才算好 */
+  private tightLooks = 0;
+  private tight = false;
+  private relaxed = 0;
+  private rest = REST_SECONDS;
   /** 每一級跑不動過幾次；兩次就不再試 */
   private readonly failed: number[];
 
@@ -41,6 +50,11 @@ export class Sharpness {
 
   get ratio(): number {
     return this.levels[this.at]!;
+  }
+
+  /** 手機現在多吃力：0 很順、1 有點慢、2 已經畫粗了。街上的行人照這個變少 */
+  get strain(): 0 | 1 | 2 {
+    return this.at > 0 || this.trial ? 2 : this.tight || this.capped > 0 ? 1 : 0;
   }
 
   /** 每一格叫一次；要換細緻度時回傳 true */
@@ -63,6 +77,17 @@ export class Sharpness {
     return true;
   }
 
+  private feel(avg: number, seconds: number): void {
+    this.tightLooks = avg > TIGHT ? this.tightLooks + 1 : 0;
+    this.relaxed = avg < RELAXED ? this.relaxed + seconds : 0;
+    if (this.tightLooks >= 2) this.tight = true;
+    else if ((this.tight || this.capped > 0) && this.relaxed > this.rest) {
+      this.tight = false;
+      this.capped = 0;
+      this.rest *= 3;
+    }
+  }
+
   private judge(avg: number, seconds: number): void {
     const last = this.levels.length - 1;
     const { trial } = this;
@@ -79,6 +104,7 @@ export class Sharpness {
       }
       return;
     }
+    this.feel(avg, seconds);
     const slow = avg > SLOW && avg > this.capped * 1.25;
     this.slowLooks = slow ? this.slowLooks + 1 : 0;
     if (this.slowLooks >= 2 && this.at < last) {

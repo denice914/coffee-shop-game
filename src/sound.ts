@@ -527,6 +527,10 @@ const WORK: Record<ChoreId, { every: number; beat(t: number, i: number): void }>
   fix: { every: 0.28, beat: (t) => { grit(t, 0.03, 2600, 0.18); tap(t, some(1300, 1500), 0.05, 0.05, 'triangle'); } },
   tidy: { every: 0.32, beat: (t) => grit(t, 0.07, some(2700, 3500), 0.12) },
   note: { every: 0.21, beat: (t) => grit(t, 0.09, some(3800, 4700), 0.06) },
+  dustOff: { every: 0.29, beat: (t) => grit(t, 0.05, some(700, 1000), 0.08) },
+  polish: { every: 0.3, beat: (t, i) => { grit(t, 0.12, i % 2 ? 2300 : 2700, 0.06); if (i % 5 === 4) tap(t + 0.1, 2600, 0.12, 0.012); } },
+  arrange: { every: 0.9, beat: (t) => tap(t + 0.3, 1900, 0.08, 0.02, 'triangle') },
+  lounge: { every: 9, beat: () => {} },
 };
 /** 這個動作隔幾秒響一下 */
 export const workEvery = (id: ChoreId): number => WORK[id].every;

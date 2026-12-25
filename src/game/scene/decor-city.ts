@@ -151,7 +151,8 @@ export const CITY_DECOR: Decor = {
     const flags = ['#ff5c74', '#ffd23f', '#22b8a7', '#6b7cff', '#ff8a3d'];
     for (let i = 0; i < 13; i++) {
       const t = i / 12;
-      s.tube(0.11, 0, 0.24, flags[i % 5]!, { at: [stations.dessert.left + 0.3 + t * (stations.dessert.right - stations.dessert.left + 0.6), 2.6 - Math.sin(t * Math.PI) * 0.2, 0.34], scale: [1, 1, 0.15] }, 3);
+      const [x, y] = [stations.dessert.left + 0.3 + t * (stations.dessert.right - stations.dessert.left + 0.6), 2.6 - Math.sin(t * Math.PI) * 0.2];
+      s.stir({ act: 'hang', at: [x, y + 0.24, 0.34], axis: [0.05, 0, 0.16], rate: 1.6 }, () => s.tube(0.11, 0, 0.24, flags[i % 5]!, { at: [x, y, 0.34], scale: [1, 1, 0.15] }, 3));
     }
   },
 };

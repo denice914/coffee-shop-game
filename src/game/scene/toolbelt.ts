@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { choreFrame, snapFrame, toolShape, type ChoreId, type Frame, type Thing } from './chores.ts';
 import { isTidbit, savourFrame, tidbitShape, type Savour } from './savour.ts';
 import { foodShape } from './food.ts';
+import { ownShape, type OwnId } from './belongings.ts';
 import { goodsShape } from './goods.ts';
 import type { GoodsId } from '../goods.ts';
 import type { ItemId } from '../menu.ts';
@@ -19,6 +20,7 @@ const isFood = (id: Held): boolean => id.startsWith('food:');
 function heldShape(id: Held): Shape {
   if (id.startsWith('goods:')) return goodsShape(id.slice(6) as GoodsId);
   if (id.startsWith('food:')) return foodShape(id.slice(5) as ItemId);
+  if (id.startsWith('own:')) return ownShape(id.slice(4) as OwnId);
   return isTidbit(id) ? tidbitShape(id) : toolShape(id as Parameters<typeof toolShape>[0]);
 }
 /** 做一個可以拿、可以放的小東西；同一種大家共用模型 */
@@ -36,6 +38,14 @@ interface Arm {
   /** 手肘在上臂裡的位置、手掌在前臂裡的位置 */
   elbow: THREE.Vector3;
   hand: THREE.Vector3;
+}
+
+/** 沒寫的那隻手照常擺動 */
+export interface Grip {
+  id: string;
+  left?: readonly [number, number, number];
+  right?: readonly [number, number, number];
+  things?: readonly Thing[];
 }
 
 export class Toolbelt {
@@ -94,6 +104,14 @@ export class Toolbelt {
     if (!face) return;
     this.mask.visible = true;
     this.lay(face, this.worn, this.mask);
+  }
+
+  /** 只管手和手上的東西，身體照原來的樣子走：撐傘、滑手機、牽小孩、扶把手 */
+  grip({ left, right, things }: Grip): void {
+    if (left) this.reach(this.arms[0]!, left);
+    if (right) this.reach(this.arms[1]!, right);
+    if (things) this.hold(things);
+    else this.hide();
   }
 
   /** 兩手從兩邊扶著東西走（紙袋、一疊盤子）；wide 是東西的一半寬 */

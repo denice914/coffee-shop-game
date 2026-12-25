@@ -102,16 +102,17 @@ declare module 'three' {
   export class PointsMaterial extends Material { constructor(p?: Params); size: number }
   export class LineBasicMaterial extends Material { constructor(p?: Params) }
 
-  export class Object3D {
+  export class Object3D { readonly id: number;
     parent: Object3D | null;
-    matrixAutoUpdate: boolean; updateMatrix(): void; layers: { mask: number };
+    matrixAutoUpdate: boolean; matrixWorldNeedsUpdate: boolean; updateMatrix(): void; layers: { mask: number };
     removeFromParent(): this;
     clear(): this;
-    position: Vector3; rotation: Euler; quaternion: Quaternion; scale: Vector3; visible: boolean; matrixWorld: Matrix4; children: Object3D[];
+    position: Vector3; rotation: Euler; quaternion: Quaternion; scale: Vector3; visible: boolean; matrix: Matrix4; matrixWorld: Matrix4; children: Object3D[];
     castShadow: boolean; receiveShadow: boolean; frustumCulled: boolean; renderOrder: number;
     add(...o: Object3D[]): this;
     remove(...o: Object3D[]): this;
     updateMatrixWorld(force?: boolean): void;
+    addEventListener(type: 'added' | 'removed', run: () => void): void;
     worldToLocal(v: Vector3): Vector3;
     localToWorld(v: Vector3): Vector3;
     getWorldPosition(v: Vector3): Vector3;
@@ -125,11 +126,11 @@ declare module 'three' {
   export class MeshDepthMaterial extends Material { constructor() }
   export const RGBAFormat: unique symbol;
   export const FloatType: unique symbol;
-  export class InstancedMesh extends Mesh { constructor(g: BufferGeometry, m: Material, count: number); instanceMatrix: BufferAttribute; setMatrixAt(i: number, m: Matrix4): void; setColorAt(i: number, c: Color): void; dispose(): void }
+  export class InstancedMesh extends Mesh { constructor(g: BufferGeometry, m: Material, count: number); count: number; instanceMatrix: BufferAttribute; setMatrixAt(i: number, m: Matrix4): void; setColorAt(i: number, c: Color): void; dispose(): void }
   export class Bone extends Object3D {}
   export class Skeleton { constructor(bones: Bone[], inverses?: Matrix4[]); bones: Bone[]; boneMatrices: Float32Array; dispose(): void }
   export class SkinnedMesh extends Mesh { skeleton: Skeleton; morphTargetInfluences?: number[]; boundingSphere: Sphere | null; bind(s: Skeleton, m?: Matrix4): void }
-  export class Scene extends Object3D { background: Color | Texture | null; environment: Texture | null; environmentIntensity: number; onBeforeRender: () => void }
+  export class Scene extends Object3D { matrixWorldAutoUpdate: boolean; background: Color | Texture | null; environment: Texture | null; environmentIntensity: number; onBeforeRender: () => void }
   export class Camera extends Object3D {}
   export class PerspectiveCamera extends Camera {
     constructor(fov: number, aspect: number, near: number, far: number);
@@ -151,6 +152,7 @@ declare module 'three' {
       camera: { left: number; right: number; top: number; bottom: number; near: number; far: number; updateProjectionMatrix(): void };
     };
   }
+  export interface RenderItem { id: number; material: Material & { id: number }; materialVariant: number; groupOrder: number; renderOrder: number; z: number }
   export class WebGLRenderer {
     constructor(p: Params);
     domElement: HTMLCanvasElement;
@@ -162,6 +164,8 @@ declare module 'three' {
     setPixelRatio(r: number): void;
     setSize(w: number, h: number, style?: boolean): void;
     render(s: Scene, c: Camera): void;
+    setOpaqueSort(order: (a: RenderItem, b: RenderItem) => number): void;
+    properties: { get(m: Material): { currentProgram?: { id: number } } };
     compileAsync(s: Object3D, c: Camera, target?: Scene): Promise<unknown>;
   }
   export class PMREMGenerator { constructor(r: WebGLRenderer); fromScene(s: Scene, sigma?: number): { texture: Texture }; dispose(): void }

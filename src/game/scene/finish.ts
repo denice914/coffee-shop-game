@@ -286,7 +286,23 @@ function personFragment(source: string, part: PersonPart): string {
 export interface Eaten {
   how: { value: THREE.Vector4 };
   from: { value: THREE.Vector3 };
+  /** 抖動：每高一公尺往 x、z 歪多少；飲料的水面往 x、z 斜多少 */
+  sway: { value: THREE.Vector4 };
+  /** 塌下去幾成、吃得掉的部分最低和最高在哪裡、是不是飲料 */
+  soft: { value: THREE.Vector4 };
 }
+
+/** 軟軟的點心越上面抖得越多；放久了往下塌、往外攤；飲料只有水面會晃 */
+const QUIVER = `
+      if (food > 0.5) {
+        float tall = max(0.0, position.y - uSoft.y);
+        float span = max(0.001, uSoft.z - uSoft.y);
+        float part = clamp(tall / span, 0.0, 1.0);
+        transformed.y -= tall * uSoft.x;
+        transformed.xz *= 1.0 + uSoft.x * 0.55 * (1.0 - part);
+        transformed.xz += uSway.xy * tall;
+        transformed.y += dot(position.xz, uSway.zw) * uSoft.w * (food > 2.5 || span < 0.07 ? 1.0 : smoothstep(0.5, 0.95, part));
+      }`;
 
 /** 一口一口消失：點心照咬痕切掉，看得到裡面；飲料的高度慢慢下降 */
 const BITES = `
@@ -444,8 +460,9 @@ export function solidMaterial(look: Look = 'solid', eaten?: Eaten): THREE.Materi
       out = insert(out, 'void main() {', `uniform float uFront;\nvarying vec3 vHere;${look === 'fur' ? '\nvarying float vFur;\nvarying vec3 vGrow;' : ''}${NOISE}\nvoid main() {`);
     }
     if (eaten) {
-      Object.assign(shader.uniforms, { uHow: eaten.how, uFrom: eaten.from });
-      shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'attribute float food;\nvarying float vFood;\nvoid main() {\n vFood = food;');
+      Object.assign(shader.uniforms, { uHow: eaten.how, uFrom: eaten.from, uSway: eaten.sway, uSoft: eaten.soft });
+      shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'attribute float food;\nuniform vec4 uSway;\nuniform vec4 uSoft;\nvarying float vFood;\nvoid main() {\n vFood = food;');
+      shader.vertexShader = insert(shader.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>${QUIVER}`);
       out = insert(out, 'void main() {', 'uniform vec4 uHow;\nuniform vec3 uFrom;\nvarying float vFood;\nvoid main() {');
       out = insert(out, '#include <color_fragment>', `#include <color_fragment>${BITES}`);
     }

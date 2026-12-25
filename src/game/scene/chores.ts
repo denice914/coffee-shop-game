@@ -4,6 +4,7 @@ import { MACHINES, NEEDS, type MachineId } from '../kitchen.ts';
 import type { GoodsId } from '../goods.ts';
 import { MENU, type ItemId } from '../menu.ts';
 import { smooth } from './meal.ts';
+import type { OwnId } from './belongings.ts';
 import type { TidbitId } from './savour.ts';
 import { Shape } from './shape.ts';
 
@@ -11,8 +12,8 @@ import { Shape } from './shape.ts';
 type V = readonly [number, number, number];
 
 export interface Thing {
-  /** goods: 開頭是貨架上的商品，food: 開頭是餐點 */
-  id: ToolId | TidbitId | `goods:${GoodsId}` | `food:${ItemId}`;
+  /** goods: 開頭是貨架上的商品，food: 開頭是餐點，own: 開頭是客人自己帶的東西 */
+  id: ToolId | TidbitId | `goods:${GoodsId}` | `food:${ItemId}` | `own:${OwnId}`;
   at: V;
   rot?: V;
   scale?: number | V;
@@ -161,6 +162,8 @@ const TOOLS = {
   cone: () => new Shape().tube(0.05, 0.008, 0.13, GOLD, { at: [0, -0.09, 0] }, 14).ring(0.048, 0.008, '#d98f38', { at: [0, 0.036, 0], rot: [Math.PI / 2, 0, 0] }),
   scoopPink: () => new Shape().ball(0.056, 0.052, 0.056, '#ff9ab5', {}, 14),
   scoopCream: () => new Shape().ball(0.05, 0.046, 0.05, '#fff1c9', {}, 14),
+  mug: () => new Shape().tube(0.056, 0.042, 0.1, '#fff4ee', { at: [0, -0.05, 0] }, 18).tube(0.0565, 0.055, 0.016, '#7fc7a4', { at: [0, 0.018, 0] }, 18).tube(0.046, 0.046, 0.003, '#e6d6cc', { at: [0, 0.048, 0] }, 14).ring(0.027, 0.009, '#fff4ee', { at: [0.066, 0, 0] }),
+  cake: () => new Shape().tube(0.056, 0.06, 0.012, '#ffffff', { at: [0, -0.034, 0] }, 16).box(0.075, 0.05, 0.075, '#ffd9a0', { at: [0, -0.022, 0] }, 0.012).box(0.078, 0.016, 0.078, '#fff6ea', { at: [0, 0.026, 0] }, 0.007).ball(0.018, 0.02, 0.018, '#ff4f5e', { at: [0, 0.052, 0] }, 9),
   cloth: () => new Shape().box(0.15, 0.026, 0.11, '#7fd3e8', { rot: [0, 0.2, 0] }, 0.012).box(0.1, 0.022, 0.08, '#ffffff', { at: [0.01, 0.02, 0.005], rot: [0, -0.25, 0] }, 0.01),
   mop: () => {
     const s = new Shape().tube(0.014, 0.014, 0.61, WOOD, { at: [0, -0.5, 0] }, 8).box(0.13, 0.05, 0.05, '#ff7f9f', { at: [0, -0.54, 0] }, 0.015);
@@ -442,6 +445,39 @@ const CHORES = {
   tidy: (t) => {
     const s = sin(t * 10);
     return { left: [0.13, 0.56, 0.1], right: [-0.08 + s * 0.07, 0.82, 0.22], lean: 0.04, things: [{ id: 'duster', at: [-0.08 + s * 0.07, 0.84, 0.25], rot: [0.75, 0, -s * 0.5] }] };
+  },
+  /** 擦亮杯子：布在杯子裡轉幾圈，再舉起來對著光看一看 */
+  polish: (t) => {
+    const p = t % 3.6;
+    const up = smooth(2.1, 2.5, p) * (1 - smooth(3.1, 3.5, p));
+    const rub = (1 - up) * 0.022;
+    const [x, z] = [cos(t * 8) * rub, sin(t * 8) * rub];
+    const cup: V = [0.05, 0.7 + up * 0.2, 0.26];
+    return {
+      left: [0.09, 0.67 + up * 0.2, 0.23],
+      right: [-0.03 + x - up * 0.08, 0.74 - up * 0.08, 0.25 + z],
+      nod: 0.12 - up * 0.3,
+      roll: up * 0.08,
+      things: [{ id: 'mug', at: cup, rot: [0, 0, up * 0.35] }, { id: 'cloth', at: [cup[0] + x - up * 0.1, 0.775 - up * 0.13, 0.27 + z], rot: [x * 4, t * 2, z * 4], scale: 0.62 }, ...(up > 0.9 ? [{ id: 'spark', at: [0.1, 1.0, 0.29], scale: 0.6 + sin(t * 16) * 0.3 } as Thing] : [])],
+    };
+  },
+  /** 把玻璃櫃裡的蛋糕一塊一塊排整齊，退後看一眼 */
+  arrange: (t) => {
+    const p = t % 1.8;
+    const side = Math.floor(t / 1.8) % 2 ? 1 : -1;
+    const reach = smooth(0.1, 0.55, p) * (1 - smooth(1.1, 1.5, p));
+    const nudge = p > 0.55 && p < 1.1 ? sin((p - 0.55) * 22) * 0.012 : 0;
+    const at: V = [side * (0.05 + reach * 0.05) + nudge, 0.66 + sin(reach * PI) * 0.05, 0.2 + reach * 0.1];
+    const other: V = [side * -0.12, 0.62, 0.17];
+    return { left: side > 0 ? at : other, right: side > 0 ? other : at, lean: reach * 0.16, nod: 0.12, roll: (1 - reach) * side * 0.09, things: [{ id: 'cake', at: [at[0], at[1] + 0.02, at[2] + 0.05], scale: max(0.02, 1 - smooth(1.0, 1.15, p)) * smooth(0, 0.12, p) }] };
+  },
+  /** 兩手撐著檯面，靠著聊天 */
+  lounge: (t) => ({ left: [0.15, 0.6, 0.24], right: [-0.13, 0.6, 0.25], lean: 0.2 + sin(t * 1.1) * 0.02, tilt: sin(t * 0.7) * 0.05, roll: 0.06, things: [] }),
+  /** 站起來拍拍衣服，把裙襬和衣角拉好 */
+  dustOff: (t) => {
+    const pat = abs(sin(max(0, t) * 11));
+    const down = smooth(0.25, 0.55, t) * 0.12;
+    return { left: [0.12, 0.62 - down - pat * 0.03, 0.12 + pat * 0.05], right: [-0.12, 0.62 - down - (1 - pat) * 0.03, 0.12 + (1 - pat) * 0.05], lean: 0.16, nod: 0.3 * (1 - smooth(0.5, 0.75, t)), things: [] };
   },
   /** 記下客人點的餐 */
   note: (t) => ({

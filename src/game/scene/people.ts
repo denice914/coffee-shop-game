@@ -16,6 +16,7 @@ import { DREAMER_COSTUMES } from './dreamers.ts';
 import type { PerformerId, Play } from '../shows.ts';
 import { PERFORMER_COSTUMES } from './performers.ts';
 import { TRADER_COSTUME } from './trader-wear.ts';
+import { DELIVERER_COSTUMES } from './deliverers.ts';
 import { FOLK_COSTUMES, baby, babySeat, cane, stroller } from './folks.ts';
 import { Clothes, SKIN, type BoneName, type Parts } from './tailor.ts';
 import { builder } from './builds.ts';
@@ -25,9 +26,12 @@ import { CROWN, Flow, LOOSE, hairLoose, hemLoose, loosen } from './flow.ts';
 import { GAITS, type Gait, type GaitId, type Hold } from '../gaits.ts';
 import { FoodSpot } from './food.ts';
 import { smooth, type Bite } from './meal.ts';
+import { castShade, dropShade, shadeGeometry, shadeMaterial } from './shades.ts';
+import type { Wisps } from './wisps.ts';
 import type { Savour } from './savour.ts';
 import type { ChoreId, Frame, Thing } from './chores.ts';
-import { Toolbelt, heldMesh } from './toolbelt.ts';
+import { Toolbelt, heldMesh, type Grip } from './toolbelt.ts';
+import type { BagId } from './belongings.ts';
 import type { ItemId } from '../menu.ts';
 import { fabricOf } from './fabrics.ts';
 import { CUTOUT, personMaterial, type Fabric, type Finish } from './finish.ts';
@@ -831,8 +835,8 @@ function seated(source: THREE.BufferGeometry, cloth: Cell[], bones: Header['bone
   return g;
 }
 
-export type CostumeId = LocalId | FolkId | DreamerId | PerformerId | 'trader';
-const COSTUMES = { ...LOCALS_A, ...LOCALS_B, ...FOLK_COSTUMES, ...DREAMER_COSTUMES, ...PERFORMER_COSTUMES, ...TRADER_COSTUME };
+export type CostumeId = LocalId | FolkId | DreamerId | PerformerId | 'trader' | 'courier' | 'trucker';
+const COSTUMES = { ...LOCALS_A, ...LOCALS_B, ...FOLK_COSTUMES, ...DREAMER_COSTUMES, ...PERFORMER_COSTUMES, ...TRADER_COSTUME, ...DELIVERER_COSTUMES };
 const costumeKey = (id: CostumeId) => `local-${id}`;
 function costumeParts(id: CostumeId): Parts {
   const clothes = new Clothes();
@@ -894,14 +898,12 @@ function outfitGeometry(parts: Parts, bones: Header['bones']): THREE.BufferGeome
 
 // ---------- 人物 ----------
 
-/** 影子用簡單的替身來投，比用完整模型省很多。 */
-const shadowGeometry = new Shape()
-  .ball(0.3, 0.3, 0.27, '#000000', { at: [0, 1.2, 0] }, 10)
-  .tube(0.13, 0.27, 0.6, '#000000', { at: [0, 0.4, 0] }, 10)
-  .tube(0.11, 0.1, 0.42, '#000000', { at: [0, 0, 0] }, 8)
-  .geometry();
-const shadowMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-const blushGeometry = new THREE.CircleGeometry(0.03, 16);
+/** 兩邊的紅暈併成一片，一次畫完 */
+const blushGeometry = (() => {
+  const s = new Shape();
+  for (const side of [-1, 1]) s.add(new THREE.CircleGeometry(0.03, 16), '#ffffff', { at: [side * 0.078, -0.042, -0.018], rot: [0, side * 0.45, 0], scale: [1.45, 0.85, 1] });
+  return s.geometry();
+})();
 const tearGeometry = new THREE.SphereGeometry(0.011, 8, 6);
 
 /** 0→1 平滑過去 */
@@ -940,6 +942,10 @@ export interface Pose {
   gesture?: { kind: 'snap' | 'point'; t: number; seconds: number; aim: number } | null;
   /** 和同伴一起做的事（乾杯、餵一口……）：手和手上的東西在哪裡 */
   mime?: { id: string; frame: Frame } | null;
+  /** 坐下到一半、站起來到一半：0 是站著，1 是坐好了；要和 sitting 一起用 */
+  sit?: number;
+  /** 走路時手上拿著、扶著的東西（撐傘、滑手機、牽小孩），身體照常動 */
+  grip?: Grip | null;
 }
 
 /** 叉子和叉起來的那一口；大家共用模型 */
@@ -996,6 +1002,17 @@ const LOUNGE: Record<Gait['rest']['move'], (t: number) => Lounge> = {
   twist: (t) => ({ roll: 0, twist: Math.sin(t * 2.1) * 0.22, lift: 0 }),
 };
 
+const HUSH = { open: 0, brow: 0 };
+/** 說話的嘴型：一個字一個字開合大小不同，說幾個字停一下，講到重點眉毛抬起來 */
+function speech(t: number): { open: number; brow: number } {
+  const word = Math.floor(t * 5.6);
+  const loud = Math.abs(Math.sin(word * 78.233) * 43758.5453) % 1;
+  const rest = Math.abs(Math.sin(Math.floor(t / 2.3) * 12.9898) * 43758.5453) % 1;
+  if ((t % 2.3) / 2.3 > 0.72 + rest * 0.2) return HUSH;
+  const k = Math.sin(((t * 5.6) % 1) * Math.PI);
+  return { open: k * (0.3 + loud * 0.6), brow: loud > 0.72 ? k * 0.24 : 0 };
+}
+
 export class Person extends THREE.Group {
   readonly hands = Array.from({ length: 4 }, () => new FoodSpot());
   /** 端東西時手上的托盤 */
@@ -1042,6 +1059,7 @@ export class Person extends THREE.Group {
   private readonly eyes = { yaw: 0, pitch: 0, x: 0, y: 0 };
   private joints: Header['bones'] = [];
   private cheeks: THREE.Group | null = null;
+  private blush: THREE.Mesh | null = null;
   private readonly tears: THREE.Mesh[] = [];
   /** 人物檔案下載好、組裝完成 */
   readonly ready: Promise<void>;
@@ -1052,8 +1070,13 @@ export class Person extends THREE.Group {
   constructor(look: Look | AvatarName, detail: 'full' | 'shop' = 'full') {
     super();
     this.detail = detail;
-    const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
-    shadow.castShadow = true;
+    // 店裡和街上的人，影子全部一起畫（shades.ts）
+    if (detail === 'shop') castShade(this, this.body);
+    else {
+      const shadow = new THREE.Mesh(shadeGeometry, shadeMaterial);
+      shadow.castShadow = true;
+      this.body.add(shadow);
+    }
     this.hands.forEach((spot, i) => {
       spot.position.set(i % 2 ? 0.19 : -0.19, 0.62, i < 2 ? 0.42 : 0.72);
       spot.scale.setScalar(1.3);
@@ -1064,7 +1087,7 @@ export class Person extends THREE.Group {
     const { wide = 1, tall = 1 } = this.figure ?? {};
     this.body.scale.set(SIZE * wide, SIZE * tall, SIZE * wide);
     this.lap.position.set(0, 0.7, 0.4);
-    this.body.add(shadow, ...this.hands, this.tray, this.lap);
+    this.body.add(...this.hands, this.tray, this.lap);
     this.add(this.body);
     const wear = typeof look === 'string' ? plainLook(look) : look;
     this.ready = Promise.all([baseOfFace(wear.face), wigOf(wear.hair) ? MODEL : (wear.hair as AvatarName), wear.costume || isOutfit(wear.body) ? MODEL : wear.body].map(loadAvatar)).then(
@@ -1076,6 +1099,7 @@ export class Person extends THREE.Group {
   /** 換造型時丟掉舊的人物；共用的模型和貼圖留著。 */
   dispose(): void {
     this.gone = true;
+    dropShade(this.body);
     this.tints.splice(0).forEach(release);
     this.borrowed.splice(0).forEach((giveBack) => giveBack());
     this.blushMaterial.dispose();
@@ -1251,16 +1275,15 @@ export class Person extends THREE.Group {
     // 臉頰的紅暈和眼淚，跟著頭動；平常看不見。
     const cheeks = new THREE.Group();
     cheeks.position.set(0, EYES - face.bones[HEAD]!.at[1], face.faceFront);
+    this.blush = new THREE.Mesh(blushGeometry, this.blushMaterial);
+    cheeks.add(this.blush);
     for (const side of [-1, 1]) {
-      const blush = new THREE.Mesh(blushGeometry, this.blushMaterial);
-      blush.position.set(side * 0.078, -0.042, -0.018);
-      blush.rotation.y = side * 0.45;
-      blush.scale.set(1.45, 0.85, 1);
       const tear = new THREE.Mesh(tearGeometry, this.tearMaterial);
       tear.position.set(side * 0.06, -0.02, 0.004);
       tear.scale.set(1, 1.5, 1);
       this.tears.push(tear);
-      cheeks.add(blush, tear);
+      tear.visible = false;
+      cheeks.add(tear);
     }
     cheeks.visible = false;
     this.cheeks = cheeks;
@@ -1304,6 +1327,21 @@ export class Person extends THREE.Group {
   get bringing(): string | null {
     return this.bundle.what;
   }
+
+  /** 提在右手的包包，走路時跟著手前後擺；null 是沒提東西 */
+  sling(bag: BagId | null): void {
+    if (bag === this.slung.bag || !this.mesh) return;
+    this.slung.mesh?.removeFromParent();
+    this.slung = { bag, mesh: null };
+    if (!bag) return;
+    const mesh = heldMesh(`own:${bag}`);
+    mesh.castShadow = false;
+    const { at } = this.joints.find((b) => b.name === 'rightLowerArm')!;
+    mesh.position.set(-0.19 - at[0], 0.5 - at[1], 0.03 - at[2]);
+    this.bones.rightLowerArm!.add(mesh);
+    this.slung.mesh = mesh;
+  }
+  private slung: { bag: BagId | null; mesh: THREE.Mesh | null } = { bag: null, mesh: null };
 
   /** 手在店裡的哪裡 */
   palm(): [number, number, number] {
@@ -1427,8 +1465,36 @@ export class Person extends THREE.Group {
       this.belt?.hide();
       if (this.bundle.what && !gesture) this.kit.embrace(this.bundle.what === 'bag' ? 0.075 : 0.125, 0.6, 0.29);
     }
+    if (pose.grip && !gesture && !pose.mime && !savour && !(pose.chore && !pose.walking)) this.kit.grip(pose.grip);
     this.settle(time, pose);
+    this.hang();
+    this.jostle(dt);
     this.waft(dt, this.stood.x - x, this.stood.z - z, pose);
+  }
+
+  /** 手怎麼擺，包包都垂直往下掛，走路時輕輕晃 */
+  private hang(): void {
+    const { mesh } = this.slung;
+    if (!mesh) return;
+    mesh.visible = this.bundle.what === null && this.tray.children.length === 0;
+    const { rightUpperArm: upper, rightLowerArm: lower } = this.bones;
+    mesh.rotation.set(-(upper!.rotation.x + lower!.rotation.x) * 0.92 + Math.sin(this.gait - 0.6) * Math.min(0.2, this.pace * 0.06), 0, -(upper!.rotation.z + lower!.rotation.z) * 0.9);
+  }
+
+  /** 端著的飲料會晃、點心會抖：跟著腳步，起步和停下來的時候晃最多 */
+  private jostle(dt: number): void {
+    if (dt <= 0) return;
+    const { pace, gait } = this;
+    const jolt = Math.max(-1.6, Math.min(1.6, ((this.paced - pace) / dt) * 0.07));
+    this.paced = pace;
+    const bounce = pace > 0.25 ? Math.min(1, pace / 2.6) : 0;
+    for (const hand of this.hands) hand.live(dt, Math.sin(gait) * bounce * 0.8, jolt + Math.cos(gait * 2) * bounce * 0.5);
+  }
+  private paced = 0;
+
+  /** 手上會冒煙的東西 */
+  steaming(wisps: Wisps): void {
+    if (this.tray.visible) for (const hand of this.hands) wisps.add(hand);
   }
 
   /** 換一種走路方式 */
@@ -1476,9 +1542,9 @@ export class Person extends THREE.Group {
   private gait = Math.random() * 6;
 
   /** 換動作的時候，從剛才的姿勢順順地變過去：起步、停下、坐下、站起來都不會一下子跳掉 */
-  private settle(time: number, { walking, sitting, act, chore, gesture, savour, meal, mime }: Pose): void {
+  private settle(time: number, { walking, sitting, act, chore, gesture, savour, meal, mime, grip }: Pose): void {
     const parts = (this.limbs ??= LIMBS.flatMap((name) => this.bones[name] ?? []));
-    const key = `${walking === true}|${sitting === true}|${act}|${chore?.id}|${gesture?.kind}|${mime?.id}|${savour?.item}${savour?.blow}|${meal?.how}`;
+    const key = `${walking === true}|${sitting === true}|${act}|${chore?.id}|${gesture?.kind}|${mime?.id}|${savour?.item}${savour?.blow}|${meal?.how}|${grip?.id}`;
     if (key !== this.stance.key) {
       const seated = sitting === true;
       this.stance = { key, from: time, seconds: seated !== this.stance.seated ? 0.32 : 0.18, seated, was: this.shown, height: this.level };
@@ -1503,10 +1569,19 @@ export class Person extends THREE.Group {
     if (!mesh) return;
     const t = time + this.phase;
     const sitting = pose.sitting === true;
-    if (sitting !== this.wasSitting && this.sitDown) {
-      this.wasSitting = sitting;
-      this.sitDown(sitting);
+    // 坐下到一半的時候：膝蓋慢慢彎、身體往前傾、手扶著桌子
+    const down = sitting ? (pose.sit ?? 1) : 0;
+    const brace = sitting && down < 1 ? Math.sin(down * Math.PI) : 0;
+    const seated = down > 0.45;
+    if (seated !== this.wasSitting && this.sitDown) {
+      this.wasSitting = seated;
+      this.sitDown(seated);
     }
+    // 剛坐到底，軟軟地彈兩下
+    if (sitting && down >= 1) this.landed ??= t;
+    else this.landed = null;
+    const sunk = this.landed === null ? 9 : t - this.landed;
+    const spring = pose.sit !== undefined && sunk < 0.8 ? Math.exp(-sunk * 5.5) * Math.sin(sunk * 15) * 0.05 : 0;
     const act = sitting && pose.act && SEATED[pose.act] ? SEATED[pose.act] : pose.act;
     const since = pose.since ?? t;
     const step = Math.sin(this.gait);
@@ -1530,7 +1605,7 @@ export class Person extends THREE.Group {
       : act === 'stomp' ? Math.abs(Math.sin(t * 9)) * 0.03
       : act === 'kneel' ? -0.4 * this.hipHeight * this.body.scale.y * kneel
       : startle * 0.13;
-    this.body.position.y = sitting ? SEAT_HEIGHT + 0.05 - this.hipHeight * this.body.scale.y : pose.walking ? Math.abs(step) * manner.bob - (manner.limp && step > 0 ? step * 0.025 : 0) : hop;
+    this.body.position.y = sitting ? (SEAT_HEIGHT + 0.05 - this.hipHeight * this.body.scale.y) * down - spring - brace * 0.03 : pose.walking ? Math.abs(step) * manner.bob - (manner.limp && step > 0 ? step * 0.025 : 0) : hop;
     // 轉圈：一秒半轉兩圈，最後正好轉回原來的方向
     this.body.rotation.y = act === 'spin' && !pose.walking ? ease(since / 1.5) * Math.PI * 4 : 0;
 
@@ -1539,8 +1614,8 @@ export class Person extends THREE.Group {
       const knee = bones[`${side}LowerLeg`]!;
       const arm = bones[`${side}UpperArm`]!;
       const elbow = bones[`${side}LowerArm`]!;
-      leg.rotation.set(sitting ? -1.4 : swing * sign * (manner.limp && sign < 0 ? 0.6 : 1), sitting ? 0 : sign * manner.toe, 0);
-      knee.rotation.x = sitting ? 1.15 + Math.sin(t * 1.7 + sign) * 0.08 : pose.walking ? Math.max(0, -step * sign) * manner.knee : 0;
+      leg.rotation.set(sitting ? -1.4 * down : swing * sign * (manner.limp && sign < 0 ? 0.6 : 1), sitting ? 0 : sign * manner.toe, 0);
+      knee.rotation.x = sitting ? (1.15 + Math.sin(t * 1.7 + sign) * 0.08) * down + brace * 0.25 : pose.walking ? Math.max(0, -step * sign) * manner.knee : 0;
       // 抬腿走的，大腿也跟著抬
       if (pose.walking && manner.knee > 1) leg.rotation.x -= Math.max(0, -step * sign) * (manner.knee - 1) * 0.45;
       arm.rotation.set(-swing * sign * 0.8, 0, sign * (0.06 + Math.sin(t * 2) * 0.015));
@@ -1723,8 +1798,17 @@ export class Person extends THREE.Group {
       : act === 'cry' ? Math.sin(t * 18) * 0.015
       : act === 'stretch' ? Math.sin(t * 2.5) * 0.06
       : 0;
-    const stoop = (this.figure?.stoop ?? 0) * (sitting ? 0.45 : 1);
+    if (brace > 0) for (const [side, sign] of [['left', 1], ['right', -1]] as const) {
+      bones[`${side}UpperArm`]!.rotation.set(-0.95 * brace, 0, sign * 0.12);
+      bones[`${side}LowerArm`]!.rotation.set(-0.3 * brace, 0, 0);
+    }
+    const stoop = (this.figure?.stoop ?? 0) * (sitting ? 0.45 : 1) + brace * 0.42;
     bones.spine!.rotation.set(lean + stoop + (own && !pose.walking ? (manner.rest.lean ?? 0) : 0), (pose.walking && !act ? step * manner.twist : 0) + lounge.twist, tilt - lounge.roll * 1.5);
+
+    // 呼吸：胸口和肩膀跟著起伏；剛走很快停下來喘得明顯一點
+    this.puffed += (Math.min(1, this.pace / 4) - this.puffed) * Math.min(1, (time - this.last) * (this.pace > 1 ? 1.5 : 0.35));
+    const breath = Math.sin(t * (1.75 + this.puffed * 1.6)) * (0.55 + this.puffed * 0.75) + 0.18 * Math.sin(t * 0.61);
+    bones.spine!.scale.set(1 + breath * 0.009, 1 + breath * 0.011, 1 + breath * 0.02);
 
     // 沒事做時，每隔幾秒換個表情、看看旁邊。
     const turnNo = Math.floor(t / 3.4);
@@ -1789,33 +1873,53 @@ export class Person extends THREE.Group {
     eyes.y += (y - eyes.y) * quick;
   }
 
+  /** 眨眼有時快有時慢，偶爾連眨兩下；每個人的時間都不一樣 */
+  private blink(t: number): number {
+    const { lid } = this;
+    if (t > lid.at + 1 || lid.at > t + 9) Object.assign(lid, { at: t + Math.random() * 2 });
+    const p = (t - lid.at) / lid.seconds;
+    if (p < 0) return 0;
+    if (p < 1) return p < 0.35 ? p / 0.35 : p < 0.5 ? 1 : 1 - (p - 0.5) / 0.5;
+    const again = !lid.twice && Math.random() < 0.24;
+    this.lid = again ? { at: t + 0.09, seconds: 0.15, twice: true } : { at: t + 1.3 + Math.random() ** 1.4 * 5, seconds: Math.random() < 0.16 ? 0.38 : 0.17 + Math.random() * 0.07, twice: false };
+    return 0;
+  }
+  private lid = { at: 0, seconds: 0.18, twice: false };
+  /** 坐到底是什麼時候；走得多喘 */
+  private landed: number | null = null;
+  private puffed = 0;
+
   /** 表情慢慢變過去，不會一下子跳掉。 */
   private setFace(mesh: THREE.SkinnedMesh, mood: Mood, talk: boolean, t: number, dt: number, mouth?: number): void {
     const target = FACES[mood];
     const k = Math.min(1, dt * 11);
     const face = mesh.morphTargetInfluences!;
     const chatty = CHATTY[mood];
+    const said = talk ? speech(t) : HUSH;
     MORPHS.forEach((name, i) => {
       let goal = target[name] ?? 0;
       if (name === 'talk') {
         if (mouth !== undefined) goal = mouth;
         else if (chatty) goal = (0.35 + 0.65 * Math.max(0, Math.sin(t * 16))) * chatty;
-        else if (talk) goal = Math.max(0, Math.sin(t * 13)) * 0.7;
-      }
+        else if (talk) goal = said.open;
+      } else if (talk && name === 'surprised') goal = Math.max(goal, said.brow);
       this.face[i]! += (goal - this.face[i]!) * (name === 'talk' ? Math.min(1, dt * 25) : k);
       face[i] = this.face[i]!;
     });
     face[MORPHS.length] = this.eyes.x;
     face[MORPHS.length + 1] = this.eyes.y;
     // 眼睛本來就瞇著的表情不用眨眼。
-    if (!NO_BLINK.includes(mood) && t % 3.7 < 0.13) face[MORPHS.indexOf('blink')] = 1;
+    if (!NO_BLINK.includes(mood)) face[MORPHS.indexOf('blink')] = Math.max(face[MORPHS.indexOf('blink')]!, this.blink(t));
 
     // 臉紅和眼淚
     const blush = (BLUSH[mood] ?? 0) * 0.6;
     const crying = TEARS[mood] === true;
     this.blushMaterial.opacity += (blush - this.blushMaterial.opacity) * k;
     this.tearMaterial.opacity += ((crying ? 0.9 : 0) - this.tearMaterial.opacity) * k;
-    if (this.cheeks) this.cheeks.visible = this.blushMaterial.opacity > 0.02 || this.tearMaterial.opacity > 0.02;
+    const [red, wet] = [this.blushMaterial.opacity > 0.02, this.tearMaterial.opacity > 0.02];
+    if (this.cheeks) this.cheeks.visible = red || wet;
+    if (this.blush) this.blush.visible = red;
+    for (const tear of this.tears) tear.visible = wet;
     if (crying) {
       this.tears.forEach((tear, i) => {
         const fall = (t * 1.4 + i * 0.47) % 1;

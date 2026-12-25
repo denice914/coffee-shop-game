@@ -27,6 +27,7 @@ function banner(s: Shape, x: number, y: number, z: number, emblem: 'star' | 'moo
   for (const dx of [-0.13, 0.13]) b.tube(0.001, 0.13, 0.18, PURPLE, { at: [dx, -0.9, 0], rot: [Math.PI, Math.PI / 4, 0] }, 4);
   b.box(0.54, 0.05, 0.05, GOLD, {}, 0.01).box(0.03, 0.9, 0.035, GOLD, { at: [-0.25, -0.9, 0] }, 0).box(0.03, 0.9, 0.035, GOLD, { at: [0.25, -0.9, 0] }, 0);
   b.put(emblem === 'star' ? star(0.14, 0.03, GOLD) : crescent(0.13, 0.03, GOLD), { at: [0, -0.4, 0.02] });
+  b.stirAll({ act: 'hang', at: [0, 0, 0], axis: [0.012, 0, 0.032], rate: 1.1 });
   s.put(b, { at: [x, y, z], rot: side ? [0, Math.PI / 2, 0] : [0, 0, 0] });
 }
 

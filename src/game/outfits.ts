@@ -264,7 +264,7 @@ export interface Look {
   glasses?: AccessoryId | undefined;
   back?: AccessoryId | undefined;
   /** 場景專屬客人和各種體型客人的整套造型（scene/locals-*.ts、folks.ts）；有寫就蓋過 body 和 hat */
-  costume?: LocalId | FolkId | DreamerId | PerformerId | 'trader' | undefined;
+  costume?: LocalId | FolkId | DreamerId | PerformerId | 'trader' | 'courier' | 'trucker' | undefined;
   /** 隨身推著的東西（熟客故事的後來才有） */
   prop?: 'stroller' | undefined;
   /** 手上戴著戒指 */
