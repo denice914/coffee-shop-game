@@ -3,6 +3,7 @@ import type { StarKind } from '../furniture.ts';
 import { GOLD, WHITE, crescent, disc, ring, star, type Build } from './parts.ts';
 import { seatSet, type SeatLook } from './seats.ts';
 import { Shape, type Vec } from './shape.ts';
+import { turntable } from './stirring.ts';
 
 const DEEP = '#2a2f86';
 const NIGHT = '#4452cf';
@@ -181,7 +182,7 @@ export const STAR_MODELS: Record<StarKind, Build> = {
   planetLamp(s, glow) {
     s.tube(0.2, 0.25, 0.07, NIGHT).tube(0.028, 0.028, 1.05, GOLD, { at: [0, 0.06, 0] }, 10);
     glow.ball(0.23, 0.23, 0.23, WHITE, { at: [0, 1.32, 0] }, 18);
-    s.put(hoop(0.32, 0.03, ROSE), { at: [0, 1.32, 0], rot: [Math.PI / 2 - 0.25, 0.3, 0], scale: [1, 1, 0.6] }).ball(0.045, 0.045, 0.045, SKY, { at: [0.27, 1.14, 0.12] }, 10);
+    s.put(hoop(0.32, 0.03, ROSE), { at: [0, 1.32, 0], rot: [Math.PI / 2 - 0.25, 0.3, 0], scale: [1, 1, 0.6] }).ball(0.045, 0.045, 0.045, SKY, { at: [0.36, 1.26, 0.12] }, 10).stir(turntable([0, 1.32, 0], 0.9));
   },
 
   moonShelf(s, _glow, deco) {
@@ -270,7 +271,7 @@ export const STAR_MODELS: Record<StarKind, Build> = {
     s.tube(0.26, 0.3, 0.07, WOOD, {}, 20).tube(0.05, 0.08, 0.36, GOLD, { at: [0, 0.06, 0] }, 12).ball(0.32, 0.32, 0.32, SKY, { at: [0, 0.78, 0] }, 22);
     for (const [a, y, w, h] of [[0.2, 0.12, 0.17, 0.11], [1.3, -0.08, 0.14, 0.15], [-0.7, -0.06, 0.15, 0.12], [2.8, 0.08, 0.2, 0.13], [4.2, -0.05, 0.16, 0.14], [0.5, -0.2, 0.1, 0.06]] as const) {
       const r = Math.sqrt(0.32 ** 2 - y ** 2) * 0.9;
-      s.ball(w, h, 0.05, y > 0.1 ? '#7fe08a' : '#ffe27a', { at: [Math.sin(a) * r, 0.78 + y, Math.cos(a) * r], rot: [0, a, 0] }, 10);
+      s.ball(w, h, 0.05, y > 0.1 ? '#7fe08a' : '#ffe27a', { at: [Math.sin(a) * r, 0.78 + y, Math.cos(a) * r], rot: [0, a, 0] }, 10).stir(turntable([0, 0.78, 0], -0.5));
     }
     s.put(hoop(0.38, 0.022, GOLD), { at: [0, 0.78, 0], rot: [0, 0.4, 0.35] }).put(star(0.09, 0.03, YELLOW), { at: [0, 1.22, 0], rot: [0, 0.4, 0] });
   },
@@ -305,11 +306,11 @@ export const STAR_MODELS: Record<StarKind, Build> = {
   musicBox(s, glow) {
     s.tube(0.38, 0.42, 0.3, NIGHT, {}, 28).tube(0.4, 0.4, 0.04, GOLD, { at: [0, 0.29, 0] }, 28).tube(0.43, 0.43, 0.04, GOLD, {}, 28).tube(0.025, 0.025, 0.7, GOLD, { at: [0, 0.3, 0] }, 8);
     ring(10, (a, i) => s.put(star(0.065, 0.015, i % 2 ? CREAM : YELLOW), { at: [Math.sin(a) * 0.4, 0.16, Math.cos(a) * 0.4], rot: [-0.1, a, 0] }));
-    glow.put(crescent(0.21, 0.06, WHITE), { at: [0, 1.17, 0], rot: [0, 0.4, 0.2] });
-    ring(4, (a, i) => {
+    glow.put(crescent(0.21, 0.06, WHITE), { at: [0, 1.17, 0], rot: [0, 0.4, 0.2] }).stirAll(turntable([0, 0, 0], 0.7));
+    s.stir(turntable([0, 0, 0], 0.7), () => ring(4, (a, i) => {
       const [x, z] = [Math.cos(a + 0.5) * 0.28, Math.sin(a + 0.5) * 0.28];
       s.tube(0.008, 0.008, 0.3 + (i % 2) * 0.12, GOLD, { at: [x, 0.32, z] }, 5).put(i % 2 ? cloud(0.12, WHITE, 0.06) : star(0.1, 0.04, JARS[i]!), { at: [x, 0.66 + (i % 2) * 0.08, z], rot: [0, 0.4, 0] });
-    });
+    }));
   },
   saturn(s) {
     s.ball(0.5, 0.16, 0.44, WHITE, { at: [0, 0.08, 0] });
@@ -325,7 +326,7 @@ export const STAR_MODELS: Record<StarKind, Build> = {
     glow.tube(0.14, 0.42, 0.6, WHITE, { at: [0, 0.07, 0] }, 24);
     s.tube(0.52, 0.56, 0.06, DEEP, {}, 28).tube(0.5, 0.5, 0.02, SKY, { at: [0, 0.055, 0] }, 28);
     s.ball(0.56, 0.15, 0.56, VIOLET, { at: [0, 0.82, 0] }, 26).ball(0.4, 0.14, 0.4, LILAC, { at: [0, 0.9, 0] }, 22).ball(0.25, 0.26, 0.25, '#b9ecff', { at: [0, 1.04, 0] }, 18);
-    ring(10, (a, i) => (i % 2 ? glow : s).ball(0.055, 0.045, 0.055, YELLOW, { at: [Math.cos(a) * 0.51, 0.85, Math.sin(a) * 0.51] }, 8));
+    ring(10, (a, i) => (i % 2 ? glow : s).ball(0.055, 0.045, 0.055, YELLOW, { at: [Math.cos(a) * 0.51, 0.85, Math.sin(a) * 0.51] }, 8).stir(turntable([0, 0.85, 0], 0.8)));
     s.tube(0.01, 0.01, 0.16, GOLD, { at: [0, 1.28, 0] }, 6).ball(0.05, 0.05, 0.05, ROSE, { at: [0, 1.46, 0] }, 8);
     const pilot = new Shape();
     face(pilot, 0, 0.24, 0.08);

@@ -4,6 +4,7 @@ import type { GardenPlusKind, MagicPlusKind, OceanPlusKind, RetroPlusKind, Winte
 import { GOLD, WHITE, glassJar, heart, ring, star, type Build } from './parts.ts';
 import { diningSet, type DiningLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { swim } from './stirring.ts';
 
 const HALF = Math.PI / 2;
 const FLAT: [number, number, number] = [HALF, 0, 0];
@@ -475,7 +476,7 @@ export const OCEAN_PLUS_MODELS: Record<OceanPlusKind, Build> = {
     s.tube(0.14, 0.12, 0.05, SAND, { at: [0, 0.02, 0] }, 14);
     for (const x of [-0.06, 0.06]) s.box(0.015, 0.14, 0.01, '#3fbf5a', { at: [x, 0.06, -0.05], rot: [0, 0, x * 2] }, 0);
     s.ball(0.035, 0.025, 0.03, '#8a8a9a', { at: [0.05, 0.07, 0.03] }, 6);
-    for (const [x, y] of [[-0.03, 0.18], [0.05, 0.13]] as const) s.ball(0.035, 0.025, 0.02, '#ff7a2a', { at: [x, y, 0.06] }, 8).tube(0.001, 0.025, 0.03, '#ff7a2a', { at: [x - 0.04, y, 0.06], rot: [0, 0, HALF] }, 4);
+    for (const [x, y] of [[-0.03, 0.18], [0.05, 0.13]] as const) s.ball(0.035, 0.025, 0.02, '#ff7a2a', { at: [x, y, 0.06] }, 8).tube(0.001, 0.025, 0.03, '#ff7a2a', { at: [x - 0.04, y, 0.06], rot: [0, 0, HALF] }, 4).stir(swim([x * 0.4, y, 0.045], [0.045, 0.015, 0.022], x < 0 ? 1.1 : -0.9), 2);
   },
   shipBottle(s) {
     // 橫放在木架上的玻璃瓶，裡面是一艘帆船

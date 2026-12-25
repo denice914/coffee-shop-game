@@ -1,6 +1,8 @@
 // 質感：人物的柔和光影、頭髮光澤、布料紋路和縫線，家具的木紋和底部陰影。
 // 都寫在著色器裡，只多讀一張小貼圖，不用另外的後製步驟。
 import * as THREE from 'three';
+import { stirShader } from './stirring.ts';
+import { SKYLIGHT, WALLS } from './surfaces.ts';
 
 /** 自製衣服的布料 */
 export type Fabric = 'cotton' | 'silk' | 'denim' | 'knit' | 'plush' | 'metal' | 'rubber';
@@ -56,7 +58,7 @@ function detailMap(): THREE.Texture {
   map.anisotropy = 4;
   return map;
 }
-const DETAIL = { value: detailMap() };
+export const DETAIL = { value: detailMap() };
 
 /** 店裡的太陽在頭頂後面，人物的臉會太暗：把光往鏡頭方向拉、再補亮。試衣間和縮圖的光本來就在前面，不用補 */
 const FILL = { value: new THREE.Vector3(1, 1, 1) };
@@ -68,7 +70,7 @@ export function fillLight(shop: boolean): void {
 
 type Shader = Parameters<THREE.Material['onBeforeCompile']>[0];
 /** 程式裡的插入點；three.js 改版後找不到就直接報錯，不要默默失效 */
-function insert(source: string, at: string, text: string): string {
+export function insert(source: string, at: string, text: string): string {
   if (!source.includes(at)) throw new Error(`著色器裡找不到 ${at}`);
   return source.replace(at, () => text);
 }
@@ -362,7 +364,7 @@ const SOLID = `
       float wood = smoothstep(0.28, 0.38, ratio) * (1.0 - smoothstep(0.62, 0.74, ratio)) * (1.0 - smoothstep(0.55, 0.75, c.b / max(c.g, 0.01))) * (1.0 - smoothstep(0.78, 0.98, c.r)) * smoothstep(0.02, 0.06, c.r);
       float isCloth = step(0.5, vStuff) - step(1.5, vStuff);
       float isMetal = step(1.5, vStuff) - step(2.5, vStuff);
-      float isPile = step(2.5, vStuff);
+      float isPile = step(2.5, vStuff) - step(4.5, vStuff);
       float isWoven = isCloth + isPile;
       vec3 facet = abs(normalize(cross(dFdx(vHere), dFdy(vHere))));
       vec2 lay = facet.y > 0.62 ? vHere.xz : facet.x > facet.z ? vHere.zy : vHere.xy;
@@ -392,6 +394,7 @@ const SOLID = `
         float spot = saturate(dot(normal, normalize(normalize(sun + vec3(0.0, 0.0, uFront)) + view)));
         outgoingLight = outgoingLight * mirror + mix(c, vec3(1.0), 0.55) * power * (pow(spot, 70.0) * 0.95 + pow(spot, 12.0) * 0.16);
       }
+      ${WALLS}
       #include <opaque_fragment>`;
 
 /** 玻璃：正面看得透，邊緣比較實，加一點天光和亮點 */
@@ -408,12 +411,13 @@ export function solidMaterial(look: Look = 'solid', eaten?: Eaten): THREE.Materi
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: look === 'fur' ? 0.95 : look === 'glass' ? 0.2 : 0.62, metalness: 0, ...(look === 'glass' && { transparent: true, depthWrite: false }), ...(eaten && { side: THREE.DoubleSide }) });
   material.onBeforeCompile = (shader: Shader) => {
     shader.uniforms.uDetail = DETAIL;
+    if (look === 'solid' || look === 'glass') stirShader(shader);
     shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'varying vec3 vWorld;\nvoid main() {\n vWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
     if (look === 'solid') shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'attribute float stuff;\nvarying float vStuff;\nvarying vec3 vHere;\nvoid main() {\n vHere = position; vStuff = stuff;');
     else shader.vertexShader = insert(shader.vertexShader, 'void main() {', `varying vec3 vHere;${look === 'fur' ? '\nattribute float fur;\nvarying float vFur;\nvarying vec3 vGrow;' : ''}\nvoid main() {\n vHere = position;${look === 'fur' ? '\n vFur = fur; vGrow = normal;' : ''}`);
     let out = insert(shader.fragmentShader, 'void main() {', 'uniform sampler2D uDetail;\nvarying vec3 vWorld;\nvoid main() {');
     shader.uniforms.uFront = FRONT;
-    if (look === 'solid') out = insert(out, 'void main() {', 'uniform float uFront;\nvarying float vStuff;\nvarying vec3 vHere;\nvoid main() {');
+    if (look === 'solid') out = insert(out, 'void main() {', `uniform float uFront;\nvarying float vStuff;\nvarying vec3 vHere;${SKYLIGHT}\nvoid main() {`);
     else {
       out = insert(out, 'void main() {', `uniform float uFront;\nvarying vec3 vHere;${look === 'fur' ? '\nvarying float vFur;\nvarying vec3 vGrow;' : ''}${NOISE}\nvoid main() {`);
     }

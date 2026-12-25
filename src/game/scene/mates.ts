@@ -8,6 +8,8 @@ import type { Look } from '../outfits.ts';
 import type { Customer } from '../sim.ts';
 import { Person, type Act, type Mood, type Pose } from './people.ts';
 import { chewing, mealOf } from './meal.ts';
+import { duetPart, isFacing, type Duet } from './duets.ts';
+import type { GaitId } from '../gaits.ts';
 import { savourChews, savourMood } from './savour.ts';
 import { Shape } from './shape.ts';
 
@@ -94,12 +96,15 @@ interface Mate extends Point {
   next: number;
   icon: number;
   flash: { act: Act; mood: Mood; until: number } | null;
+  /** 往桌子靠近多少 */
+  slide: number;
 }
 
 export interface MateLook {
   look: Look;
   /** 個子：1 是大人 */
   size: number;
+  gait: GaitId;
 }
 
 export class Mates {
@@ -114,6 +119,11 @@ export class Mates {
     return this.all.get(key)?.person;
   }
 
+  /** 已經坐好了，可以一起互動 */
+  isSeated(key: string): boolean {
+    return this.all.get(key)?.sitting === true;
+  }
+
   get count(): number {
     return this.all.size;
   }
@@ -123,17 +133,17 @@ export class Mates {
   }
 
   /** 每格更新一位；lead 是帶路的人在畫面上的位置（讓路時會側開一點），pose 是他現在的樣子 */
-  step(key: string, c: Customer, lead: Point, create: () => MateLook, pose: Pose, layout: Layout, time: number, dt: number): void {
+  step(key: string, c: Customer, lead: Point, create: () => MateLook, pose: Pose, layout: Layout, time: number, dt: number, duet: Duet | null): void {
     const kind = c.mate!;
     let m = this.all.get(key);
     if (!m) {
-      const { look, size } = create();
-      const person = new Person(look, 'shop');
+      const { look, size, gait } = create();
+      const person = new Person(look, 'shop').walkLike(gait);
       person.scale.setScalar(SHOP_SCALE * size);
       const prop = propOf(kind);
       if (prop) person.lap.add(prop);
       this.scene.add(person);
-      m = { person, kind, size, prop, x: c.x - 0.5, y: c.y + 0.05, trail: [{ x: c.x - 0.8, y: c.y }], route: [], seated: false, sitting: false, gone: 0, seen: true, movedAt: -1, heading: 0.5, next: time + 2 + Math.random() * 3, icon: time + 1.5 + Math.random() * 4, flash: null };
+      m = { person, kind, size, prop, x: c.x - 0.5, y: c.y + 0.05, trail: [{ x: c.x - 0.8, y: c.y }], route: [], seated: false, sitting: false, gone: 0, seen: true, movedAt: -1, heading: 0.5, next: time + 2 + Math.random() * 3, icon: time + 1.5 + Math.random() * 4, flash: null, slide: 0 };
       this.all.set(key, m);
     }
     m.seen = true;
@@ -159,11 +169,14 @@ export class Mates {
     else if (table) m.sitting = true;
 
     const walking = time - m.movedAt < 0.08;
-    const rest = m.sitting ? STOOL_ANGLES[facingOf(table!)]! : 0.35;
+    const together = duet && m.sitting ? duetPart(duet, 'b', time) : null;
+    m.slide += ((together?.slide ?? 0) - m.slide) * Math.min(1, dt * 14);
+    const rest = together && isFacing(duet!) ? Math.atan2(lead.x - m.x, lead.y - m.y) : m.sitting ? STOOL_ANGLES[facingOf(table!)]! : 0.35;
     m.person.turn(walking ? m.heading : rest, dt);
-    m.person.position.set(m.x, m.sitting ? HIP * (1 - m.size) + 0.015 : 0.03, m.y);
+    const { y: turned } = m.person.rotation;
+    m.person.position.set(m.x + Math.sin(turned) * m.slide, m.sitting ? HIP * (1 - m.size) + 0.015 : 0.03, m.y + Math.cos(turned) * m.slide);
     if (m.prop) m.prop.visible = !m.sitting || kind === 'couple';
-    m.person.animate(time, { ...this.pose(m, c, pose, walking, time), walking, sitting: m.sitting, headTurn: m.sitting ? [0.35, 0.3, -0.35, 0][facingOf(table!)]! : 0, look: walking ? null : (pose.look ?? { x: c.x, y: EYE_HEIGHT, z: c.y }) });
+    m.person.animate(time, { ...(together ? { mood: together.mood, talk: together.talk === true, mime: { id: duet!.id, frame: together } } : this.pose(m, c, pose, walking, time)), walking, sitting: m.sitting, headTurn: together ? 0 : m.sitting ? [0.35, 0.3, -0.35, 0][facingOf(table!)]! : 0, look: walking ? null : (pose.look ?? { x: c.x, y: EYE_HEIGHT, z: c.y }) });
     if (!walking && time > m.icon && !c.angry) {
       m.icon = time + 6 + Math.random() * 6;
       this.emote(m, (m.sitting ? 1.5 : 1.75) * m.size + 0.35, pick(PAIRS[kind].chat));

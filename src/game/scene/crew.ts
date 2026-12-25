@@ -14,6 +14,7 @@ import { SIDE_ANGLE, SIDE_STEP, collectChore, counterChore, startChore, type Cho
 import { Person, type Act, type Mood } from './people.ts';
 import { EMOTES, REPLY_RANGE, pickReply, type EmoteId } from '../emotes.ts';
 import { Pet, type PetMood } from './pets.ts';
+import { antic, pickAntic, type AnticId } from './antics.ts';
 import { TOOLS } from '../duties.ts';
 
 export type StaffId = StationId | 'helper';
@@ -62,6 +63,10 @@ interface PetBody extends Body {
   back?: Point;
   /** 要去或已經趴在寵物用品上：from 是旁邊走得到的格子，at 是趴的位置，h 是高度 */
   bed?: { from: Point; at: Point; h: number; on: boolean };
+  /** 自己在找事做；bored 是再過多久想做下一件 */
+  deed: { id: AnticId; from: number } | null;
+  bored: number;
+  did: AnticId | null;
 }
 
 /** 客人牽來的寵物：跟在主人後面，主人坐下就趴在桌邊 */
@@ -71,6 +76,9 @@ interface GuestPet extends Point {
   mood: PetMood;
   seen: boolean;
   icon: number;
+  deed: { id: AnticId; from: number } | null;
+  bored: number;
+  did: AnticId | null;
 }
 
 /** 走到定點後做什麼 */
@@ -183,7 +191,7 @@ export class Crew {
         old.worn = worn;
         this.scene.add(old.pet);
       }
-      const body: PetBody = old ?? { id, worn, pet: new Pet(id, outfits[id]), x: 0, y: 0, path: [], wait: 1, angle: CAMERA_ANGLE, mood: 'stand', love: 0, icon: 0 };
+      const body: PetBody = old ?? { id, worn, pet: new Pet(id, outfits[id]), x: 0, y: 0, path: [], wait: 1, angle: CAMERA_ANGLE, mood: 'stand', love: 0, icon: 0, deed: null, bored: random(2, 7), did: null };
       if (!old) {
         body.pet.scale.setScalar(SHOP_SCALE);
         this.scene.add(body.pet);
@@ -410,7 +418,7 @@ export class Crew {
       const key = `${state.day}-${c.id}`;
       let g = this.guestPets.get(key);
       if (!g) {
-        g = { pet: new Pet(c.pet as GuestPetId), x: c.x - 0.5, y: c.y + 0.3, angle: CAMERA_ANGLE, mood: 'walk', seen: true, icon: random(2, 5) };
+        g = { pet: new Pet(c.pet as GuestPetId), x: c.x - 0.5, y: c.y + 0.3, angle: CAMERA_ANGLE, mood: 'walk', seen: true, icon: random(2, 5), deed: null, bored: random(2, 6), did: null };
         g.pet.scale.setScalar(0.9 * SHOP_SCALE);
         this.scene.add(g.pet);
         this.guestPets.set(key, g);
@@ -444,7 +452,7 @@ export class Crew {
       const turn = Math.atan2(Math.sin(g.angle - g.pet.rotation.y), Math.cos(g.angle - g.pet.rotation.y));
       g.pet.rotation.y += turn * Math.min(1, dt * 10);
       g.pet.watch(g.mood === 'sleep' || g.mood === 'walk' ? null : (this.someoneNear(g, state, time, 2.4) ?? c), dt);
-      g.pet.animate(time, g.mood);
+      g.pet.animate(time, g.mood, this.potter(g, g.mood === 'sit', false, dt, time));
     }
     for (const [key, g] of [...this.guestPets]) {
       if (g.seen) continue;
@@ -733,7 +741,29 @@ export class Crew {
     const turn = Math.atan2(Math.sin(p.angle - p.pet.rotation.y), Math.cos(p.angle - p.pet.rotation.y));
     p.pet.rotation.y += turn * Math.min(1, dt * 10);
     p.pet.watch(p.mood === 'sleep' ? null : this.someoneNear(p, state, time, 3.2), dt);
-    p.pet.animate(time, p.mood);
+    const calm = !loved && p.path.length === 0 && p.wait > 0 && p.mood !== 'walk' && p.mood !== 'sleep' && p.mood !== 'happy';
+    const deed = this.potter(p, calm, p.bed?.on === true, dt, time);
+    // 做到一半不要突然走掉
+    if (deed) p.wait = Math.max(p.wait, 0.5);
+    p.pet.animate(time, p.mood, deed);
+  }
+
+  /** 寵物閒著的時候自己找事做；回傳正在做什麼、做了幾秒 */
+  private potter(p: Pick<PetBody, 'pet' | 'deed' | 'bored' | 'did' | 'angle'>, calm: boolean, cosy: boolean, dt: number, time: number): { id: AnticId; t: number } | null {
+    if (p.deed) {
+      const t = time - p.deed.from;
+      if (calm && t < antic(p.deed.id).seconds) return { id: p.deed.id, t };
+      p.deed = null;
+      p.bored = random(3, 8);
+      return null;
+    }
+    if (!calm || (p.bored -= dt) > 0) return null;
+    const id = pickAntic(p.pet.habit, cosy, p.did);
+    p.did = id;
+    p.deed = { id, from: time };
+    // 稍微轉向鏡頭，臉和手的動作才看得到
+    if (!cosy) p.angle = CAMERA_ANGLE + random(-0.8, 0.8);
+    return { id, t: 0 };
   }
 
   /** 從寵物用品上跳下來，回到旁邊走得到的格子 */

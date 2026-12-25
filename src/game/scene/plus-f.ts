@@ -3,6 +3,7 @@
 import type { ArtPlusKind, BakeryPlusKind, RobotPlusKind, SportsPlusKind, WestPlusKind } from '../furniture.ts';
 import { WHITE, ring, star, type Build } from './parts.ts';
 import { Shape } from './shape.ts';
+import { turntable } from './stirring.ts';
 
 const HALF = Math.PI / 2;
 const FLAT: [number, number, number] = [HALF, 0, 0];
@@ -131,7 +132,7 @@ export const BAKERY_PLUS_MODELS: Record<BakeryPlusKind, Build> = {
     s.box(0.32, 0.04, 0.2, '#7fd8c0', {}, 0.02).box(0.08, 0.3, 0.12, '#7fd8c0', { at: [-0.11, 0.04, 0] }, 0.04);
     s.box(0.3, 0.1, 0.13, '#7fd8c0', { at: [0.0, 0.32, 0] }, 0.05).ball(0.05, 0.05, 0.05, '#7fd8c0', { at: [0.14, 0.37, 0] }, 8);
     s.tube(0.09, 0.06, 0.13, '#d8dde6', { at: [0.05, 0.04, 0] }, 16).tube(0.085, 0.085, 0.01, FLOUR, { at: [0.05, 0.14, 0] }, 16);
-    for (let i = 0; i < 4; i++) s.ring(0.03, 0.004, '#a8adb8', { at: [0.05, 0.22, 0], rot: [0, (i * Math.PI) / 4, 0], scale: [1, 2.2, 1] });
+    for (let i = 0; i < 4; i++) s.ring(0.03, 0.004, '#a8adb8', { at: [0.05, 0.22, 0], rot: [0, (i * Math.PI) / 4, 0], scale: [1, 2.2, 1] }).stir(turntable([0.05, 0.22, 0], 4));
     s.tube(0.006, 0.006, 0.08, '#a8adb8', { at: [0.05, 0.24, 0] }, 4).tube(0.015, 0.015, 0.03, '#5a5a64', { at: [-0.12, 0.38, 0.07], rot: FLAT }, 8);
   },
   ovenBed(s, glow) {

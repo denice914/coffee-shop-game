@@ -3,6 +3,7 @@ import type { SteamKind } from '../furniture.ts';
 import { WHITE, disc, ring, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { longHand, shortHand, spin } from './stirring.ts';
 
 const BRASS = '#d9a640';
 const COPPER = '#c8693a';
@@ -234,17 +235,18 @@ export const STEAM_MODELS: Record<SteamKind, Build> = {
     for (const x of [-0.15, 0.25]) for (const z of [-0.1, 0.1]) s.tube(0.006, 0.006, 0.22, DARK, { at: [x, 1.25, z] }, 4);
     for (let i = 0; i < 3; i++) s.tube(0.03, 0.03, 0.02, GLASS, { at: [-0.1 + i * 0.15, 1.18, 0.11], rot: [Math.PI / 2, 0, 0] }, 10);
     s.tube(0.02, 0.02, 0.12, IRON, { at: [-0.7, 1.6, 0], rot: [0, 0, Math.PI / 2] }, 6);
-    for (let i = 0; i < 3; i++) { const a = (i * Math.PI * 2) / 3; s.box(0.02, 0.2, 0.06, '#a07040', { at: [-0.84, 1.6 + Math.sin(a) * 0.1 - 0.1, Math.cos(a) * 0.1], rot: [-a + Math.PI / 2, 0, 0] }, 0.01); }
+    for (let i = 0; i < 3; i++) { const a = (i * Math.PI * 2) / 3; s.box(0.02, 0.2, 0.06, '#a07040', { at: [-0.84, 1.6 + Math.sin(a) * 0.1 - 0.1, Math.cos(a) * 0.1], rot: [-a + Math.PI / 2, 0, 0] }, 0.01).stir(spin([-0.84, 1.6, 0], 5, [1, 0, 0])); }
   },
 
   gearClock(s) {
     // 沒有外殼的掛鐘：看得到後面的齒輪在轉
-    gear(s, 0.4, 0.04, BRASS, [0, 0.45, 0.02], 14);
-    gear(s, 0.2, 0.04, COPPER, [0.32, 0.18, 0.05], 9);
-    gear(s, 0.15, 0.04, IRON, [-0.3, 0.72, 0.05], 8);
+    // 齒數越少轉得越快，相鄰的反著轉
+    s.stir(spin([0, 0.45, 0.02], 0.35), () => gear(s, 0.4, 0.04, BRASS, [0, 0.45, 0.02], 14));
+    s.stir(spin([0.32, 0.18, 0.05], -0.35 * (14 / 9)), () => gear(s, 0.2, 0.04, COPPER, [0.32, 0.18, 0.05], 9));
+    s.stir(spin([-0.3, 0.72, 0.05], -0.35 * (14 / 8)), () => gear(s, 0.15, 0.04, IRON, [-0.3, 0.72, 0.05], 8));
     s.tube(0.24, 0.24, 0.02, PAPER, { at: [0, 0.45, 0.06], rot: [Math.PI / 2, 0, 0] }, 24).ring(0.24, 0.02, DARK, { at: [0, 0.45, 0.085] });
     for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; s.box(0.015, 0.04, 0.005, DARK, { at: [Math.sin(a) * 0.19, 0.43 + Math.cos(a) * 0.19, 0.085], rot: [0, 0, -a] }, 0); }
-    s.box(0.018, 0.13, 0.005, DARK, { at: [0, 0.45, 0.09], rot: [0, 0, 0.9] }, 0).box(0.014, 0.17, 0.005, DARK, { at: [0, 0.45, 0.093], rot: [0, 0, -2.6] }, 0);
+    s.box(0.018, 0.13, 0.005, DARK, { at: [0, 0.45, 0.09], rot: [0, 0, 0.9] }, 0).stir(shortHand([0, 0.45, 0.09])).box(0.014, 0.17, 0.005, DARK, { at: [0, 0.45, 0.093], rot: [0, 0, -2.6] }, 0).stir(longHand([0, 0.45, 0.093]));
   },
   pipeWall(s) {
     // 牆上的銅管線：彎來彎去，中間一個大錶和一個紅色閥門輪

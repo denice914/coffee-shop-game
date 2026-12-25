@@ -1,8 +1,12 @@
 // 讓人物照 chores.ts 說的位置做事：算出手臂要怎麼彎，手上的工具跟著擺好。
 import * as THREE from 'three';
-import { choreFrame, snapFrame, toolShape, type ChoreId, type Thing } from './chores.ts';
+import { choreFrame, snapFrame, toolShape, type ChoreId, type Frame, type Thing } from './chores.ts';
 import { isTidbit, savourFrame, tidbitShape, type Savour } from './savour.ts';
-import { solid } from './shape.ts';
+import { foodShape } from './food.ts';
+import { goodsShape } from './goods.ts';
+import type { GoodsId } from '../goods.ts';
+import type { ItemId } from '../menu.ts';
+import { glaze, solid, type Shape } from './shape.ts';
 
 type Bones = Record<string, THREE.Bone>;
 
@@ -11,6 +15,19 @@ const HAND = [0.185, 0.52, 0.03] as const;
 const X = new THREE.Vector3(1, 0, 0);
 type Held = Thing['id'];
 const shapes = new Map<Held, THREE.BufferGeometry>();
+const isFood = (id: Held): boolean => id.startsWith('food:');
+function heldShape(id: Held): Shape {
+  if (id.startsWith('goods:')) return goodsShape(id.slice(6) as GoodsId);
+  if (id.startsWith('food:')) return foodShape(id.slice(5) as ItemId);
+  return isTidbit(id) ? tidbitShape(id) : toolShape(id as Parameters<typeof toolShape>[0]);
+}
+/** 做一個可以拿、可以放的小東西；同一種大家共用模型 */
+export function heldMesh(id: Held): THREE.Mesh {
+  if (!shapes.has(id)) shapes.set(id, heldShape(id).geometry());
+  const mesh = new THREE.Mesh(shapes.get(id)!, isFood(id) ? glaze : solid);
+  mesh.castShadow = true;
+  return mesh;
+}
 
 interface Arm {
   sign: number;
@@ -64,12 +81,19 @@ export class Toolbelt {
 
   /** 做到第 t 秒的樣子 */
   work(id: ChoreId, t: number): void {
-    const { left, right, lean = 0, nod = 0, things } = choreFrame(id, t);
-    this.bones.spine!.rotation.set(lean, 0, 0);
-    this.bones.head!.rotation.set(nod - lean * 0.5, this.bones.head!.rotation.y, 0);
+    this.together(choreFrame(id, t));
+  }
+
+  /** 照著一格一格的樣子擺；和同伴一起做的事也用這個 */
+  together({ left, right, lean = 0, nod = 0, roll = 0, tilt = 0, things, face }: Frame): void {
+    this.bones.spine!.rotation.set(lean, 0, tilt);
+    this.bones.head!.rotation.set(nod - lean * 0.5, this.bones.head!.rotation.y, roll);
     this.reach(this.arms[0]!, left);
     this.reach(this.arms[1]!, right);
     this.hold(things);
+    if (!face) return;
+    this.mask.visible = true;
+    this.lay(face, this.worn, this.mask);
   }
 
   /** 吃了第一口的反應；回傳整個人要往上多少 */
@@ -122,8 +146,8 @@ export class Toolbelt {
       used.set(tool, n + 1);
       let mesh = list[n];
       if (!mesh) {
-        if (!shapes.has(tool)) shapes.set(tool, (isTidbit(tool) ? tidbitShape(tool) : toolShape(tool)).geometry());
-        mesh = new THREE.Mesh(shapes.get(tool)!, solid);
+        mesh = heldMesh(tool);
+        mesh.castShadow = false;
         list.push(mesh);
         pool.set(tool, list);
         group.add(mesh);

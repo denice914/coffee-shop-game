@@ -3,6 +3,7 @@
 import type { DesertPlusKind, FarmPlusKind, LibraryPlusKind, MusicPlusKind, SteamPlusKind } from '../furniture.ts';
 import { GOLD, WHITE, ring, star, type Build } from './parts.ts';
 import { Shape } from './shape.ts';
+import { longHand } from './stirring.ts';
 
 const HALF = Math.PI / 2;
 const FLAT: [number, number, number] = [HALF, 0, 0];
@@ -150,7 +151,7 @@ export const STEAM_PLUS_MODELS: Record<SteamPlusKind, Build> = {
     s.tube(0.13, 0.13, 0.04, BRASS, { at: [0, 0.18, 0], rot: [1.3, 0, 0] }, 22).tube(0.11, 0.11, 0.045, '#fff8e8', { at: [0, 0.18, 0.003], rot: [1.3, 0, 0] }, 22);
     s.tube(0.13, 0.13, 0.02, BRASS, { at: [0, 0.31, -0.06], rot: [0.2, 0, 0] }, 22);
     for (let i = 0; i < 12; i++) s.box(0.008, i % 3 ? 0.012 : 0.025, 0.006, '#2a2a33', { at: [Math.sin((i * Math.PI) / 6) * 0.09, 0.18 + Math.cos((i * Math.PI) / 6) * 0.088, 0.04 - Math.cos((i * Math.PI) / 6) * 0.02] }, 0);
-    s.box(0.008, 0.07, 0.006, '#2a2a33', { at: [0, 0.18, 0.04], rot: [0.27, 0, -0.5] }, 0);
+    s.box(0.008, 0.07, 0.006, '#2a2a33', { at: [0, 0.18, 0.04], rot: [0.27, 0, -0.5] }, 0).stir(longHand([0, 0.18, 0.04], [0, -0.26, -0.96]));
     s.ring(0.02, 0.006, BRASS, { at: [0, 0.32, 0.03] });
     for (let i = 0; i < 6; i++) s.ring(0.012, 0.004, BRASS, { at: [0.03 + i * 0.022, 0.31 - i * 0.05, 0.04], rot: [0, i % 2 ? HALF : 0, 0] });
   },

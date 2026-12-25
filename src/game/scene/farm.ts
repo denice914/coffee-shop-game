@@ -3,6 +3,7 @@ import type { FarmKind } from '../furniture.ts';
 import { WHITE, ring, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { spin } from './stirring.ts';
 
 const HAY = '#f2cf5a';
 const BARN = '#c8393a';
@@ -159,7 +160,7 @@ export const FARM_MODELS: Record<FarmKind, Build> = {
       const blade = new Shape().box(0.03, 0.6, 0.02, WOOD, { at: [0, 0.04, 0] }, 0);
       blade.box(0.15, 0.5, 0.01, '#f5e6c8', { at: [0.08, 0.12, 0] }, 0);
       for (let k = 0; k < 4; k++) blade.box(0.15, 0.01, 0.015, WOOD, { at: [0.08, 0.15 + k * 0.12, 0] }, 0);
-      s.put(blade, { at: [0, 1.35, 0.37], rot: [0, 0, (i * Math.PI) / 2 + 0.3] });
+      s.put(blade.stirAll(spin([0, 0, 0], 0.9)), { at: [0, 1.35, 0.37], rot: [0, 0, (i * Math.PI) / 2 + 0.3] });
     }
   },
 

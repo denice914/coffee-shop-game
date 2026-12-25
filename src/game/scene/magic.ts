@@ -3,6 +3,7 @@ import type { MagicKind } from '../furniture.ts';
 import { GOLD, WHITE, crescent, disc, heart, ring, star, type Build } from './parts.ts';
 import { seatSet, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { flame, ripple, stream, turntable } from './stirring.ts';
 
 const PURPLE = '#7a4fc9';
 const VIOLET = '#a77bff';
@@ -213,11 +214,11 @@ export const MAGIC_MODELS: Record<MagicKind, Build> = {
     // 三腳黑鐵大鍋，綠色的藥水冒泡泡，底下有火
     for (let i = 0; i < 3; i++) s.tube(0.03, 0.03, 0.3, INK, { at: [Math.cos(i * 2.1) * 0.28, 0, Math.sin(i * 2.1) * 0.28], rot: [Math.sin(i * 2.1) * 0.3, 0, -Math.cos(i * 2.1) * 0.3] }, 6);
     s.ball(0.42, 0.36, 0.42, '#3a3446', { at: [0, 0.52, 0] }, 18).ring(0.36, 0.05, '#2a2436', { at: [0, 0.8, 0], rot: [Math.PI / 2, 0, 0] });
-    s.tube(0.34, 0.34, 0.02, MINT, { at: [0, 0.78, 0] }, 18);
-    for (const [x, z, r] of [[0.1, 0.05, 0.08], [-0.12, -0.08, 0.06], [0.0, -0.15, 0.05], [-0.06, 0.14, 0.04]] as const) s.ball(r, r, r, '#a8f0d0', { at: [x, 0.82 + r * 0.6, z] }, 8);
+    s.tube(0.34, 0.34, 0.02, MINT, { at: [0, 0.78, 0] }, 18).stir(ripple([0, 0.78, 0], 0.34));
+    for (const [x, z, r] of [[0.1, 0.05, 0.08], [-0.12, -0.08, 0.06], [0.0, -0.15, 0.05], [-0.06, 0.14, 0.04]] as const) s.ball(r, r, r, '#a8f0d0', { at: [x, 0.8, z] }, 8).stir(stream([x, 0.8, z], [x * 0.3, 0.3, z * 0.3], 0.45));
     for (const side of [-1, 1]) s.ring(0.08, 0.02, '#2a2436', { at: [side * 0.42, 0.72, 0], rot: [0, Math.PI / 2, 0] });
-    glow.ball(0.14, 0.08, 0.14, WHITE, { at: [0, 0.1, 0] }, 10);
-    s.tube(0.015, 0.02, 0.5, WOOD, { at: [0.1, 0.75, 0], rot: [0, 0, -0.4] }, 5);
+    glow.ball(0.14, 0.08, 0.14, WHITE, { at: [0, 0.1, 0] }, 10).stir(flame([0, 0.02, 0]));
+    s.tube(0.015, 0.02, 0.5, WOOD, { at: [0.1, 0.75, 0], rot: [0, 0, -0.4] }, 5).stir(turntable([0, 0, 0], 1.2));
   },
   broom(s) {
     // 飄在半空的飛天掃帚，插在小支架上，尾巴綁著蝴蝶結

@@ -3,6 +3,7 @@ import type { BakeryKind } from '../furniture.ts';
 import { WHITE, disc, ring, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { turntable } from './stirring.ts';
 
 const CRUST = '#d8924a';
 const CRUST2 = '#b8702e';
@@ -219,7 +220,7 @@ export const BAKERY_MODELS: Record<BakeryKind, Build> = {
     s.box(0.18, 0.75, 0.3, MINT, { at: [-0.2, 0.1, 0] }, 0.08);
     s.box(0.6, 0.24, 0.32, MINT, { at: [0.02, 0.8, 0] }, 0.1);
     s.ball(0.04, 0.04, 0.02, WHITE, { at: [-0.12, 0.9, 0.165] }, 8);
-    s.tube(0.02, 0.02, 0.16, STEEL, { at: [0.16, 0.64, 0] }, 6).ring(0.05, 0.012, STEEL, { at: [0.16, 0.6, 0] }, Math.PI * 1.4);
+    s.tube(0.02, 0.02, 0.16, STEEL, { at: [0.16, 0.64, 0] }, 6).ring(0.05, 0.012, STEEL, { at: [0.16, 0.6, 0] }, Math.PI * 1.4).stir(turntable([0.16, 0, 0], 3), 2);
     s.tube(0.22, 0.14, 0.32, STEEL, { at: [0.16, 0.13, 0] }, 20);
     s.ball(0.18, 0.08, 0.18, DOUGH, { at: [0.16, 0.42, 0] }, 14);
   },

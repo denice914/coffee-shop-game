@@ -4,6 +4,7 @@ import type { SpaceKind } from '../furniture.ts';
 import { GOLD, WHITE, crescent, disc, ring, star, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { spin, turntable } from './stirring.ts';
 
 const NAVY = '#26305e';
 const SILVER = '#d5dbe6';
@@ -157,9 +158,10 @@ export const SPACE_MODELS: Record<SpaceKind, Build> = {
     s.tube(0.25, 0.3, 0.06, NAVY, {}, 18).tube(0.025, 0.025, 1.1, SILVER, { at: [0, 0.06, 0] }, 8);
     glow.ball(0.17, 0.17, 0.17, WHITE, { at: [0, 1.4, 0] }, 16);
     [[0.3, 0.2, CYAN], [0.42, -0.5, '#ff7a7a'], [0.55, 0.9, LIME]].forEach(([r, tilt, c], i) => {
+      const size = 0.05 + i * 0.01;
+      const planet = new Shape().ball(size, size, size, c as string, { at: [Math.cos(i * 2.1) * (r as number), Math.sin(i * 2.1) * (r as number), 0] }, 10);
+      s.put(planet.stirAll(spin([0, 0, 0], 1.3 - i * 0.35)), { at: [0, 1.4, 0], rot: [Math.PI / 2 + (tilt as number) * 0.3, tilt as number, 0] });
       s.ring(r as number, 0.01, SILVER, { at: [0, 1.4, 0], rot: [Math.PI / 2 + (tilt as number) * 0.3, tilt as number, 0] });
-      const a = i * 2.1;
-      s.ball(0.05 + i * 0.01, 0.05 + i * 0.01, 0.05 + i * 0.01, c as string, { at: [Math.cos(a) * (r as number), 1.4 + Math.sin(a) * (r as number) * 0.3 * (tilt as number), Math.sin(a) * (r as number)] }, 10);
     });
   },
 
@@ -259,7 +261,7 @@ export const SPACE_MODELS: Record<SpaceKind, Build> = {
     // 銀色半圈支架上的地球儀，藍色海洋配綠色陸地
     s.tube(0.1, 0.13, 0.04, NAVY, {}, 16).tube(0.015, 0.02, 0.08, SILVER, { at: [0, 0.04, 0] }, 8);
     s.ball(0.15, 0.15, 0.15, '#3f8ae0', { at: [0, 0.3, 0] }, 16);
-    for (const [y, a, r] of [[0.36, 0.4, 0.09], [0.24, 2.2, 0.08], [0.32, 4.0, 0.07]] as const) s.ball(r, r * 0.8, 0.04, '#5dbb63', { at: [Math.cos(a) * 0.13, y, Math.sin(a) * 0.13], rot: [0, -a + Math.PI / 2, 0] }, 8);
+    for (const [y, a, r] of [[0.36, 0.4, 0.09], [0.24, 2.2, 0.08], [0.32, 4.0, 0.07]] as const) s.stir(turntable([0, 0.3, 0], -0.5), () => s.ball(r, r * 0.8, 0.04, '#5dbb63', { at: [Math.cos(a) * 0.13, y, Math.sin(a) * 0.13], rot: [0, -a + Math.PI / 2, 0] }, 8));
     s.ring(0.18, 0.012, SILVER, { at: [0, 0.3, 0], rot: [0, 0, 0.4] }, Math.PI);
   },
   alienBuddy(s) {

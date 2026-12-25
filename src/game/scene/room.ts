@@ -13,7 +13,7 @@ import { MAGIC_DECOR } from './decor-magic.ts';
 import { WINTER_DECOR } from './decor-winter.ts';
 import { GARDEN_DECOR } from './decor-garden.ts';
 import { SKY_DECOR } from './decor-sky.ts';
-import type { Decor, WindowForm } from './decor.ts';
+import { FRONT, type Decor, type WindowForm } from './decor.ts';
 import { drawOutline, type ExtraWindow } from './windows.ts';
 
 const EXTRA_WINDOWS: ExtraWindow[] = ['bell', 'cloud', 'flower', 'diamond', 'gothic'];
@@ -74,7 +74,9 @@ import { drawRich } from '../icons.ts';
 import { floorMarks } from './floor-marks.ts';
 import { TERRACES } from './terrace.ts';
 import { HAND, Shape, paint, picture, type Draw, type Vec } from './shape.ts';
-import { furnish } from './stuff.ts';
+import { built, furnish } from './stuff.ts';
+import { groundMaterial } from './ground.ts';
+import { stirUp, stirring } from './stirring.ts';
 
 const WOOD = '#a65a2e';
 const WOOD_LIGHT = '#e0984f';
@@ -105,7 +107,7 @@ export interface Room {
 /** view 是從店內窗戶看出去的景色，跟著地點換；裝潢另外選。 */
 export function buildRoom(layout: Layout, decorId: DecorId, view: (night: boolean) => Draw): Room {
   const root = new THREE.Group();
-  const glow = new THREE.MeshStandardMaterial({ color: '#fff0b8', emissive: '#ffc45c', emissiveIntensity: 0.5 });
+  const glow = stirring(new THREE.MeshStandardMaterial({ color: '#fff0b8', emissive: '#ffc45c', emissiveIntensity: 0.5 }));
   const ember = new THREE.MeshStandardMaterial({ color: '#ff7a1a', emissive: '#ff5a0a', emissiveIntensity: 1.4 });
   const decor = DECORS[decorId];
   const { drink, dessert } = layout.stations;
@@ -119,8 +121,12 @@ export function buildRoom(layout: Layout, decorId: DecorId, view: (night: boolea
   decor.backdrop(wall, wallBulbs, { ...drink, left: BAR_LEFT, right: drink.right - shift });
   fixed.put(wall, { at: [shift, 0, 0] });
   if (!wallBulbs.empty) bulbs.put(wallBulbs, { at: [shift, 0, 0] });
-  decor.drinkBar(fixed, bulbs, drink);
-  decor.dessertBar(fixed, bulbs, dessert);
+  const bars = ([['drinkBar', drink], ['dessertBar', dessert]] as const).map(([bar, station]) => {
+    const s = new Shape();
+    decor[bar](s, bulbs, station);
+    fixed.put(s);
+    return { left: station.left, right: station.right, color: frontColor(s) };
+  });
   drinkTools(fixed, drink);
   dessertTools(fixed, dessert);
   decor.corner(fixed, bulbs, fire);
@@ -137,8 +143,8 @@ export function buildRoom(layout: Layout, decorId: DecorId, view: (night: boolea
   root.add(
     views.day,
     views.night,
-    floor(layout, decor),
-    fixed.mesh(),
+    floor(layout, decor, bars),
+    built(fixed),
     picture(2.1, 1.05, [3.75 + shift, 1.28, 0.22], 420, 210, chalkboard),
     glassCase(dessert.center),
     new THREE.Mesh(bulbs.geometry(), glow),
@@ -197,18 +203,36 @@ function kitchenFloor(ctx: CanvasRenderingContext2D, width: number): void {
   const depth = COUNTER_Y - 0.4;
   for (let j = 0; j * tile < depth; j++) {
     for (let i = 0; i * tile < width; i++) {
-      ctx.fillStyle = (i + j) % 2 ? '#eef6fb' : '#d6e8f3';
+      ctx.fillStyle = (i + j) % 2 ? '#e8f2f9' : '#cde2ef';
       ctx.fillRect(i * tile, j * tile, tile, Math.min(tile, depth - j * tile));
     }
   }
-  ctx.fillStyle = 'rgba(80, 110, 140, .25)';
+  ctx.fillStyle = 'rgba(80, 110, 140, .38)';
   for (let i = 1; i * tile < width; i++) ctx.fillRect(i * tile - 0.006, 0, 0.012, depth);
   for (let j = 1; j * tile < depth; j++) ctx.fillRect(0, j * tile - 0.006, width, 0.012);
   ctx.fillStyle = '#b8c9d6';
   ctx.fillRect(0, depth - 0.05, width, 0.1);
 }
 
-function floor(layout: Layout, decor: Decor): THREE.Mesh {
+/** 吧台正面大概是什麼顏色，給地板的倒影用 */
+function frontColor(s: Shape): THREE.Color {
+  const sum = new THREE.Color('#000000');
+  let count = 0;
+  for (const { attributes: { position, color } } of s.pieces) {
+    for (let i = 0; i < position!.count; i++) {
+      const [y, z] = [position!.array[i * 3 + 1]!, position!.array[i * 3 + 2]!];
+      if (z < FRONT - 0.05 || y < 0.1 || y > COUNTER_HEIGHT - 0.12) continue;
+      sum.r += color!.array[i * 3]!;
+      sum.g += color!.array[i * 3 + 1]!;
+      sum.b += color!.array[i * 3 + 2]!;
+      count++;
+    }
+  }
+  for (const channel of ['r', 'g', 'b'] as const) sum[channel] /= Math.max(1, count);
+  return sum;
+}
+
+function floor(layout: Layout, decor: Decor, bars: { left: number; right: number; color: THREE.Color }[]): THREE.Mesh {
   const { width, depth, stations } = layout;
   // 大店面用稍低的解析度，貼圖才不會超過手機的上限。
   const px = width > 16 ? 104 : 128;
@@ -233,9 +257,14 @@ function floor(layout: Layout, decor: Decor): THREE.Mesh {
     for (const { left, right } of Object.values(stations)) shade((left + right) / 2, COUNTER_Y, right - left, 0.9);
     shade(0.82, 1, 1.5, 1.8);
   });
+  // 哪裡鋪了地毯、草皮：只要看得出輪廓，小小一張就夠
+  const rugs = paint(Math.round(width * 32), Math.round(depth * 32), (ctx) => {
+    ctx.scale(32, 32);
+    floorMarks(ctx, layout);
+  });
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
-    new THREE.MeshStandardMaterial({ map: texture, roughness: 0.45 }),
+    groundMaterial(texture, rugs, { ...decor.ground, size: [width, depth], kitchen: COUNTER_Y - 0.4, front: FRONT, height: COUNTER_HEIGHT, bars }),
   );
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(width / 2, 0, depth / 2);
@@ -353,6 +382,7 @@ export function itemObject({ kind }: Pick<Item, 'kind'>, index: number, theme: T
     const extra = new Shape();
     const move = new Shape();
     MODELS[kind](s, light, extra, move);
+    stirUp(kind, KINDS[kind], s, light);
     if (!light.empty) group.add(new THREE.Mesh(light.geometry(), glow));
     const deco = extra.empty ? null : furnish(extra, KINDS[kind]);
     if (deco) group.add(deco);
@@ -375,6 +405,7 @@ export function itemObject({ kind }: Pick<Item, 'kind'>, index: number, theme: T
     s.box(0.72, 1.28, 0.05, WOOD, { at: [-0.01, 0, -0.04], rot: [-0.2, 0.25, 0] }, 0.03);
     group.add(picture(0.62, 0.8, [0, 0.42, 0], 186, 240, easelMenu, [-0.2, 0.25, 0]));
   }
+  stirUp(kind, KINDS[kind], s, new Shape());
   group.add(furnish(s, KINDS[kind]));
   return { root: group, deco: null };
 }

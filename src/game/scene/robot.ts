@@ -3,6 +3,7 @@ import type { RobotKind } from '../furniture.ts';
 import { WHITE, disc, ring, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { turntable } from './stirring.ts';
 
 const LAB = '#eef2f6';
 const TEAL = '#3ac8c8';
@@ -173,7 +174,7 @@ export const ROBOT_MODELS: Record<RobotKind, Build> = {
     s.tube(0.13, 0.13, 0.06, DARK, { at: [0, 1.46, 0] }, 14);
     glow.tube(0.11, 0.12, 0.16, ORANGE, { at: [0, 1.52, 0] }, 14);
     glow.ball(0.11, 0.08, 0.11, ORANGE, { at: [0, 1.68, 0] }, 14);
-    s.box(0.03, 0.2, 0.22, STEEL, { at: [0, 1.52, 0] }, 0);
+    s.box(0.03, 0.2, 0.25, STEEL, { at: [0, 1.52, 0] }, 0).stir(turntable([0, 0, 0], 3.2));
   },
   antennaLamp(s, glow) {
     // 三角鐵塔天線：橫桿交叉的骨架、一個小碟形天線，塔尖的紅燈一閃一閃
@@ -243,7 +244,7 @@ export const ROBOT_MODELS: Record<RobotKind, Build> = {
       const [cx, cz] = [Math.cos(a + Math.PI / 4) * 0.32, Math.sin(a + Math.PI / 4) * 0.32];
       s.tube(0.018, 0.018, 0.3, LAB, { at: [cx * 0.25, y + 0.03, cz * 0.25], rot: [Math.sin(a + Math.PI / 4) * Math.PI / 2, 0, -Math.cos(a + Math.PI / 4) * Math.PI / 2] }, 6);
       s.tube(0.03, 0.03, 0.06, DARK, { at: [cx, y, cz] }, 8);
-      s.box(0.26, 0.008, 0.04, TEAL, { at: [cx, y + 0.07, cz], rot: [0, a, 0] }, 0.004);
+      s.box(0.26, 0.008, 0.04, TEAL, { at: [cx, y + 0.07, cz], rot: [0, a, 0] }, 0.004).stir(turntable([cx, 0, cz], 13));
       s.tube(0.003, 0.003, 0.1, STEEL, { at: [cx, y - 0.1, cz] }, 4);
     });
   },

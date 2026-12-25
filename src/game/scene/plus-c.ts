@@ -4,6 +4,7 @@
 import type { ChinesePlusKind, CircusPlusKind, JunglePlusKind, SpacePlusKind, ToyboxPlusKind } from '../furniture.ts';
 import { GOLD, WHITE, glassJar, ring, star, type Build } from './parts.ts';
 import { Shape } from './shape.ts';
+import { flame, ripple, stream } from './stirring.ts';
 
 const HALF = Math.PI / 2;
 const FLAT: [number, number, number] = [HALF, 0, 0];
@@ -179,11 +180,12 @@ const FUR = '#9a6038';
 export const JUNGLE_PLUS_MODELS: Record<JunglePlusKind, Build> = {
   frogFountain(s) {
     // 石頭小水池上蹲著一隻綠青蛙，嘴巴吐出一道水柱
-    s.tube(0.17, 0.18, 0.07, '#9a9a8a', {}, 12).tube(0.14, 0.14, 0.02, '#5fb6e8', { at: [0, 0.06, 0] }, 14);
+    s.tube(0.17, 0.18, 0.07, '#9a9a8a', {}, 12).tube(0.14, 0.14, 0.02, '#5fb6e8', { at: [0, 0.06, 0] }, 14).stir(ripple([0, 0.06, 0], 0.14));
     for (const a of [0.5, 2, 3.4, 4.8]) s.ball(0.05, 0.03, 0.05, '#8a8a7a', { at: [Math.cos(a) * 0.17, 0.07, Math.sin(a) * 0.17] }, 6);
     s.ball(0.08, 0.06, 0.07, LEAF_LIGHT, { at: [-0.04, 0.13, -0.04] }, 10);
     for (const side of [-1, 1]) s.ball(0.03, 0.03, 0.03, LEAF_LIGHT, { at: [-0.04 + side * 0.04, 0.19, 0] }, 8).ball(0.015, 0.015, 0.012, '#2a2a33', { at: [-0.04 + side * 0.04, 0.2, 0.025] }, 5);
-    s.tube(0.01, 0.012, 0.12, '#bfe8ff', { at: [0.0, 0.14, 0.04], rot: [-0.9, 0, 0] }, 6).ball(0.025, 0.015, 0.025, '#bfe8ff', { at: [0, 0.08, 0.14] }, 6);
+    s.tube(0.01, 0.012, 0.12, '#bfe8ff', { at: [0.0, 0.14, 0.04], rot: [-0.9, 0, 0] }, 6).ball(0.025, 0.015, 0.025, '#bfe8ff', { at: [0, 0.08, 0.14] }, 6).stir(flame([0, 0.07, 0.14]));
+    for (const k of [0, 1]) s.ball(0.013, 0.013, 0.02, WHITE, { at: [0, 0.15 - k * 0.01, 0.045] }, 6).stir(stream([k * 0.004, 0.15 - k * 0.01, 0.045], [0, -0.07, 0.1], 1.7));
     s.ball(0.05, 0.008, 0.04, LEAF, { at: [0.09, 0.075, 0.05] }, 8);
   },
   nestBed(s) {

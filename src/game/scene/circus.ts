@@ -3,6 +3,7 @@ import type { CircusKind } from '../furniture.ts';
 import { GOLD, WHITE, disc, ring, star, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { turntable } from './stirring.ts';
 
 const RED = '#e8394a';
 const CREAM = '#fff4dc';
@@ -185,6 +186,7 @@ export const CIRCUS_MODELS: Record<CircusKind, Build> = {
     // 圓頂條紋旋轉木馬：中間一根金柱，三匹小馬上上下下
     s.tube(0.75, 0.75, 0.18, RED, {}, 28).tube(0.72, 0.72, 0.02, GOLD, { at: [0, 0.18, 0] }, 28);
     s.tube(0.06, 0.06, 1.7, GOLD, { at: [0, 0.2, 0] }, 10);
+    const still = s.pieces.length;
     for (let i = 0; i < 12; i++) s.tube(0.001, 0.8, 0.45, i % 2 ? RED : WHITE, { at: [0, 1.6, 0], rot: [0, (i * Math.PI) / 6, 0], scale: [1, 1, 0.27] }, 3);
     s.tube(0.8, 0.8, 0.08, YELLOW, { at: [0, 1.55, 0] }, 28);
     ring(12, (a) => s.ball(0.04, 0.04, 0.04, WHITE, { at: [Math.cos(a) * 0.8, 1.59, Math.sin(a) * 0.8] }, 6));
@@ -198,6 +200,8 @@ export const CIRCUS_MODELS: Record<CircusKind, Build> = {
       for (const dx of [-0.13, 0.12]) horse.tube(0.025, 0.02, 0.2, [WHITE, PINK, '#bfe3ff'][i]!, { at: [dx, -0.25, 0], rot: [0, 0, dx * 3] }, 5);
       s.put(horse, { at: [x, y, z], rot: [0, -a - Math.PI / 2, 0] });
     });
+    // 底座不動，頂蓋和小馬一起慢慢轉
+    s.stir(turntable([0, 0, 0], 0.55), s.pieces.length - still);
   },
 
   clownPoster(s) {

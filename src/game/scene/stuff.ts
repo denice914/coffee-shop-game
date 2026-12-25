@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { Category, Furniture } from '../furniture.ts';
 import { Shape, glass, solid } from './shape.ts';
+import { SURFACES, type Surface } from './surfaces.ts';
 
 /** 零件是用什麼形狀做的；size 是寬高深，soft 是邊角磨圓多少 */
 export interface Made {
@@ -91,10 +92,11 @@ export function furnish(shape: Shape, item: Pick<Furniture, 'name' | 'sale' | 'h
   const marks: number[] = [];
   shape.pieces.forEach((part, i) => {
     const kind = kinds[i]!;
-    if (kind === 'glass') clear.take(part);
+    const surface = part.userData.surface as Surface | undefined;
+    if (kind === 'glass' && !surface) clear.take(part);
     else {
       body.take(part);
-      for (let n = part.attributes.position!.count; n > 0; n--) marks.push(kind === 'cloth' ? cloth : STUFF[kind]);
+      for (let n = part.attributes.position!.count; n > 0; n--) marks.push(surface ? SURFACES[surface] : kind === 'cloth' ? cloth : STUFF[kind]);
     }
   });
   const group = new THREE.Group();
@@ -111,6 +113,9 @@ export function furnish(shape: Shape, item: Pick<Furniture, 'name' | 'sale' | 'h
   }
   return group;
 }
+
+/** 店面的牆、吧台和掛飾：金屬會亮，標過的零件有磚紋、木板縫…… */
+export const built = (shape: Shape): THREE.Object3D => furnish(shape, { name: '店面', height: 3, sale: { category: 'counter', price: 0 } });
 
 /** 廚房機器：鋼和銅的零件會亮，計時窗這類的玻璃看得透 */
 export const machined = (shape: Shape): THREE.Object3D => furnish(shape, { name: '機器', height: 1, sale: { category: 'counter', price: 0 } });

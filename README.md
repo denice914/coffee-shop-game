@@ -108,6 +108,13 @@ npm run dev
 | `src/game/scene/faces.ts` | 自製的 9 張臉：拿現成的臉推五官、重畫貼圖 |
 | `src/game/scene/builds.ts` | 4 種身材：照骨頭把身體和衣服推成不同形狀 |
 | `src/game/scene/finish.ts`、`fabrics.ts` | 整體質感：皮膚、頭髮光澤、布料紋路、車線、木紋和人物補光，還有餐點（烤色、亮面）和寵物（毛流、毛邊）；`fabrics.ts` 是每套衣服用哪種布料 |
+| `src/game/gaits.ts` | 走路和站姿：小孩、年輕人、大人、長輩各有三種以上走法，熟客固定一種 |
+| `src/game/scene/flow.ts` | 頭髮、裙擺會飄：走路往後帶、轉身甩開、停下來再晃幾下 |
+| `src/game/scene/duets.ts` | 兩人一起來的客人怎麼互動：乾杯、互餵、擦嘴、猜拳、自拍…… |
+| `src/game/scene/handoffs.ts` | 東西經過手：餐點放上桌、髒盤子疊起來收走、商品裝進紙袋 |
+| `src/game/scene/antics.ts` | 寵物閒著時的 12 種小動作：洗臉、抓癢、追尾巴、撲蝴蝶…… |
+| `src/game/scene/stirring.ts` | 小家具自己會動：指針、魚、噴泉、唱片、燭火；全在顯示卡上算，不加重手機負擔 |
+| `src/game/scene/surfaces.ts`、`ground.ts` | 店面的質感：磚牆、木板、磁磚、灰泥、玻璃，和地板的縫、木紋、反光、地毯織紋 |
 | `src/game/scene/grounding.ts` | 家具、櫃台和機器底下的柔和陰影（整間店共用一張小貼圖，家具搬動才重算） |
 | `src/game/passersby.ts` | 路過的客人每天怎麼搭配（臉、髮型、髮色、膚色、身材、衣服、配件） |
 | `src/sound.ts` | 用程式合成的音樂和音效（公版曲），沒有音檔 |

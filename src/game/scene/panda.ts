@@ -3,6 +3,7 @@ import type { PandaKind } from '../furniture.ts';
 import { WHITE, disc, ring, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { swing } from './stirring.ts';
 
 const INK = '#2a2a30';
 const BAMBOO = '#7cc24a';
@@ -221,8 +222,10 @@ export const PANDA_MODELS: Record<PandaKind, Build> = {
       s.tube(0.04, 0.04, 0.6, BAMBOO2, { at: [x, 1.8, -0.3], rot: FLAT }, 8);
     }
     s.tube(0.05, 0.05, 1.3, BAMBOO, { at: [-0.65, 1.85, 0], rot: [0, 0, -HALF] }, 10);
-    for (const x of [-0.25, 0.25]) for (const z of [-0.12, 0.12]) s.tube(0.008, 0.008, 1.3, STEAM, { at: [x, 0.55, z] }, 4);
-    s.box(0.65, 0.05, 0.35, STRAW, { at: [0, 0.52, 0] }, 0.02).ball(0.25, 0.05, 0.14, RED, { at: [0, 0.58, 0] }, 12);
+    s.stir(swing([0, 1.85, 0], 0.12, 1.7, [1, 0, 0]), () => {
+      for (const x of [-0.25, 0.25]) for (const z of [-0.12, 0.12]) s.tube(0.008, 0.008, 1.3, STEAM, { at: [x, 0.55, z] }, 4);
+      s.box(0.65, 0.05, 0.35, STRAW, { at: [0, 0.52, 0] }, 0.02).ball(0.25, 0.05, 0.14, RED, { at: [0, 0.58, 0] }, 12);
+    });
     for (let i = 0; i < 8; i++) s.ball(0.08, 0.02, 0.04, LEAF, { at: [-0.6 + i * 0.17, 1.82 - (i % 2) * 0.06, 0.05], rot: [0, i, 0.6] }, 6);
   },
 
@@ -241,10 +244,13 @@ export const PANDA_MODELS: Record<PandaKind, Build> = {
     s.box(0.04, 0.12, 0.15, STEAM, { at: [0, 0.82, 0.05] }, 0.01);
     for (let i = 0; i < 5; i++) {
       const [x, len] = [-0.28 + i * 0.14, 0.3 + Math.abs(i - 2) * 0.08];
-      s.tube(0.004, 0.004, 0.12, '#8a6a4a', { at: [x, 0.68, 0.12] }, 3);
-      s.tube(0.03, 0.03, len, i % 2 ? BAMBOO : BAMBOO2, { at: [x, 0.68 - len, 0.12] }, 8).tube(0.035, 0.035, 0.015, NODE, { at: [x, 0.68 - len / 2, 0.12] }, 8);
+      // 五支竹管各晃各的
+      s.stir(swing([x, 0.8, 0.12], 0.09, 1.9 + i * 0.13), () => {
+        s.tube(0.004, 0.004, 0.12, '#8a6a4a', { at: [x, 0.68, 0.12] }, 3);
+        s.tube(0.03, 0.03, len, i % 2 ? BAMBOO : BAMBOO2, { at: [x, 0.68 - len, 0.12] }, 8).tube(0.035, 0.035, 0.015, NODE, { at: [x, 0.68 - len / 2, 0.12] }, 8);
+      });
     }
-    s.tube(0.004, 0.004, 0.45, '#8a6a4a', { at: [0.07, 0.25, 0.14] }, 3).ball(0.12, 0.015, 0.04, LEAF, { at: [0.07, 0.2, 0.14], rot: [HALF, 0, HALF] }, 6);
+    s.tube(0.004, 0.004, 0.45, '#8a6a4a', { at: [0.07, 0.25, 0.14] }, 3).ball(0.12, 0.015, 0.04, LEAF, { at: [0.07, 0.2, 0.14], rot: [HALF, 0, HALF] }, 6).stir(swing([0.07, 0.75, 0.14], 0.15, 1.6), 2);
   },
   roundWindow(s) {
     // 圓形竹框窗，窗外是一片竹林剪影

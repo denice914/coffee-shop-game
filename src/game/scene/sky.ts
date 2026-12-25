@@ -4,6 +4,7 @@ import type { SkyKind } from '../furniture.ts';
 import { GOLD, WHITE, disc, ring, type Build } from './parts.ts';
 import { seatSet, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { spin } from './stirring.ts';
 
 const SKY = '#8fd3ff';
 const DEEP = '#4aa8f0';
@@ -247,7 +248,7 @@ export const SKY_MODELS: Record<SkyKind, Build> = {
     const wheel = new Shape();
     for (let i = 0; i < 4; i++) wheel.put(plate([[0, 0], [0.42, 0.06], [0.24, 0.32]], 0.02, [PINK, SKY, SUN, MINT][i]!), { rot: [Math.PI / 2, (i * Math.PI) / 2, 0] });
     wheel.ball(0.06, 0.06, 0.06, GOLD, {}, 10);
-    s.put(wheel, { at: [0, 1.55, 0.06], rot: [0, 0, 0.3] });
+    s.put(wheel.stirAll(spin([0, 0, 0], 1.6)), { at: [0, 1.55, 0.06], rot: [0, 0, 0.3] });
     for (const [a, c] of [[0.5, PINK], [2, SUN], [3.6, WHITE], [5, LILAC]] as const) s.ball(0.05, 0.04, 0.05, c, { at: [Math.cos(a) * 0.25, 0.08, Math.sin(a) * 0.25] }, 8);
   },
   balloon(s) {

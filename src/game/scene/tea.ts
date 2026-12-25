@@ -4,6 +4,7 @@ import type { TeaKind } from '../furniture.ts';
 import { GOLD, WHITE, disc, ring, star, type Build } from './parts.ts';
 import { seatSet, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { ripple, stream, swing } from './stirring.ts';
 
 const WOOD = '#c08a5a';
 const DARK = '#5a3a2a';
@@ -314,11 +315,13 @@ export const TEA_MODELS: Record<TeaKind, Build> = {
   bambooFountain(s) {
     // 添水：竹筒蓄水後敲到石頭；前面是石盆和小水池
     disc(s, 0.55, 0.36, '#8e8a80', 0.05, 0.05, 0.03);
-    disc(s, 0.46, 0.28, '#7fcbe4', 0.05, 0.05, 0.035);
-    s.tube(0.2, 0.24, 0.28, STONE, { at: [-0.35, 0, -0.15] }, 10).tube(0.16, 0.16, 0.02, '#5bb7d6', { at: [-0.35, 0.27, -0.15] }, 12);
+    s.stir(ripple([0.05, 0, 0.05], 0.46), () => disc(s, 0.46, 0.28, '#7fcbe4', 0.05, 0.05, 0.035));
+    s.tube(0.2, 0.24, 0.28, STONE, { at: [-0.35, 0, -0.15] }, 10).tube(0.16, 0.16, 0.02, '#5bb7d6', { at: [-0.35, 0.27, -0.15] }, 12).stir(ripple([-0.35, 0.27, -0.15], 0.16));
     for (const x of [0.12, 0.32]) s.tube(0.03, 0.03, 0.55, '#7fb24e', { at: [x, 0, -0.18] }, 8);
     s.tube(0.012, 0.012, 0.26, DARK, { at: [0.1, 0.42, -0.18], rot: [0, 0, -Math.PI / 2] }, 5);
-    s.tube(0.055, 0.05, 0.7, '#8fc25a', { at: [-0.02, 0.32, -0.18], rot: [0, 0, 1.15] }, 10).tube(0.056, 0.056, 0.02, '#5c8f36', { at: [0.2, 0.42, -0.18], rot: [0, 0, 1.15] }, 10);
+    s.tube(0.055, 0.05, 0.7, '#8fc25a', { at: [-0.02, 0.32, -0.18], rot: [0, 0, 1.15] }, 10).tube(0.056, 0.056, 0.02, '#5c8f36', { at: [0.2, 0.42, -0.18], rot: [0, 0, 1.15] }, 10).stir(swing([0.2, 0.42, -0.18], 0.17, 1.1), 2);
+    // 水從上面的竹管滴下來
+    for (let k = 0; k < 3; k++) s.ball(0.016, 0.04, 0.016, '#d8f2ff', { at: [-0.08, 0.64 - k * 0.012, -0.15] }, 6).stir(stream([-0.08, 0.64 - k * 0.012, -0.15], [0, -0.3, 0], 1.2));
     s.tube(0.04, 0.04, 0.5, '#7fb24e', { at: [-0.55, 0.55, -0.15], rot: [0, 0, -1.3] }, 8);
     s.tube(0.035, 0.035, 0.7, '#7fb24e', { at: [-0.6, 0, -0.15] }, 8);
     for (const [x, z, r] of [[0.45, 0.25, 0.09], [0.32, 0.32, 0.06], [-0.2, 0.3, 0.07]] as const) s.ball(r, r * 0.6, r, '#d0ccc2', { at: [x, 0.03, z] }, 8);

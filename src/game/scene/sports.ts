@@ -3,6 +3,7 @@ import type { SportsKind } from '../furniture.ts';
 import { GOLD, WHITE, disc, ring, star, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { spin } from './stirring.ts';
 
 const TURF = '#4cb85a';
 const DARKTURF = '#3a9a4a';
@@ -273,7 +274,7 @@ export const SPORTS_MODELS: Record<SportsKind, Build> = {
   stopwatch(s) {
     // 圓圓的碼錶，頂上一顆按鈕和吊環
     s.tube(0.065, 0.065, 0.03, STEEL, { at: [0, 0.075, -0.015], rot: [Math.PI / 2, 0, 0] }, 18).tube(0.055, 0.055, 0.032, WHITE, { at: [0, 0.075, -0.015], rot: [Math.PI / 2, 0, 0] }, 18);
-    s.box(0.006, 0.045, 0.004, TEAM2, { at: [0, 0.075, 0.018], rot: [0, 0, -0.6] }, 0);
+    s.box(0.006, 0.045, 0.004, TEAM2, { at: [0, 0.075, 0.018], rot: [0, 0, -0.6] }, 0).stir(spin([0, 0.075, 0.018], 0.9));
     s.tube(0.012, 0.012, 0.03, STEEL, { at: [0, 0.14, 0] }, 8).ring(0.02, 0.005, STEEL, { at: [0, 0.18, 0] });
     s.box(0.1, 0.01, 0.06, INK, { at: [0, 0, 0] }, 0.005);
   },

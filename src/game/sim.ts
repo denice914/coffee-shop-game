@@ -54,7 +54,7 @@ const CUSTOMER_SPEED = 3.2;
 const MAX_TASKS = 6;
 const EAT_SECONDS = 6;
 /** 站在貨架前看多久 */
-const LOOK_SECONDS = 2.2;
+export const LOOK_SECONDS = 2.2;
 const PLAY_SECONDS = 1.6;
 /** 玩家具讓等待中的客人恢復多少耐心，幾秒後才能再一次 */
 const CHEER = 0.12;

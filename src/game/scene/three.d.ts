@@ -18,6 +18,8 @@ declare module 'three' {
     sub(v: Vector3): this;
     length(): number;
     applyAxisAngle(axis: Vector3, angle: number): this;
+    transformDirection(m: Matrix4): this;
+    toArray(): [number, number, number];
     crossVectors(a: Vector3, b: Vector3): this;
     project(camera: Camera): this;
   }
@@ -26,7 +28,7 @@ declare module 'three' {
   export class Quaternion { copy(q: Quaternion): this; slerp(q: Quaternion, t: number): this; setFromEuler(e: Euler): this; setFromAxisAngle(axis: Vector3, angle: number): this; setFromUnitVectors(from: Vector3, to: Vector3): this; premultiply(q: Quaternion): this }
   export class Matrix4 { copy(m: Matrix4): this; invert(): this; multiplyMatrices(a: Matrix4, b: Matrix4): this; makeTranslation(x: number, y: number, z: number): this; compose(p: Vector3, q: Quaternion, s: Vector3): this; scale(s: Vector3): this }
   export class Color { getHexString(): string; constructor(c?: string | number); r: number; g: number; b: number; set(c: string | number): this; lerp(c: Color, t: number): this; getHex(): number }
-  export class Box3 { constructor(min?: Vector3, max?: Vector3) }
+  export class Box3 { constructor(min?: Vector3, max?: Vector3); min: Vector3; max: Vector3 }
   export class Ray { intersectBox(box: Box3, target: Vector3): Vector3 | null; origin: Vector3; direction: Vector3 }
   export class Raycaster { ray: Ray; setFromCamera(p: Vector2, camera: Camera): void }
 
@@ -53,6 +55,8 @@ declare module 'three' {
     rotateZ(a: number): this;
     boundingSphere: Sphere | null;
     computeBoundingSphere(): void;
+    boundingBox: Box3 | null;
+    computeBoundingBox(): void;
   }
   export class Sphere { constructor(center?: Vector3, radius?: number); center: Vector3; radius: number; clone(): Sphere }
   export class BoxGeometry extends BufferGeometry { constructor(w: number, h: number, d: number) }
@@ -106,6 +110,7 @@ declare module 'three' {
     remove(...o: Object3D[]): this;
     updateMatrixWorld(force?: boolean): void;
     worldToLocal(v: Vector3): Vector3;
+    localToWorld(v: Vector3): Vector3;
     getWorldPosition(v: Vector3): Vector3;
     traverse(f: (o: Object3D) => void): void;
     lookAt(v: Vector3): void;

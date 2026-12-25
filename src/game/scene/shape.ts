@@ -4,6 +4,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { solidMaterial } from './finish.ts';
 import type { Made } from './stuff.ts';
+import type { Surface } from './surfaces.ts';
+import { addStirs, moveStir, type Stir } from './stirring.ts';
 
 export type Vec = [number, number, number];
 
@@ -108,7 +110,21 @@ export class Shape {
   /** 把另一個 Shape 整組放進來，保留原本顏色。 */
   put(other: Shape, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1] }: Place = {}): this {
     const m = matrix(at, rot, scale);
-    for (const part of other.parts) this.parts.push(part.clone().applyMatrix4(m));
+    for (const part of other.parts) {
+      const copy = part.clone().applyMatrix4(m);
+      // clone 只抄位址，不拆開的話同一組零件放兩次會互相影響
+      copy.userData = { ...part.userData };
+      if (copy.userData.stir) copy.userData.stir = moveStir(copy.userData.stir as Stir, m);
+      this.parts.push(copy);
+    }
+    return this;
+  }
+
+  /** 最後加的 count 個零件會自己動；也可以給一段程式，裡面加的零件全部一起動 */
+  stir(stir: Stir, what: number | (() => unknown) = 1): this {
+    const from = typeof what === 'number' ? this.parts.length - what : this.parts.length;
+    if (typeof what !== 'number') what();
+    for (const { userData } of this.parts.slice(from)) userData.stir = stir;
     return this;
   }
 
@@ -123,6 +139,17 @@ export class Shape {
     };
     walk(object);
     return this;
+  }
+
+  /** 最後加的 count 個零件是牆面、檯面這類的哪一種（surfaces.ts） */
+  as(surface: Surface, count = 1): this {
+    for (const { userData } of this.parts.slice(-count)) userData.surface = surface;
+    return this;
+  }
+
+  /** 目前全部的零件一起動 */
+  stirAll(stir: Stir): this {
+    return this.stir(stir, this.parts.length);
   }
 
   /** 整個模型的範圍：[最小, 最大] */
@@ -156,7 +183,9 @@ export class Shape {
   geometry(): THREE.BufferGeometry {
     // 衣服和一般零件混在一起時（扭蛋的小公仔），布邊用不到了；欄位不一樣就不能合併
     if (this.parts.some((p) => !p.attributes.seam)) for (const part of this.parts) part.deleteAttribute('seam');
-    return mergeGeometries(this.parts);
+    const merged = mergeGeometries(this.parts);
+    addStirs(merged, this.parts);
+    return merged;
   }
 
   mesh(material: THREE.Material = solid): THREE.Mesh {

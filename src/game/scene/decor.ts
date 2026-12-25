@@ -1,7 +1,9 @@
 // 店面的裝潢：牆、地板、窗戶、吧台、燈、角落和外觀。每一款都是自己的外形，不是換顏色。
 // 新增裝潢：照 Decor 寫一個檔案，加進 room.ts 的 STYLE_DECORS，再到 decors.ts（目錄）填名稱和價格。
 import { COUNTER_HEIGHT, COUNTER_Y, DOOR, WALL, type Layout, type Station } from '../layout.ts';
+import type { Ground } from './ground.ts';
 import { Shape, type Vec } from './shape.ts';
+import type { Surface } from './surfaces.ts';
 import type { ExtraWindow } from './windows.ts';
 
 /** 窗戶的形狀；square 是整面的方窗 */
@@ -9,6 +11,8 @@ export type WindowForm = 'square' | 'round' | 'arch' | 'heart' | ExtraWindow;
 
 export interface Decor {
   window: WindowForm;
+  /** 地板有多亮、縫有多深 */
+  ground: Ground;
   /** 畫地板；單位和店內座標一樣 */
   floor(ctx: CanvasRenderingContext2D, width: number, depth: number): void;
   /** 後牆和左牆，包括牆腳、牆頂、門框；glow 是晚上會亮的零件 */
@@ -37,10 +41,10 @@ export function along(from: number, to: number, step: number, place: (at: number
 }
 
 /** 後牆和左牆的牆身，門口留空 */
-export function shell(s: Shape, { width, depth }: Layout, back: string, side: string): void {
+export function shell(s: Shape, { width, depth }: Layout, back: string, side: string, surface: Surface = 'plaster'): void {
   s.box(width + 0.5, WALL, 0.25, back, { at: [width / 2, 0, -0.125] }, 0.02);
   s.box(0.25, WALL, DOOR_FROM, side, { at: [-0.125, 0, DOOR_FROM / 2] }, 0.02);
-  s.box(0.25, WALL, depth - DOOR_TO, side, { at: [-0.125, 0, (DOOR_TO + depth) / 2] }, 0.02);
+  s.box(0.25, WALL, depth - DOOR_TO, side, { at: [-0.125, 0, (DOOR_TO + depth) / 2] }, 0.02).as(surface, 3);
   s.box(0.25, 0.7, 1.5, side, { at: [-0.125, WALL - 0.7, DOOR.y] }, 0.02);
 }
 
@@ -61,10 +65,11 @@ export function cups(s: Shape, shelf: string, colors: readonly string[]): void {
 }
 
 /** 吧台的底座和檯面；正面的裝飾由各款自己加，正面的位置是 FRONT。 */
-export function counterBody(s: Shape, { left, right }: Pick<Station, 'left' | 'right'>, body: string, foot: string, top: string): void {
+export function counterBody(s: Shape, { left, right }: Pick<Station, 'left' | 'right'>, body: string, foot: string, top: string, surface?: Surface): void {
   const [w, x, h] = [right - left, (left + right) / 2, COUNTER_HEIGHT];
   s.box(w, 0.12, 0.8, foot, { at: [x, 0, COUNTER_Y] }, 0.02).box(w, h - 0.2, 0.86, body, { at: [x, 0.1, COUNTER_Y] }, 0.06);
-  s.box(w + 0.16, 0.1, 1.04, top, { at: [x, h - 0.1, COUNTER_Y] }, 0.04);
+  if (surface) s.as(surface);
+  s.box(w + 0.16, 0.1, 1.04, top, { at: [x, h - 0.1, COUNTER_Y] }, 0.04).as('polish');
 }
 
 export const FRONT = COUNTER_Y + 0.43;

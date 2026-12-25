@@ -6,6 +6,7 @@ import type { PetOutfit } from '../petwear.ts';
 import { INK, PINK, SIDES, WHITE, blush, earUp, whiskers, type Model } from './pet-parts.ts';
 import { backShape, hatShape, neckShape } from './pet-wear.ts';
 import { MORE_GUESTS, MORE_PETS } from './pets-more.ts';
+import { Butterfly, antic, playAntic, type AnticId } from './antics.ts';
 import { Shape, fur, glaze, type Vec } from './shape.ts';
 
 const ORANGE = '#ffa640';
@@ -443,6 +444,7 @@ export class Pet extends THREE.Group {
   private readonly closed: THREE.Object3D;
   private readonly phase = Math.random() * 10;
   private readonly cat: boolean;
+  private readonly kind: 'cat' | 'dog' | 'critter';
   private readonly tall: number;
   private readonly two: boolean;
 
@@ -450,7 +452,8 @@ export class Pet extends THREE.Group {
   constructor(id: AnyPetId, outfit: PetOutfit = {}) {
     super();
     const model = modelOf(id);
-    this.cat = kindOf(id) !== 'dog';
+    this.kind = kindOf(id);
+    this.cat = this.kind !== 'dog';
     const body = new Shape();
     const head = new Shape();
     const tail = new Shape();
@@ -518,15 +521,35 @@ export class Pet extends THREE.Group {
   /** 看得多專心（0 是看自己的） */
   private keen = 0;
 
-  animate(time: number, mood: PetMood): void {
+  /** 轉彎時頭先轉過去、尾巴慢半拍；last 是上一格的方向 */
+  private bend = 0;
+  private last = { yaw: 0, time: 0 };
+  private bug: Butterfly | null = null;
+  /** 腳本來在哪裡，踩奶的時候會抬起來 */
+  private rests: number[] | null = null;
+
+  /** deed 是正在自己找事做（洗臉、抓癢……）：做了幾秒 */
+  animate(time: number, as: PetMood, deed: { id: AnticId; t: number } | null = null): void {
     const t = time + this.phase;
+    const doing = deed && antic(deed.id);
+    const mood = doing ? doing.from : as;
+    const dt = Math.min(0.1, Math.max(0, time - this.last.time));
+    const yaw = this.rotation.y;
+    const turned = Math.atan2(Math.sin(yaw - this.last.yaw), Math.cos(yaw - this.last.yaw));
+    this.last = { yaw, time };
+    if (dt > 0) this.bend += (Math.max(-0.6, Math.min(0.6, (turned / dt) * 0.13)) - this.bend) * Math.min(1, dt * 9);
     const { body, head, tail, legs } = this;
     const step = Math.sin(t * 13);
-    const shut = mood === 'sleep' || mood === 'happy' || t % 4.1 < 0.12;
+    const shut = doing ? doing.shut !== undefined && deed!.t > doing.shut[0] && deed!.t < doing.shut[1] : mood === 'sleep' || mood === 'happy' || t % 4.1 < 0.12;
     this.open.visible = !shut;
     this.closed.visible = shut;
     body.rotation.set(0, 0, 0);
     body.position.set(0, 0, 0);
+    // 呼吸：坐著站著都輕輕起伏
+    const breath = mood === 'sit' || mood === 'stand' ? Math.sin(t * 2.6) * 0.012 : 0;
+    body.scale.set(1 - breath * 0.4, 1 + breath, 1 - breath * 0.4);
+    if (this.rests) legs.forEach((leg, i) => (leg.position.y = this.rests![i]!));
+    else this.rests = legs.map((leg) => leg.position.y);
     const idle = mood === 'stand' || mood === 'sit' ? Math.sin(t * 0.9) * 0.35 : 0;
     head.rotation.set(0, mood === 'walk' ? 0 : idle + (this.looking - idle) * this.keen, Math.sin(t * 1.1) * 0.06);
     tail.rotation.set(0, 0, Math.sin(t * (mood === 'happy' ? 16 : this.cat ? 2 : 7)) * (mood === 'sleep' ? 0.05 : 0.45));
@@ -553,5 +576,34 @@ export class Pet extends THREE.Group {
       body.position.y = Math.abs(Math.sin(t * 8)) * 0.14;
       head.rotation.x = -0.2;
     }
+    if (mood === 'walk') {
+      head.rotation.y += this.bend;
+      head.rotation.x += Math.sin(t * 13) * 0.05;
+      tail.rotation.y = -this.bend * 1.2;
+      body.rotation.z += this.bend * 0.18;
+    } else if (!doing && (mood === 'sit' || mood === 'stand')) {
+      // 每隔幾秒抖一下耳朵（整顆頭快快地抖兩下）
+      const flick = (t * 0.17 + this.phase * 0.31) % 1;
+      if (flick < 0.045) head.rotation.z += Math.sin(flick * 420) * 0.09;
+    }
+    if (deed) playAntic(deed.id, { body, head, tail, legs, tall: this.tall, two: this.two, bug: this.fly }, deed.t);
+    if (this.bug && deed?.id !== 'pounce') this.bug.visible = false;
+  }
+
+  /** 蝴蝶飛到那裡；第一次要用才做 */
+  private readonly fly = (at: readonly [number, number, number] | null, flap: number): void => {
+    if (!at) {
+      if (this.bug) this.bug.visible = false;
+      return;
+    }
+    if (!this.bug) this.add((this.bug = new Butterfly()));
+    this.bug.visible = true;
+    this.bug.position.set(at[0], at[1], at[2]);
+    this.bug.flap(flap);
+  };
+
+  /** 是哪一類動物，決定有什麼習慣 */
+  get habit(): 'cat' | 'dog' | 'critter' | 'two' {
+    return this.two ? 'two' : this.kind;
   }
 }

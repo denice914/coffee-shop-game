@@ -5,6 +5,7 @@ import { mushroom } from './decor-forest.ts';
 import { GOLD, WHITE, disc, heart, ring, star, type Build } from './parts.ts';
 import { seatSet, type SeatLook } from './seats.ts';
 import { Shape, type Vec } from './shape.ts';
+import { flame, ripple, swing } from './stirring.ts';
 
 const BARK = '#8a5a38';
 const DARK = '#6a4128';
@@ -301,9 +302,9 @@ export const FOREST_MODELS: Record<ForestKind, Build> = {
     for (let row = 0; row < 4; row++) ring(11, (a, i) => s.box(0.24, 0.135, 0.12, ['#c9c3b6', STONE, '#d8d2c6'][(i + row) % 3]!, { at: [Math.cos(a + row * 0.28) * 0.42, row * 0.14, Math.sin(a + row * 0.28) * 0.42], rot: [0, -a - row * 0.28 + Math.PI / 2, 0] }, 0.04));
     s.tube(0.38, 0.38, 0.38, '#3f7fb5', {}, 20);
     glow.tube(0.36, 0.36, 0.01, '#ffffff', { at: [0, 0.4, 0] }, 20);
-    disc(s, 0.35, 0.35, '#6fd0ee', 0, 0, 0.418);
+    s.stir(ripple([0, 0.4, 0], 0.35), () => disc(s, 0.35, 0.35, '#6fd0ee', 0, 0, 0.418));
     for (const x of [-0.46, 0.46]) s.tube(0.04, 0.05, 1.25, BARK, { at: [x, 0, 0] }, 8);
-    s.tube(0.045, 0.045, 1, LOG, { at: [-0.5, 1.02, 0], rot: [0, 0, -Math.PI / 2] }, 10).tube(0.008, 0.008, 0.26, PALE, { at: [0, 0.8, 0] }, 4).tube(0.1, 0.08, 0.16, LOG, { at: [0, 0.64, 0] }, 10).ring(0.09, 0.012, GOLD, { at: [0, 0.74, 0], rot: [Math.PI / 2, 0, 0] });
+    s.tube(0.045, 0.045, 1, LOG, { at: [-0.5, 1.02, 0], rot: [0, 0, -Math.PI / 2] }, 10).tube(0.008, 0.008, 0.26, PALE, { at: [0, 0.8, 0] }, 4).tube(0.1, 0.08, 0.16, LOG, { at: [0, 0.64, 0] }, 10).ring(0.09, 0.012, GOLD, { at: [0, 0.74, 0], rot: [Math.PI / 2, 0, 0] }).stir(swing([0, 1.06, 0], 0.1, 1.9), 3);
     for (const side of [-1, 1]) for (let i = 0; i < 3; i++) s.box(1.2, 0.05, 0.24, i % 2 ? '#ff7a6b' : RED, { at: [0, 1.5 - i * 0.12, side * (0.1 + i * 0.16)], rot: [side * 0.62, 0, 0] }, 0.02);
     s.put(star(0.11, 0.05, YELLOW), { at: [0, 1.66, 0.04] });
     for (const [x, z] of [[0.45, 0.3], [-0.38, 0.4], [0.1, 0.54]] as const) s.put(blossom(0.07, PINK), { at: [x, 0.1, z] });
@@ -345,7 +346,7 @@ export const FOREST_MODELS: Record<ForestKind, Build> = {
     disc(s, 0.32, 0.32, '#5b3a22', 0, 0, 0.03);
     ring(5, (a) => s.tube(0.04, 0.045, 0.4, BARK, { at: [Math.cos(a) * 0.24, 0.03, Math.sin(a) * 0.24], rot: [-Math.sin(a) * 0.85, 0, Math.cos(a) * 0.85] }, 8));
     for (const [x, z, h, r] of [[0, 0, 0.42, 0.13], [0.1, 0.06, 0.28, 0.08], [-0.1, 0.04, 0.3, 0.085], [0, -0.1, 0.26, 0.08]] as const) glow.tube(0.004, r, h, WHITE, { at: [x, 0.2, z] }, 9).ball(r, r * 0.7, r, WHITE, { at: [x, 0.2, z] }, 10);
-    for (const [x, z, h] of [[0.17, -0.05, 0.3], [-0.17, -0.04, 0.34], [0.04, -0.17, 0.46]] as const) s.tube(0.004, 0.1, h, '#ff8a2a', { at: [x, 0.2, z], rot: [0, 0, -x * 0.5] }, 9).ball(0.1, 0.07, 0.09, '#ff8a2a', { at: [x, 0.2, z] }, 10);
+    for (const [x, z, h] of [[0.17, -0.05, 0.3], [-0.17, -0.04, 0.34], [0.04, -0.17, 0.46]] as const) s.tube(0.004, 0.1, h, '#ff8a2a', { at: [x, 0.2, z], rot: [0, 0, -x * 0.5] }, 9).ball(0.1, 0.07, 0.09, '#ff8a2a', { at: [x, 0.2, z] }, 10).stir(flame([x, 0.18, z]), 2);
     // 烤棉花糖
     for (const side of [-1, 1]) s.tube(0.01, 0.014, 0.75, LOG, { at: [side * 0.48, 0.1, 0.12], rot: [0, 0, side * 0.8] }, 5).tube(0.055, 0.055, 0.1, side > 0 ? WHITE : '#ffd8c2', { at: [side * 0.01 - side * 0.02, 0.58, 0.12], rot: [0, 0, side * 0.8] }, 10);
   },

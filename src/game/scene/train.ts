@@ -3,6 +3,7 @@ import type { TrainKind } from '../furniture.ts';
 import { GOLD, WHITE, ring, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { longHand, shortHand } from './stirring.ts';
 
 const GREEN = '#2f8a5a';
 const DEEP = '#1f5a40';
@@ -229,7 +230,7 @@ export const TRAIN_MODELS: Record<TrainKind, Build> = {
     for (const x of [-0.065, 0.065]) {
       face.tube(0.24, 0.24, 0.01, CREAM, { at: [x, 0, 0], rot: [0, 0, HALF] }, 24);
       for (let i = 0; i < 12; i++) face.box(0.005, 0.04, 0.012, IRON, { at: [x * 1.07, Math.cos((i * Math.PI) / 6) * 0.19, Math.sin((i * Math.PI) / 6) * 0.19], rot: [(i * Math.PI) / 6, 0, 0] }, 0);
-      face.box(0.006, 0.14, 0.02, IRON, { at: [x * 1.1, 0, 0], rot: [0.6, 0, 0] }, 0).box(0.006, 0.18, 0.015, RED, { at: [x * 1.1, 0, 0], rot: [-1.9, 0, 0] }, 0);
+      face.box(0.006, 0.14, 0.02, IRON, { at: [x * 1.1, 0, 0], rot: [0.6, 0, 0] }, 0).stir(shortHand([x * 1.1, 0, 0], [-Math.sign(x), 0, 0])).box(0.006, 0.18, 0.015, RED, { at: [x * 1.1, 0, 0], rot: [-1.9, 0, 0] }, 0).stir(longHand([x * 1.1, 0, 0], [-Math.sign(x), 0, 0]));
     }
     s.put(face, { at: [0, 0.55, 0.42] });
     s.tube(0.01, 0.01, 0.12, IRON, { at: [0, 0.83, 0.42] }, 4);

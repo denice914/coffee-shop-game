@@ -4,6 +4,7 @@ import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, counterBody, cups, noise,
 import { GOLD, WHITE, ring, star } from './parts.ts';
 import { Shape } from './shape.ts';
 import { windowFrame } from './windows.ts';
+import { woodGrain } from './ground.ts';
 
 const BOARD = '#a8323a';
 const BATTEN = '#7e2229';
@@ -28,6 +29,8 @@ function snowEdge(s: Shape, from: number, to: number, y: number, at: number, sid
 export const WINTER_DECOR: Decor = {
   window: 'diamond',
 
+  ground: { gloss: 0.5, bump: 1.5, tile: [99, 0.52] },
+
   floor(ctx, width, depth) {
     // 寬寬的暖色木地板，釘子和木紋都看得到
     const w = 0.52;
@@ -36,8 +39,7 @@ export const WINTER_DECOR: Decor = {
       for (let x = -shift, i = 0; x < width; x += 3, i++) {
         ctx.fillStyle = ['#c98f56', '#bd8149', '#d49d64', '#b87a43'][Math.floor(noise(row * 9 + i * 5) * 4)]!;
         ctx.fillRect(x, row * w, 3, w);
-        ctx.fillStyle = 'rgba(110, 62, 28, .3)';
-        for (const k of [0.16, 0.33]) ctx.fillRect(x + 0.2 + noise(row + i + k) * 0.8, row * w + k, 1.4, 0.014);
+        woodGrain(ctx, x, row * w, 3, w, row * 9 + i * 5, 'rgba(100, 52, 20, .28)');
         ctx.fillStyle = 'rgba(80, 42, 18, .5)';
         ctx.fillRect(x, row * w, 0.025, w);
         ctx.fillRect(x, (row + 1) * w - 0.025, 3, 0.025);
@@ -48,7 +50,7 @@ export const WINTER_DECOR: Decor = {
 
   walls(s, _glow, layout) {
     const { width, depth } = layout;
-    shell(s, layout, BOARD, '#9a2c33');
+    shell(s, layout, BOARD, '#9a2c33', 'board');
     // 直條紅木板，牆腳一圈積雪
     along(0, width, 0.3, (x) => s.box(0.06, WALL, 0.05, BATTEN, { at: [x - 0.15, 0, 0.03] }, 0.01));
     for (const [z0, z1] of sideRuns(layout)) along(z0, z1, 0.3, (z) => s.box(0.05, WALL, 0.06, BATTEN, { at: [0.03, 0, z - 0.15] }, 0.01));
@@ -108,7 +110,7 @@ export const WINTER_DECOR: Decor = {
     const { left, right } = station;
     counterBody(s, station, ICE, '#9fd0ee', '#f7fbff');
     for (let row = 0; row < 3; row++) along(left + (row % 2) * 0.15, right, 0.3, (x, i) => {
-      s.box(0.28, 0.22, 0.06, row % 2 ? '#dff2ff' : '#c4e6fb', { at: [x, 0.1 + row * 0.24, FRONT + 0.01] }, 0.03);
+      s.box(0.28, 0.22, 0.06, row % 2 ? '#dff2ff' : '#c4e6fb', { at: [x, 0.1 + row * 0.24, FRONT + 0.01] }, 0.03).as('polish');
       if ((row + i) % 4 === 1) glow.ball(0.04, 0.04, 0.01, WHITE, { at: [x, 0.21 + row * 0.24, FRONT + 0.05] }, 6);
     });
     s.box(right - left + 0.12, 0.1, 1.08, SNOW, { at: [(left + right) / 2, COUNTER_HEIGHT - 0.04, FRONT - 0.43] }, 0.05);

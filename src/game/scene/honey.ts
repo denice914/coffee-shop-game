@@ -3,6 +3,7 @@ import type { HoneyKind } from '../furniture.ts';
 import { WHITE, disc, glassJar, ring, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { longHand, shortHand } from './stirring.ts';
 
 const HONEY = '#ffb627';
 const AMBER = '#e8860f';
@@ -244,7 +245,7 @@ export const HONEY_MODELS: Record<HoneyKind, Build> = {
     // 六角形時鐘，數字是小圓點，頂上停一隻蜜蜂
     s.tube(0.4, 0.4, 0.06, AMBER, { rot: FLAT, at: [0, 0.45, 0.03] }, 6).tube(0.34, 0.34, 0.07, CREAM, { rot: FLAT, at: [0, 0.45, 0.04] }, 6);
     ring(12, (a, i) => s.ball(i % 3 ? 0.015 : 0.028, i % 3 ? 0.015 : 0.028, 0.01, DARK, { at: [Math.cos(a) * 0.26, 0.45 + Math.sin(a) * 0.26, 0.11] }, 6));
-    s.box(0.025, 0.18, 0.01, DARK, { at: [0, 0.45, 0.12], rot: [0, 0, 0.4] }, 0.005).box(0.02, 0.24, 0.01, DARK, { at: [0, 0.45, 0.12], rot: [0, 0, -1.9] }, 0.005);
+    s.box(0.025, 0.18, 0.01, DARK, { at: [0, 0.45, 0.12], rot: [0, 0, 0.4] }, 0.005).stir(shortHand([0, 0.45, 0.12])).box(0.02, 0.24, 0.01, DARK, { at: [0, 0.45, 0.12], rot: [0, 0, -1.9] }, 0.005).stir(longHand([0, 0.45, 0.12]));
     s.ball(0.025, 0.025, 0.02, HONEY, { at: [0, 0.45, 0.12] }, 6);
     s.put(bee(1.3), { at: [0.1, 0.85, 0.05] });
   },

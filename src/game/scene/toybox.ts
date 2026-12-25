@@ -3,6 +3,7 @@ import type { ToyboxKind } from '../furniture.ts';
 import { GOLD, WHITE, disc, ring, star, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { spin, turntable } from './stirring.ts';
 
 const RED = '#ff4d4d';
 const BLUE = '#3d8bff';
@@ -124,7 +125,7 @@ export const TOYBOX_MODELS: Record<ToyboxKind, Build> = {
       const wheel = new Shape();
       for (let i = 0; i < 4; i++) wheel.tube(0.001, 0.09, 0.2, BRIGHT[(i + Math.round(h * 10)) % 6]!, { at: [0, 0, 0], rot: [0, 0, (i * Math.PI) / 2] , scale: [1, 1, 0.2] }, 3);
       wheel.ball(0.03, 0.03, 0.03, WHITE, {}, 8);
-      s.put(wheel, { at: [x, h, z + 0.02], rot: [0, rot, 0] });
+      s.put(wheel.stirAll(spin([0, 0, 0], 1.4 + h)), { at: [x, h, z + 0.02], rot: [0, rot, 0] });
     }
   },
   blockTree(s) {
@@ -204,7 +205,7 @@ export const TOYBOX_MODELS: Record<ToyboxKind, Build> = {
       for (const x of [-0.09, 0.09]) for (const z of [-0.1, 0.1]) car.tube(0.05, 0.05, 0.03, INK, { at: [x, 0.06, z], rot: [Math.PI / 2, 0, 0] }, 10);
       if (a0 === 0) car.tube(0.04, 0.05, 0.12, INK, { at: [0.08, 0.21, 0] }, 8).box(0.1, 0.12, 0.18, YELLOW, { at: [-0.1, 0.21, 0] }, 0.02);
       else car.ball(0.06, 0.06, 0.06, BRIGHT[Math.round(a0 * 4)]!, { at: [0, 0.25, 0] }, 8);
-      s.put(car, { at: [Math.cos(a) * 0.62, 0.02, Math.sin(a) * 0.62], rot: [0, -a - Math.PI / 2, 0] });
+      s.stir(turntable([0, 0, 0], 0.7), () => s.put(car, { at: [Math.cos(a) * 0.62, 0.02, Math.sin(a) * 0.62], rot: [0, -a - Math.PI / 2, 0] }));
     }
   },
 

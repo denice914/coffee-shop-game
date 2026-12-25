@@ -3,6 +3,7 @@ import type { ArtKind } from '../furniture.ts';
 import { WHITE, disc, ring, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { spin, turntable } from './stirring.ts';
 
 const RED = '#ff5a5a';
 const ORANGE = '#ff9a3a';
@@ -246,6 +247,8 @@ export const ART_MODELS: Record<ArtKind, Build> = {
     s.tube(0.22, 0.22, 0.04, '#6a727c', { at: [0, 0.5, 0] }, 24);
     s.tube(0.1, 0.13, 0.12, CLAY, { at: [0, 0.54, 0] }, 16).ball(0.13, 0.1, 0.13, CLAY, { at: [0, 0.7, 0] }, 14);
     s.tube(0.07, 0.06, 0.12, CLAY, { at: [0, 0.76, 0] }, 14).ring(0.07, 0.015, CLAY, { at: [0, 0.88, 0], rot: [Math.PI / 2, 0, 0] });
+    // 陶土上的指痕和轉盤上的刻痕，看得出來在轉
+    s.stir(turntable([0, 0, 0], 4), () => s.ball(0.02, 0.05, 0.05, '#a85a34', { at: [0.125, 0.7, 0] }, 8).ball(0.02, 0.03, 0.04, '#a85a34', { at: [-0.118, 0.62, 0] }, 8).box(0.1, 0.004, 0.02, WHITE, { at: [0.165, 0.541, 0] }, 0));
     s.box(0.2, 0.08, 0.15, CLAY, { at: [0.35, 0, 0.3] }, 0.05).tube(0.12, 0.1, 0.1, '#bfe6ff', { at: [-0.35, 0, 0.35] }, 14);
   },
 
@@ -274,7 +277,7 @@ export const ART_MODELS: Record<ArtKind, Build> = {
     s.tube(0.4, 0.4, 0.03, WHITE, { at: [0, 0.4, 0], rot: [Math.PI / 2, 0, 0] }, 32);
     hues.forEach((c, i) => {
       const a = (i * Math.PI * 2) / 12;
-      s.box(0.18, 0.3, 0.02, c, { at: [Math.sin(a) * 0.08, 0.4 + Math.cos(a) * 0.08, 0.045], rot: [0, 0, -a] }, 0);
+      s.box(0.18, 0.3, 0.02, c, { at: [Math.sin(a) * 0.08, 0.4 + Math.cos(a) * 0.08, 0.045], rot: [0, 0, -a] }, 0).stir(spin([0, 0.4, 0], 0.2));
     });
     s.tube(0.09, 0.09, 0.03, WHITE, { at: [0, 0.4, 0.05], rot: [Math.PI / 2, 0, 0] }, 20);
   },

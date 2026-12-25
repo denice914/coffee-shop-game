@@ -134,7 +134,7 @@ export const RETRO_MODELS: Record<RetroKind, Build> = {
     // 鉻色火箭形底座，上面是熔岩燈，裡面的泡泡會發光
     s.tube(0.12, 0.22, 0.35, CHROME, {}, 14).tube(0.16, 0.12, 0.6, PINK, { at: [0, 0.35, 0] }, 14);
     s.tube(0.08, 0.16, 0.2, CHROME, { at: [0, 0.95, 0] }, 14);
-    for (const [y, r] of [[0.5, 0.08], [0.7, 0.06], [0.82, 0.05]] as const) glow.ball(r, r * 1.2, r, WHITE, { at: [0, y, 0.08] }, 8);
+    for (const [y, r, z] of [[0.5, 0.08, 0.08], [0.7, 0.06, 0.108], [0.82, 0.05, 0.125]] as const) glow.ball(r, r * 1.2, r, WHITE, { at: [(y - 0.65) * 0.3, y, z] }, 8);
     s.ball(0.09, 0.06, 0.09, ORANGE, { at: [0, 0.42, 0] }, 10);
     s.tube(0.13, 0.13, 0.05, CHROME, { at: [0, 1.15, 0] }, 12).ball(0.04, 0.04, 0.04, CHROME, { at: [0, 1.22, 0] }, 6);
   },

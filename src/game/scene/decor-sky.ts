@@ -24,6 +24,8 @@ function cloudRow(s: Shape, from: number, to: number, y: number, at: number, r: 
 export const SKY_DECOR: Decor = {
   window: 'cloud',
 
+  ground: { gloss: 0.75, bump: 0.6 },
+
   floor(ctx, width, depth) {
     // 淡藍色的天空，飄著幾朵白雲和小鳥
     ctx.fillStyle = '#dcefff';

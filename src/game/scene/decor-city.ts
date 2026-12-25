@@ -1,6 +1,6 @@
 // 裝潢：城市咖啡廳（城市原本的樣子）。鑲板牆、棋盤格地板、花台方窗、抽屜吧台和磚窯。
 import { COUNTER_HEIGHT, COUNTER_Y, DOOR, WALL } from '../layout.ts';
-import { DOOR_FROM, DOOR_TO, along, boardFrame, counterBody, cups, shell, sideRuns, type Decor } from './decor.ts';
+import { DOOR_FROM, DOOR_TO, along, boardFrame, counterBody, cups, dot, noise, shell, sideRuns, type Decor } from './decor.ts';
 import { leafPot } from './greens.ts';
 import { GOLD, WHITE } from './parts.ts';
 import { Shape } from './shape.ts';
@@ -59,6 +59,8 @@ function oven(s: Shape): void {
 export const CITY_DECOR: Decor = {
   window: 'square',
 
+  ground: { gloss: 0.75, bump: 1.4, tile: [0.72, 0.72] },
+
   floor(ctx, width, depth) {
     const tile = 0.72;
     for (let j = 0; j * tile < depth; j++) {
@@ -66,6 +68,18 @@ export const CITY_DECOR: Decor = {
         const shift = ((i * 7 + j * 13) % 5) - 2;
         ctx.fillStyle = (i + j) % 2 === 0 ? `hsl(36, 92%, ${86 + shift * 0.7}%)` : `hsl(12, 30%, ${54 + shift}%)`;
         ctx.fillRect(i * tile, j * tile, tile, tile);
+        // 石頭磁磚：幾條淡淡的紋路和小斑點
+        const seed = i * 17 + j * 31;
+        ctx.strokeStyle = (i + j) % 2 ? 'rgba(255, 225, 205, .20)' : 'rgba(190, 130, 80, .20)';
+        for (let k = 0; k < 2; k++) {
+          const [x, y] = [(i + noise(seed + k) * 0.5) * tile, (j + noise(seed + k + 9)) * tile];
+          ctx.lineWidth = 0.008 + noise(seed + k + 5) * 0.012;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + tile * 0.22, y + (noise(seed + k + 20) - 0.5) * tile * 0.4 * Math.min(1, (tile * (j + 1) - y) / tile));
+          ctx.stroke();
+        }
+        for (let k = 0; k < 5; k++) dot(ctx, (i + 0.08 + noise(seed + k * 3 + 50) * 0.84) * tile, (j + 0.08 + noise(seed + k * 3 + 70) * 0.84) * tile, 0.006 + noise(seed + k) * 0.008, (i + j) % 2 ? 'rgba(255, 230, 215, .28)' : 'rgba(170, 105, 60, .26)');
         ctx.fillStyle = 'rgba(255, 255, 255, .28)';
         ctx.fillRect(i * tile, j * tile, tile, 0.016);
         ctx.fillStyle = 'rgba(90, 40, 30, .22)';
@@ -77,7 +91,7 @@ export const CITY_DECOR: Decor = {
 
   walls(s, _glow, layout) {
     const { width, depth } = layout;
-    shell(s, layout, '#ffe2b0', '#ffd394');
+    shell(s, layout, '#ffe2b0', '#ffd394', 'brick');
     s.box(width, 0.95, 0.08, WHITE, { at: [width / 2, 0, 0.03] }, 0.02).box(width, 0.09, 0.14, WOOD, { at: [width / 2, 0.95, 0.05] }, 0.02);
     along(0, width, 0.7, (x) => s.box(0.5, 0.62, 0.04, PANEL, { at: [x, 0.16, 0.07] }, 0.02));
     for (const [z0, z1] of sideRuns(layout)) {

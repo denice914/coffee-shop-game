@@ -3,6 +3,7 @@ import type { OceanKind } from '../furniture.ts';
 import { GOLD, WHITE, disc, ring, star, type Build } from './parts.ts';
 import { seatSet, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { swim, swing } from './stirring.ts';
 
 const SEA = '#3aa6d9';
 const DEEP = '#1f6f9f';
@@ -255,7 +256,7 @@ export const OCEAN_MODELS: Record<OceanKind, Build> = {
       w.tube(0.02, 0.02, 0.4, WOOD, { at: [Math.cos(a) * 0.08, Math.sin(a) * 0.08, 0], rot: [0, 0, a - Math.PI / 2] }, 6);
       w.tube(0.03, 0.035, 0.16, DARK, { at: [Math.cos(a) * 0.44, Math.sin(a) * 0.44, 0], rot: [0, 0, a - Math.PI / 2] }, 8);
     });
-    s.put(w, { at: [0, 0.9, 0.1] });
+    s.put(w.stirAll(swing([0, 0, 0], 0.6, 0.6)), { at: [0, 0.9, 0.1] });
   },
   aquarium(s, glow) {
     // 金框的大水族箱：沙底、水草、石頭、小魚和泡泡
@@ -264,12 +265,15 @@ export const OCEAN_MODELS: Record<OceanKind, Build> = {
     for (const [x, z] of [[-0.72, -0.32], [0.72, -0.32], [-0.72, 0.32], [0.72, 0.32]] as const) s.box(0.04, 1.06, 0.04, GOLD, { at: [x, 0.35, z] }, 0.01);
     for (const z of [-0.32, 0.32]) s.box(1.48, 0.04, 0.04, GOLD, { at: [0, 1.39, z] }, 0.01);
     for (const x of [-0.72, 0.72]) s.box(0.04, 0.04, 0.68, GOLD, { at: [x, 1.39, 0] }, 0.01);
-    kelpStrand(s, -0.5, -0.1, 0.75, '#3d9650', 0);
-    kelpStrand(s, -0.38, 0.05, 0.55, '#5dbb63', 2);
+    s.stir({ act: 'sway', at: [0, 0.4, 0], axis: [0.13, 0, 0.03], rate: 1.6 }, () => {
+      kelpStrand(s, -0.5, -0.1, 0.75, '#3d9650', 0);
+      kelpStrand(s, -0.38, 0.05, 0.55, '#5dbb63', 2);
+    });
     s.ball(0.15, 0.1, 0.12, ROCK, { at: [0.4, 0.42, -0.05] }, 8).ball(0.08, 0.06, 0.07, '#a8b2bc', { at: [0.52, 0.42, 0.12] }, 8);
-    s.put(fish(0.22, CORAL, YELLOW), { at: [0.05, 0.95, 0.05] });
-    s.put(fish(0.18, YELLOW, SEA), { at: [-0.1, 0.7, -0.08], rot: [0, Math.PI, 0] });
-    s.put(fish(0.16, '#d9a8ff', '#ff8fb1'), { at: [0.35, 1.1, 0.1], rot: [0, 2.6, 0] });
+    // 三條魚各繞各的圈，游到邊邊會轉身
+    s.put(fish(0.24, CORAL, YELLOW).stirAll(swim([0, 0, 0], [0.42, 0.06, 0.12], 0.55)), { at: [0.08, 0.95, 0.03] });
+    s.put(fish(0.2, YELLOW, SEA).stirAll(swim([0, 0, 0], [-0.36, 0.05, 0.1], 0.75)), { at: [0.02, 0.68, 0.02] });
+    s.put(fish(0.18, '#d9a8ff', '#ff8fb1').stirAll(swim([0, 0, 0], [0.3, 0.05, 0.13], 0.9)), { at: [0.2, 1.14, 0.02] });
     for (const [y, r] of [[0.8, 0.03], [1.0, 0.04], [1.22, 0.05]] as const) glow.ball(r, r, r, WHITE, { at: [0.48, y, 0.05] }, 6);
   },
   pirateShip(s) {

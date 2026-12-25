@@ -1,6 +1,7 @@
 // 做事的動作：每台機器、每種餐點都有自己的手勢和工具（倒豆子、搖磨豆機、打蛋、端烤盤、倒奶、擠奶油……）。
 // 這裡只說「手在哪裡、工具在哪裡」，手臂怎麼彎由 people.ts 算。只影響畫面，不影響做餐點的時間。
 import { MACHINES, NEEDS, type MachineId } from '../kitchen.ts';
+import type { GoodsId } from '../goods.ts';
 import { MENU, type ItemId } from '../menu.ts';
 import { smooth } from './meal.ts';
 import type { TidbitId } from './savour.ts';
@@ -10,7 +11,8 @@ import { Shape } from './shape.ts';
 type V = readonly [number, number, number];
 
 export interface Thing {
-  id: ToolId | TidbitId;
+  /** goods: 開頭是貨架上的商品，food: 開頭是餐點 */
+  id: ToolId | TidbitId | `goods:${GoodsId}` | `food:${ItemId}`;
   at: V;
   rot?: V;
   scale?: number | V;
@@ -21,7 +23,12 @@ export interface Frame {
   right: V;
   lean?: number;
   nod?: number;
+  /** 頭往旁邊歪、上半身往旁邊倒 */
+  roll?: number;
+  tilt?: number;
   things: Thing[];
+  /** 貼在臉上的（奶油），從兩眼中間算起 */
+  face?: Thing[];
 }
 
 const { sin, cos, max, abs, PI } = Math;
@@ -41,7 +48,40 @@ const grid = (each: (s: Shape, x: number, z: number) => void): Shape => {
   return s;
 };
 
+/** 收走的髒盤子，從大疊到小；上面橫著叉子和一個杯子 */
+const pile = (count: number): Shape => {
+  const s = new Shape();
+  for (let i = 0; i < count; i++) {
+    const r = 0.125 - i * 0.008;
+    s.tube(r, r * 0.62, 0.02, i % 2 ? '#ffffff' : '#f2ece6', { at: [(i % 2) * 0.008, i * 0.021, 0] }, 20).ring(r, 0.004, '#e6c9b0', { at: [(i % 2) * 0.008, i * 0.021 + 0.019, 0], rot: [PI / 2, 0, 0] });
+  }
+  const y = count * 0.021 + 0.004;
+  return s
+    .ball(0.05, 0.008, 0.035, '#c98a52', { at: [-0.03, y, 0.03] }, 8)
+    .box(0.012, 0.01, 0.17, STEEL_DARK, { at: [-0.05, y, -0.01], rot: [0, 0.5, 0] }, 0)
+    .tube(0.042, 0.03, 0.06, '#ffffff', { at: [0.05, y, -0.02] }, 16)
+    .tube(0.034, 0.034, 0.004, '#8a5230', { at: [0.05, y + 0.052, -0.02] }, 14)
+    .ring(0.018, 0.006, '#ffffff', { at: [0.096, y + 0.03, -0.02] });
+};
+
 const TOOLS = {
+  fork: () => new Shape().tube(0.008, 0.01, 0.12, '#ff7f9f', { rot: [PI / 2, 0, 0], at: [0, 0, -0.05] }, 8).box(0.034, 0.008, 0.03, STEEL, { at: [0, -0.004, 0.085] }, 0.003).box(0.007, 0.007, 0.035, STEEL, { at: [-0.013, -0.004, 0.115] }, 0).box(0.007, 0.007, 0.035, STEEL, { at: [0, -0.004, 0.115] }, 0).box(0.007, 0.007, 0.035, STEEL, { at: [0.013, -0.004, 0.115] }, 0),
+  bite: () => new Shape().box(0.05, 0.03, 0.045, '#ffd98f', {}, 0.01).box(0.052, 0.012, 0.047, '#fff6ea', { at: [0, 0.028, 0] }, 0.005).ball(0.014, 0.014, 0.014, '#ff4f6d', { at: [0, 0.046, 0] }, 8),
+  napkin: () => new Shape().box(0.09, 0.008, 0.09, '#ffffff', { rot: [1.2, 0.5, 0] }, 0.003).box(0.075, 0.008, 0.075, '#ffe3ea', { at: [0.01, 0.008, 0.012], rot: [1.35, -0.3, 0.2] }, 0.003),
+  plate: () => pile(1),
+  pile1: () => pile(2),
+  pile2: () => pile(4),
+  pile3: () => pile(7),
+  coins: () => {
+    const s = new Shape().box(0.11, 0.006, 0.06, '#9fd8a4', { at: [-0.03, 0, 0.01], rot: [0, 0.4, 0] }, 0);
+    for (const [x, z, n] of [[0.045, 0.02, 3], [0.02, -0.045, 1], [0.075, -0.03, 2]] as const) for (let i = 0; i < n; i++) s.tube(0.026, 0.026, 0.009, i % 2 ? '#ffb82e' : '#ffd23f', { at: [x + i * 0.002, i * 0.0095, z] }, 14);
+    return s;
+  },
+  paperBag: () => {
+    const s = new Shape().box(0.17, 0.19, 0.1, '#e8c193', {}, 0.008).box(0.172, 0.055, 0.102, '#fff6e6', { at: [0, 0.06, 0] }, 0.006).ball(0.022, 0.02, 0.006, '#ff7f9f', { at: [0, 0.087, 0.052] }, 8);
+    for (const z of [-0.035, 0.035]) s.ring(0.034, 0.005, '#c98a52', { at: [0, 0.19, z] }, PI);
+    return s;
+  },
   sack: () =>
     new Shape()
       .ball(0.13, 0.15, 0.11, '#e0c08e', { at: [0, -0.03, 0] })
@@ -367,6 +407,22 @@ const CHORES = {
       things: [{ id: 'cone', at: [0.05, 0.7, 0.29] }, { id: 'scoop', at: [x, y, 0.29], rot: [0, 0, -near * 0.7] }, ...(p > 0.28 ? [{ id: 'scoopPink', at: [0.05, 0.765, 0.29] } as Thing] : []), ...(p > 0.68 ? [{ id: 'scoopCream', at: [0.05, 0.84, 0.29] } as Thing] : [])],
     };
   },
+  /** 把端來的東西放到桌上：兩手往前伸、輕輕放下 */
+  place: (t) => {
+    const out = smooth(0, 0.22, t) * (1 - smooth(0.42, 0.7, t));
+    return { left: [0.12, 0.6 + out * 0.06, 0.16 + out * 0.17], right: [-0.12, 0.6 + out * 0.06, 0.16 + out * 0.17], lean: 0.05 + out * 0.36, nod: 0.02 - out * 0.1, things: [] };
+  },
+  /** 收桌子：先把盤子疊起來，再一手抱著、一手擦桌子 */
+  clear: (t) => {
+    const n = Math.min(3, 1 + Math.floor(t / 0.22));
+    if (t < 0.6) {
+      const k = loop(t, 0.22);
+      const at: V = [-0.13 + k * 0.2, 0.68 + sin(k * PI) * 0.1, 0.32];
+      return { left: [0.16, 0.6, 0.24], right: [at[0] - 0.03, at[1] + 0.01, at[2] - 0.06], lean: 0.2, nod: 0.06, things: [{ id: n < 3 ? 'pile1' : 'pile2', at: [0.12, 0.62, 0.32] }, { id: 'plate', at, scale: 0.9 }] };
+    }
+    const [x, z] = [cos(t * 11) * 0.075, sin(t * 11) * 0.045];
+    return { left: [0.2, 0.62, 0.16], right: [-0.08 + x, 0.62, 0.27 + z], lean: 0.24, nod: 0.04, things: [{ id: 'pile2', at: [0.17, 0.64, 0.25] }, { id: 'cloth', at: [-0.08 + x, 0.59, 0.32 + z] }, ...(t > 0.8 ? [{ id: 'glint', at: [-0.12, 0.6, 0.4], rot: [0, 0, t * 2], scale: abs(sin(t * 6)) * 0.5 + 0.01 } as Thing] : [])] };
+  },
   /** 擦桌子：抹布畫圈 */
   wipe: (t) => {
     const [x, z] = [cos(t * 9) * 0.08, sin(t * 9) * 0.045];
@@ -400,6 +456,24 @@ export type ChoreId = keyof typeof CHORES;
 export const CHORE_IDS = Object.keys(CHORES) as ChoreId[];
 /** 這個動作做到第 t 秒時，手和工具在哪裡 */
 export const choreFrame = (id: ChoreId, t: number): Frame => CHORES[id](t);
+
+/** 客人在貨架前面：伸手拿下來、轉過來看一看、再抱到胸前。總共約 2.2 秒 */
+export function browseFrame(t: number, goods: GoodsId): Frame {
+  const id = `goods:${goods}` as const;
+  const grab = smooth(0.1, 0.42, t);
+  const back = smooth(0.5, 0.85, t);
+  const hug = smooth(1.75, 2.05, t);
+  const at: V = [-0.06 + back * 0.05, 0.66 + grab * 0.16 - back * 0.1 - hug * 0.03, 0.26 + grab * 0.12 - back * 0.07 - hug * 0.02];
+  const turn = back * (1 - hug) * sin((t - 0.85) * 3.4) * 1.3;
+  return {
+    left: back > 0.02 ? [0.08, at[1] - 0.06 * (1 - hug), at[2] - 0.03] : [0.13, 0.55, 0.1],
+    right: [at[0] - 0.07 * back, at[1] + 0.02, at[2] - 0.05],
+    lean: grab * (1 - back) * 0.16,
+    nod: back * (1 - hug) * 0.2,
+    roll: back * (1 - hug) * sin((t - 0.85) * 2.2) * 0.16,
+    things: t > 0.4 ? [{ id, at: [at[0], at[1] - 0.08, at[2] + 0.04], rot: [0, turn, 0], scale: 0.95 }] : [],
+  };
+}
 
 /** 客人拿手機拍照：舉起來、對一下、閃兩次，再放下；坐著也可以做 */
 export const SNAP_FLASHES = [1.1, 2] as const;

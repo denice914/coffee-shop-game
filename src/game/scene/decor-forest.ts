@@ -3,6 +3,7 @@ import { COUNTER_Y, COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
 import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, coin, counterBody, cups, dot, noise, shell, sideRuns, type Decor } from './decor.ts';
 import { WHITE, ring } from './parts.ts';
 import { Shape } from './shape.ts';
+import { woodGrain } from './ground.ts';
 
 const BARK = '#8a5a38';
 const BARK_DARK = '#6a4128';
@@ -40,6 +41,8 @@ const flower = (s: Shape, x: number, y: number, z: number, r: number, color: str
 export const FOREST_DECOR: Decor = {
   window: 'arch',
 
+  ground: { gloss: 0.4, bump: 1.4 },
+
   floor(ctx, width, depth) {
     // 人字拼木地板，縫裡長出苔蘚和小花
     ctx.fillStyle = '#a8794a';
@@ -55,8 +58,10 @@ export const FOREST_DECOR: Decor = {
         const y = row * w;
         ctx.fillStyle = colors[Math.floor(noise(row * 13 + col * 7) * 4)]!;
         ctx.fillRect(x + 0.012, y + 0.012, l - 0.024, w - 0.024);
+        woodGrain(ctx, x + 0.012, y + 0.012, l - 0.024, w - 0.024, row * 13 + col * 7);
         ctx.fillStyle = colors[Math.floor(noise(row * 5 + col * 17 + 3) * 4)]!;
         ctx.fillRect(x + l + 0.012, y + 0.012 + w - l, w - 0.024, l - 0.024);
+        woodGrain(ctx, x + l + 0.012, y + 0.012 + w - l, w - 0.024, l - 0.024, row * 5 + col * 17 + 3);
       }
     }
     ctx.restore();

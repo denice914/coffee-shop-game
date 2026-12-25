@@ -3,6 +3,7 @@ import type { LibraryKind } from '../furniture.ts';
 import { GOLD, WHITE, disc, ring, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { longHand, shortHand, swing } from './stirring.ts';
 
 const WALNUT = '#6b3f24';
 const OAK = '#b07a45';
@@ -216,11 +217,11 @@ export const LIBRARY_MODELS: Record<LibraryKind, Build> = {
     // 高高的老爺鐘：圓鐘面、長長的玻璃門裡掛著金色鐘擺，頂上有尖頂
     s.box(0.6, 0.4, 0.42, WALNUT, {}, 0.03).box(0.46, 1.05, 0.34, WALNUT, { at: [0, 0.4, 0] }, 0.02);
     s.box(0.32, 0.85, 0.02, '#3a2418', { at: [0, 0.5, 0.17] }, 0.01);
-    s.tube(0.008, 0.008, 0.55, BRASS, { at: [0, 0.75, 0.18] }, 4).tube(0.08, 0.08, 0.02, BRASS, { at: [0, 0.7, 0.18], rot: [Math.PI / 2, 0, 0] }, 14);
+    s.tube(0.008, 0.008, 0.55, BRASS, { at: [0, 0.75, 0.18] }, 4).tube(0.08, 0.08, 0.02, BRASS, { at: [0, 0.7, 0.18], rot: [Math.PI / 2, 0, 0] }, 14).stir(swing([0, 1.3, 0.18], 0.17, 3.1), 2);
     s.box(0.6, 0.55, 0.42, WALNUT, { at: [0, 1.45, 0] }, 0.03);
     s.tube(0.2, 0.2, 0.02, PAPER, { at: [0, 1.72, 0.21], rot: [Math.PI / 2, 0, 0] }, 24).ring(0.2, 0.02, BRASS, { at: [0, 1.72, 0.23] });
     for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; s.box(0.015, 0.035, 0.005, INK, { at: [Math.sin(a) * 0.16, 1.7 + Math.cos(a) * 0.16, 0.235], rot: [0, 0, -a] }, 0); }
-    s.box(0.015, 0.12, 0.005, INK, { at: [0, 1.72, 0.24], rot: [0, 0, 0.6] }, 0).box(0.012, 0.15, 0.005, INK, { at: [0, 1.72, 0.242], rot: [0, 0, -2.2] }, 0);
+    s.box(0.015, 0.12, 0.005, INK, { at: [0, 1.72, 0.24], rot: [0, 0, 0.6] }, 0).stir(shortHand([0, 1.72, 0.24])).box(0.012, 0.15, 0.005, INK, { at: [0, 1.72, 0.242], rot: [0, 0, -2.2] }, 0).stir(longHand([0, 1.72, 0.242]));
     s.tube(0.001, 0.32, 0.12, WALNUT, { at: [0, 2.0, 0], rot: [0, Math.PI / 4, 0], scale: [1.3, 1, 0.9] }, 4).ball(0.04, 0.04, 0.04, BRASS, { at: [0, 2.1, 0] }, 8);
   },
 
@@ -237,7 +238,7 @@ export const LIBRARY_MODELS: Record<LibraryKind, Build> = {
     s.tube(0.35, 0.35, 0.06, WALNUT, { at: [0, 0.35, 0], rot: [Math.PI / 2, 0, 0] }, 28);
     s.tube(0.3, 0.3, 0.02, PAPER, { at: [0, 0.35, 0.05], rot: [Math.PI / 2, 0, 0] }, 28);
     for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; s.box(0.02, i % 3 ? 0.04 : 0.07, 0.005, i % 3 ? INK : BRASS, { at: [Math.sin(a) * 0.25, 0.35 + Math.cos(a) * 0.25 - 0.02, 0.07], rot: [0, 0, -a] }, 0); }
-    s.box(0.02, 0.16, 0.005, INK, { at: [0, 0.35, 0.075], rot: [0, 0, -0.8] }, 0).box(0.016, 0.22, 0.005, INK, { at: [0, 0.35, 0.078], rot: [0, 0, 2.4] }, 0);
+    s.box(0.02, 0.16, 0.005, INK, { at: [0, 0.35, 0.075], rot: [0, 0, -0.8] }, 0).stir(shortHand([0, 0.35, 0.075])).box(0.016, 0.22, 0.005, INK, { at: [0, 0.35, 0.078], rot: [0, 0, 2.4] }, 0).stir(longHand([0, 0.35, 0.078]));
     s.ball(0.025, 0.025, 0.01, BRASS, { at: [0, 0.35, 0.08] }, 8);
   },
   bookLedge(s) {

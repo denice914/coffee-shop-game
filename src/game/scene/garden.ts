@@ -4,6 +4,7 @@ import type { GardenKind } from '../furniture.ts';
 import { GOLD, WHITE, disc, ring, type Build } from './parts.ts';
 import { seatSet, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { flame, ripple, stream } from './stirring.ts';
 
 const IRON = '#3e5a4a';
 const WOOD = '#b98656';
@@ -266,7 +267,7 @@ export const GARDEN_MODELS: Record<GardenKind, Build> = {
   birdBath(s) {
     // 石頭小鳥浴盆，盆邊停著兩隻小鳥
     s.tube(0.24, 0.3, 0.1, STONE, {}, 12).tube(0.08, 0.12, 0.6, '#d6d0c3', { at: [0, 0.1, 0] }, 10);
-    s.tube(0.42, 0.14, 0.18, STONE, { at: [0, 0.7, 0] }, 18).tube(0.37, 0.37, 0.02, '#8fd3ff', { at: [0, 0.86, 0] }, 18);
+    s.tube(0.42, 0.14, 0.18, STONE, { at: [0, 0.7, 0] }, 18).tube(0.37, 0.37, 0.02, '#8fd3ff', { at: [0, 0.868, 0] }, 18).stir(ripple([0, 0.86, 0], 0.37));
     for (const [a, c] of [[0.6, '#ff9a3c'], [2.6, '#6ec3e8']] as const) {
       const [x, z] = [Math.cos(a) * 0.38, Math.sin(a) * 0.38];
       s.ball(0.08, 0.07, 0.1, c, { at: [x, 0.96, z], rot: [0, -a, 0] }, 10).ball(0.05, 0.05, 0.05, c, { at: [x + Math.cos(a) * 0.02, 1.05, z + Math.sin(a) * 0.02 + 0.06] }, 8);
@@ -276,12 +277,19 @@ export const GARDEN_MODELS: Record<GardenKind, Build> = {
   },
   tierFountain(s) {
     // 三層石頭噴泉，水從上面一層層流下來
-    s.tube(0.68, 0.7, 0.28, STONE, {}, 22).tube(0.6, 0.6, 0.03, '#8fd3ff', { at: [0, 0.26, 0] }, 22);
-    s.tube(0.1, 0.14, 0.6, '#d6d0c3', { at: [0, 0.28, 0] }, 12).tube(0.42, 0.14, 0.14, STONE, { at: [0, 0.86, 0] }, 18).tube(0.37, 0.37, 0.02, '#8fd3ff', { at: [0, 0.99, 0] }, 18);
-    s.tube(0.07, 0.1, 0.4, '#d6d0c3', { at: [0, 1.0, 0] }, 10).tube(0.24, 0.08, 0.1, STONE, { at: [0, 1.38, 0] }, 14).tube(0.2, 0.2, 0.02, '#8fd3ff', { at: [0, 1.47, 0] }, 14);
-    s.ball(0.06, 0.12, 0.06, '#bfe6ff', { at: [0, 1.6, 0] }, 10);
-    ring(10, (a) => s.ball(0.03, 0.16, 0.03, '#bfe6ff', { at: [Math.cos(a) * 0.42, 0.82, Math.sin(a) * 0.42] }, 6));
-    ring(8, (a) => s.ball(0.025, 0.1, 0.025, '#bfe6ff', { at: [Math.cos(a) * 0.24, 1.32, Math.sin(a) * 0.24] }, 6));
+    s.tube(0.68, 0.7, 0.28, STONE, {}, 22).tube(0.6, 0.6, 0.03, '#8fd3ff', { at: [0, 0.26, 0] }, 22).stir(ripple([0, 0.26, 0], 0.6));
+    s.tube(0.1, 0.14, 0.6, '#d6d0c3', { at: [0, 0.28, 0] }, 12).tube(0.42, 0.14, 0.14, STONE, { at: [0, 0.86, 0] }, 18).tube(0.37, 0.37, 0.02, '#8fd3ff', { at: [0, 0.99, 0] }, 18).stir(ripple([0, 0.99, 0], 0.37));
+    s.tube(0.07, 0.1, 0.4, '#d6d0c3', { at: [0, 1.0, 0] }, 10).tube(0.24, 0.08, 0.1, STONE, { at: [0, 1.38, 0] }, 14).tube(0.2, 0.2, 0.02, '#8fd3ff', { at: [0, 1.47, 0] }, 14).stir(ripple([0, 1.47, 0], 0.2));
+    s.ball(0.06, 0.12, 0.06, '#bfe6ff', { at: [0, 1.6, 0] }, 10).stir(flame([0, 1.48, 0]));
+    // 一條水柱、一顆往下掉的水滴，輪流
+    ring(10, (a, i) => {
+      const at: [number, number, number] = [Math.cos(a) * 0.42, 0.82, Math.sin(a) * 0.42];
+      s.ball(0.022, 0.16, 0.022, '#bfe6ff', { at }, 6).ball(0.04, 0.07, 0.04, '#ffffff', { at: [at[0], 0.94, at[2]] }, 6).stir(stream([at[0], 0.94, at[2]], [Math.cos(a) * 0.06, -0.6, Math.sin(a) * 0.06], 1.1 + (i % 3) * 0.12));
+    });
+    ring(8, (a, i) => {
+      const at: [number, number, number] = [Math.cos(a) * 0.24, 1.32, Math.sin(a) * 0.24];
+      s.ball(0.018, 0.1, 0.018, '#bfe6ff', { at }, 6).ball(0.03, 0.05, 0.03, '#ffffff', { at: [at[0], 1.42, at[2]] }, 6).stir(stream([at[0], 1.42, at[2]], [Math.cos(a) * 0.05, -0.38, Math.sin(a) * 0.05], 1.3 + (i % 3) * 0.12));
+    });
     for (const [a, c] of [[0.4, ROSE], [2.5, YELLOW], [4.5, LILAC]] as const) bloom(s, Math.cos(a) * 0.72, 0.18, Math.sin(a) * 0.72 + 0.03, 0.06, c);
   },
   gazebo(s, glow) {

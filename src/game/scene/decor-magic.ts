@@ -1,6 +1,6 @@
 // 裝潢：魔法城堡。石板地和紅地毯、石磚牆、尖拱窗、掛旗、城垛、圓塔角落和飄浮的蠟燭。
 import { COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
-import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, counterBody, cups, noise, shell, sideRuns, type Decor } from './decor.ts';
+import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, counterBody, cups, dot, noise, shell, sideRuns, type Decor } from './decor.ts';
 import { GOLD, WHITE, crescent, ring, star } from './parts.ts';
 import { Shape } from './shape.ts';
 import { windowFrame } from './windows.ts';
@@ -33,6 +33,8 @@ function banner(s: Shape, x: number, y: number, z: number, emblem: 'star' | 'moo
 export const MAGIC_DECOR: Decor = {
   window: 'gothic',
 
+  ground: { gloss: 0.3, bump: 1.8, tile: [0.6, 0.6] },
+
   floor(ctx, width, depth) {
     // 大小不一的石板
     ctx.fillStyle = '#6e6882';
@@ -43,6 +45,18 @@ export const MAGIC_DECOR: Decor = {
         const x = col * size - (row % 2) * size * 0.5;
         ctx.fillStyle = ['#a9a4b8', '#9a95ab', '#b4afc2', '#8f8aa2'][Math.floor(noise(row * 17 + col * 5) * 4)]!;
         ctx.fillRect(x + 0.02, row * size + 0.02, size - 0.04, size - 0.04);
+        // 石板的小坑洞和一道裂紋
+        const seed = row * 23 + col * 11;
+        for (let k = 0; k < 6; k++) dot(ctx, x + 0.06 + noise(seed + k) * (size - 0.12), (row + 0.1 + noise(seed + k + 30) * 0.8) * size, 0.008 + noise(seed + k + 60) * 0.012, k % 3 ? 'rgba(70, 62, 90, .30)' : 'rgba(235, 230, 245, .35)');
+        if (noise(seed + 90) < 0.3) {
+          ctx.strokeStyle = 'rgba(70, 62, 90, .45)';
+          ctx.lineWidth = 0.012;
+          ctx.beginPath();
+          ctx.moveTo(x + 0.03, (row + noise(seed + 91) * 0.8 + 0.1) * size);
+          ctx.lineTo(x + size * 0.3, (row + 0.35 + noise(seed + 92) * 0.3) * size);
+          ctx.lineTo(x + size * (0.45 + noise(seed + 93) * 0.2), (row + 0.2 + noise(seed + 94) * 0.6) * size);
+          ctx.stroke();
+        }
       }
     }
   },
@@ -52,8 +66,8 @@ export const MAGIC_DECOR: Decor = {
     shell(s, layout, '#8f8aa2', '#878199');
     // 一層層錯開的石磚
     for (let row = 0; row < 10; row++) {
-      along(0, width, 0.5, (x, i) => s.box(0.46, 0.26, 0.06, STONE[(row + i) % 4]!, { at: [x + (row % 2) * 0.25 - 0.12, 0.02 + row * 0.3, 0.03] }, 0.02));
-      for (const [z0, z1] of sideRuns(layout)) along(z0, z1, 0.5, (z, i) => s.box(0.06, 0.26, 0.46, STONE[(row + i + 1) % 4]!, { at: [0.03, 0.02 + row * 0.3, Math.min(z1 - 0.23, z + (row % 2) * 0.25 - 0.12)] }, 0.02));
+      along(0, width, 0.5, (x, i) => s.box(0.46, 0.26, 0.06, STONE[(row + i) % 4]!, { at: [x + (row % 2) * 0.25 - 0.12, 0.02 + row * 0.3, 0.03] }, 0.02).as('stone'));
+      for (const [z0, z1] of sideRuns(layout)) along(z0, z1, 0.5, (z, i) => s.box(0.06, 0.26, 0.46, STONE[(row + i + 1) % 4]!, { at: [0.03, 0.02 + row * 0.3, Math.min(z1 - 0.23, z + (row % 2) * 0.25 - 0.12)] }, 0.02).as('stone'));
     }
     battlements(s, -0.2, width + 0.2, WALL, -0.05);
     battlements(s, 0, depth + 0.1, WALL, -0.05, true);
@@ -89,7 +103,7 @@ export const MAGIC_DECOR: Decor = {
   drinkBar(s, _glow, station) {
     // 石頭吧台，正面是一排小尖拱
     const { left, right } = station;
-    counterBody(s, station, STONE[1]!, STONE[3]!, '#e8dcc8');
+    counterBody(s, station, STONE[1]!, STONE[3]!, '#e8dcc8', 'stone');
     along(left, right, 0.4, (x) => {
       s.box(0.05, 0.6, 0.06, STONE[3]!, { at: [x - 0.18, 0.1, FRONT + 0.02] }, 0.01);
       s.box(0.28, 0.48, 0.03, PLUM, { at: [x, 0.1, FRONT + 0.005] }, 0.01);

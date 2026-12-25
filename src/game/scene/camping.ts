@@ -3,6 +3,7 @@ import type { CampingKind } from '../furniture.ts';
 import { WHITE, disc, glassJar, ring, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { swing } from './stirring.ts';
 
 const FOREST = '#2f7a4a';
 const MOSS = '#6fbf4a';
@@ -197,7 +198,7 @@ export const CAMPING_MODELS: Record<CampingKind, Build> = {
     s.tube(0.55, 0.6, 0.2, '#c8a03a', {}, 28).tube(0.5, 0.5, 0.21, CREAM, {}, 28);
     ring(4, (a) => s.tube(0.001, 0.08, 0.25, IRON, { at: [Math.cos(a) * 0.3, 0.22, Math.sin(a) * 0.3], rot: [HALF, 0, -a + HALF], scale: [1, 1, 0.1] }, 3));
     ring(16, (a) => s.box(0.02, 0.01, 0.06, IRON, { at: [Math.cos(a) * 0.45, 0.21, Math.sin(a) * 0.45], rot: [0, -a, 0] }, 0));
-    s.tube(0.001, 0.07, 0.35, RED, { at: [0, 0.24, 0], rot: [HALF, 0, 0], scale: [1, 1, 0.25] }, 4).tube(0.001, 0.07, 0.35, SKY, { at: [0, 0.24, 0], rot: [-HALF, 0, 0], scale: [1, 1, 0.25] }, 4);
+    s.tube(0.001, 0.07, 0.35, RED, { at: [0, 0.24, 0], rot: [HALF, 0, 0], scale: [1, 1, 0.25] }, 4).tube(0.001, 0.07, 0.35, SKY, { at: [0, 0.24, 0], rot: [-HALF, 0, 0], scale: [1, 1, 0.25] }, 4).stir(swing([0, 0, 0], 0.7, 0.8, [0, 1, 0]), 2);
     s.ball(0.05, 0.03, 0.05, '#c8a03a', { at: [0, 0.25, 0] }, 8);
     s.ring(0.08, 0.025, '#c8a03a', { at: [0.62, 0.12, 0], rot: [0, HALF, 0] });
   },

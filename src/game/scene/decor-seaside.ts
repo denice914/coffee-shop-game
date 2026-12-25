@@ -4,6 +4,7 @@ import { COUNTER_Y, COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
 import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, coin, counterBody, cups, noise, shell, sideRuns, type Decor } from './decor.ts';
 import { GOLD, WHITE, ring, star } from './parts.ts';
 import { Shape } from './shape.ts';
+import { woodGrain } from './ground.ts';
 
 const BLUE = '#2f8fd0';
 const NAVY = '#2f5f9f';
@@ -30,6 +31,8 @@ function lifeRing(r: number): Shape {
 export const SEASIDE_DECOR: Decor = {
   window: 'square',
 
+  ground: { gloss: 0.3, bump: 1.5, tile: [99, 0.36] },
+
   floor(ctx, width, depth) {
     // 長條木棧板，接縫錯開
     const colors = ['#f7e7c4', '#efdab0', '#fbeed2', '#bfe6ee'];
@@ -39,6 +42,7 @@ export const SEASIDE_DECOR: Decor = {
       for (let x = -shift, i = 0; x < width; x += 2.6, i++) {
         ctx.fillStyle = colors[row % 5 === 2 ? 3 : Math.floor(noise(row * 7 + i) * 3)]!;
         ctx.fillRect(x, row * w, 2.6, w);
+        woodGrain(ctx, x, row * w, 2.6, w, row * 13 + i, 'rgba(150, 105, 55, .22)');
         ctx.fillStyle = 'rgba(140, 100, 60, .35)';
         ctx.fillRect(x, row * w, 0.02, w);
         ctx.fillRect(x, (row + 1) * w - 0.02, 2.6, 0.02);
@@ -53,8 +57,8 @@ export const SEASIDE_DECOR: Decor = {
     // 橫條木板，一片壓一片
     for (let i = 0; i < 7; i++) {
       const y = 0.95 + i * 0.29;
-      s.box(width, 0.28, 0.06, i % 2 ? '#fffaf0' : '#fdeecb', { at: [width / 2, y, 0.01], rot: [0.12, 0, 0] }, 0.015);
-      for (const [z0, z1] of sideRuns(layout)) s.box(0.06, 0.28, z1 - z0, i % 2 ? '#c3eef7' : '#a9e6f3', { at: [0.01, y, (z0 + z1) / 2], rot: [0, 0, -0.12] }, 0.015);
+      s.box(width, 0.28, 0.06, i % 2 ? '#fffaf0' : '#fdeecb', { at: [width / 2, y, 0.01], rot: [0.12, 0, 0] }, 0.015).as('grain');
+      for (const [z0, z1] of sideRuns(layout)) s.box(0.06, 0.28, z1 - z0, i % 2 ? '#c3eef7' : '#a9e6f3', { at: [0.01, y, (z0 + z1) / 2], rot: [0, 0, -0.12] }, 0.015).as('grain');
     }
     // 牆腳：尖頭小柵欄
     s.box(width, 0.9, 0.05, '#d5f1f7', { at: [width / 2, 0, 0.02] }, 0.01);
@@ -132,7 +136,7 @@ export const SEASIDE_DECOR: Decor = {
     const { left, right } = station;
     counterBody(s, station, BLUE, NAVY, '#fdf3dc');
     const [w, x] = [right - left, (left + right) / 2];
-    for (const [i, y] of [0.12, 0.34, 0.56].entries()) s.box(w, 0.2, 0.08, i === 1 ? WHITE : BLUE, { at: [x, y, FRONT - 0.02], rot: [-0.08, 0, 0] }, 0.02);
+    for (const [i, y] of [0.12, 0.34, 0.56].entries()) s.box(w, 0.2, 0.08, i === 1 ? WHITE : BLUE, { at: [x, y, FRONT - 0.02], rot: [-0.08, 0, 0] }, 0.02).as('grain');
     along(left, right, 1.05, (at) => {
       coin(s, 0.19, 0.06, '#bdeaf6', [at, 0.46, FRONT], 24);
       s.put(new Shape().ring(0.19, 0.045, GOLD), { at: [at, 0.46, FRONT + 0.06] });

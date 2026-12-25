@@ -31,6 +31,8 @@ const planet = (r: number, color: string, loop: string): Shape =>
 export const STARS_DECOR: Decor = {
   window: 'round',
 
+  ground: { gloss: 0.8, bump: 1.2 },
+
   floor(ctx, width, depth) {
     // 六角磚，撒上星星和星座連線
     ctx.fillStyle = '#6f7de0';

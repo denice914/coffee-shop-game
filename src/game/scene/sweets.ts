@@ -4,6 +4,7 @@ import { foodShape } from './food.ts';
 import { GOLD, WHITE, disc, heart, ring, type Build } from './parts.ts';
 import { seatSet, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { ripple, spin, stream, turntable } from './stirring.ts';
 
 const RED = '#ff3355';
 const PINK = '#ff8fb3';
@@ -238,6 +239,8 @@ export const SWEET_MODELS: Record<SweetKind, Build> = {
     glow.ring(0.36, 0.035, WHITE, { at: [0, 1.0, 0.27] }, Math.PI);
     for (const x of [-0.36, 0.36]) glow.box(0.07, 0.8, 0.04, WHITE, { at: [x, 0.2, 0.26] }, 0.02);
     s.tube(0.27, 0.27, 0.02, '#2b2233', { at: [0, 1.0, 0.26], rot: [Math.PI / 2, 0, 0] }, 24).tube(0.09, 0.09, 0.03, '#ffd23f', { at: [0, 1.0, 0.26], rot: [Math.PI / 2, 0, 0] }, 16);
+    // 唱片上的反光，轉的時候看得出來
+    s.stir(spin([0, 1, 0.28], 2.4), () => s.box(0.48, 0.014, 0.006, '#6a5a72', { at: [0, 0.993, 0.278] }, 0).box(0.05, 0.05, 0.006, '#ff5c85', { at: [0.05, 0.975, 0.288] }, 0));
     s.box(0.56, 0.14, 0.08, WHITE, { at: [0, 0.6, 0.25] }, 0.02);
     for (let i = 0; i < 6; i++) s.box(0.06, 0.06, 0.03, CANDY[i % 5]!, { at: [-0.2 + i * 0.08, 0.64, 0.29] }, 0.01);
     s.box(0.54, 0.34, 0.04, '#ffe0a0', { at: [0, 0.2, 0.26] }, 0.02);
@@ -327,15 +330,16 @@ export const SWEET_MODELS: Record<SweetKind, Build> = {
   fountain(s) {
     s.tube(0.3, 0.46, 0.16, GOLD, {}, 24).tube(0.07, 0.1, 1.2, GOLD, { at: [0, 0.1, 0] });
     for (const [y, r] of [[0.28, 0.5], [0.68, 0.36], [1.02, 0.23]] as const) {
-      s.tube(r, r * 0.6, 0.14, WHITE, { at: [0, y, 0] }, 26).tube(r * 0.92, r * 0.92, 0.02, CHOCO, { at: [0, y + 0.13, 0] }, 26);
+      s.tube(r, r * 0.6, 0.14, WHITE, { at: [0, y, 0] }, 26).tube(r * 0.92, r * 0.92, 0.02, CHOCO, { at: [0, y + 0.13, 0] }, 26).stir(ripple([0, y, 0], r * 0.92));
     }
-    for (const [top, bottom, r] of [[1.14, 0.8, 0.24], [0.8, 0.4, 0.37]] as const) ring(10, (a) => s.ball(0.045, (top - bottom) / 2, 0.045, '#8a4628', { at: [Math.cos(a) * r, (top + bottom) / 2, Math.sin(a) * r] }, 8));
+    for (const [top, bottom, r] of [[1.14, 0.8, 0.24], [0.8, 0.4, 0.37]] as const) ring(10, (a, i) => s.ball(0.03, 0.07, 0.03, '#b5683c', { at: [Math.cos(a) * r, top, Math.sin(a) * r] }, 6).stir(stream([Math.cos(a) * r, top, Math.sin(a) * r], [Math.cos(a) * 0.05, bottom - top, Math.sin(a) * 0.05], 0.8 + (i % 3) * 0.1)).ball(0.045, (top - bottom) / 2, 0.045, '#8a4628', { at: [Math.cos(a) * r, (top + bottom) / 2, Math.sin(a) * r] }, 8));
     s.ball(0.12, 0.14, 0.12, CHOCO, { at: [0, 1.28, 0] });
     ring(6, (a, i) => (i % 2 ? s.put(berry(0.07, false), { at: [Math.cos(a) * 0.42, 0.48, Math.sin(a) * 0.42] }) : s.box(0.1, 0.1, 0.1, WHITE, { at: [Math.cos(a) * 0.42, 0.42, Math.sin(a) * 0.42], rot: [0, a, 0] }, 0.03)));
   },
   carousel(s, glow) {
     s.tube(0.8, 0.84, 0.14, PINK, {}, 32).tube(0.76, 0.76, 0.03, CREAM, { at: [0, 0.13, 0] }, 32).tube(0.13, 0.13, 1.4, '#ffd23f', { at: [0, 0.14, 0] });
     ring(12, (a) => glow.ball(0.035, 0.035, 0.035, WHITE, { at: [Math.cos(a) * 0.82, 0.08, Math.sin(a) * 0.82] }, 8));
+    const still = s.pieces.length;
     ring(4, (a, i) => {
       const color = [WHITE, '#ffd9a0', PALE, '#c9f2ea'][i]!;
       const horse = new Shape()
@@ -357,5 +361,7 @@ export const SWEET_MODELS: Record<SweetKind, Build> = {
     }
     ring(16, (a, i) => s.ball(0.1, 0.09, 0.04, i % 2 ? RED : '#ffd23f', { at: [Math.cos(a) * 0.84, 1.46, Math.sin(a) * 0.84], rot: [0, Math.PI / 2 - a, 0] }, 10));
     s.ball(0.08, 0.08, 0.08, '#ffd23f', { at: [0, 2.02, 0] }, 12);
+    // 底座不動，小馬和頂蓋一起慢慢轉
+    s.stir(turntable([0, 0, 0], 0.5), s.pieces.length - still);
   },
 };

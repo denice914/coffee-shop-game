@@ -5,6 +5,7 @@ import type { ForestPlusKind, SkyPlusKind, StarPlusKind, SweetPlusKind, TeaPlusK
 import { GOLD, WHITE, crescent, glassJar, ring, star, type Build } from './parts.ts';
 import { diningSet, type DiningLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { longHand, shortHand, swing, turntable } from './stirring.ts';
 
 const HALF = Math.PI / 2;
 const FLAT: [number, number, number] = [HALF, 0, 0];
@@ -86,7 +87,7 @@ export const SWEET_PLUS_MODELS: Record<SweetPlusKind, Build> = {
       s.ball(0.07, 0.1, 0.05, PINK, { at: [Math.cos(a) * 0.38, 0.4 + Math.sin(a) * 0.36, 0.07] }, 8);
     }
     for (let i = 0; i < 12; i++) s.box(0.02, i % 3 ? 0.03 : 0.06, 0.01, CHOCO, { at: [Math.sin((i * Math.PI) / 6) * 0.29, 0.4 + Math.cos((i * Math.PI) / 6) * 0.29, 0.1], rot: [0, 0, -(i * Math.PI) / 6] }, 0);
-    s.box(0.025, 0.2, 0.015, CHOCO, { at: [0, 0.4, 0.11], rot: [0, 0, -0.6] }, 0.005).box(0.025, 0.14, 0.015, RED, { at: [0, 0.4, 0.12], rot: [0, 0, 2] }, 0.005);
+    s.box(0.025, 0.2, 0.015, CHOCO, { at: [0, 0.4, 0.11], rot: [0, 0, -0.6] }, 0.005).stir(longHand([0, 0.4, 0.11])).box(0.025, 0.14, 0.015, RED, { at: [0, 0.4, 0.12], rot: [0, 0, 2] }, 0.005).stir(shortHand([0, 0.4, 0.12]));
     for (const x of [-0.14, 0, 0.14]) s.tube(0.02, 0.02, 0.14, [MINT, PINK, '#ffd23f'][Math.round(x * 7 + 1)]!, { at: [x, 0.76, 0.04] }, 8).ball(0.025, 0.04, 0.025, '#ffb02e', { at: [x, 0.93, 0.04] }, 6);
   },
   berryWreath(s) {
@@ -211,16 +212,16 @@ export const STAR_PLUS_MODELS: Record<StarPlusKind, Build> = {
   starClock(s) {
     // 五角星形狀的鐘，正中間是深藍鐘面
     s.put(star(0.45, 0.06, MOON), { at: [0, 0.4, 0] });
-    s.tube(0.17, 0.17, 0.03, NAVY, { at: [0, 0.4, 0.06], rot: FLAT }, 20);
+    s.tube(0.17, 0.17, 0.03, NAVY, { at: [0, 0.4, 0.068], rot: FLAT }, 20);
     for (let i = 0; i < 4; i++) s.ball(0.015, 0.015, 0.01, WHITE, { at: [Math.sin(i * HALF) * 0.13, 0.4 + Math.cos(i * HALF) * 0.13, 0.1] }, 6);
-    s.box(0.02, 0.12, 0.01, GOLD, { at: [0, 0.4, 0.1], rot: [0, 0, 0.8] }, 0).box(0.02, 0.08, 0.01, GOLD, { at: [0, 0.4, 0.105], rot: [0, 0, -1.9] }, 0);
+    s.box(0.02, 0.12, 0.01, GOLD, { at: [0, 0.4, 0.1], rot: [0, 0, 0.8] }, 0).stir(longHand([0, 0.4, 0.1])).box(0.02, 0.08, 0.01, GOLD, { at: [0, 0.4, 0.105], rot: [0, 0, -1.9] }, 0).stir(shortHand([0, 0.4, 0.105]));
     s.tube(0.004, 0.004, 0.25, GOLD, { at: [0, 0.03, 0.03] }, 4).put(crescent(0.12, 0.03, LILAC), { at: [0, -0.06, 0.03] });
   },
   starGlobe(s) {
     // 木座上一顆有金色經緯環的深藍星座球
     s.tube(0.1, 0.12, 0.05, '#8a5a3a', {}, 14).tube(0.015, 0.015, 0.12, GOLD, { at: [0, 0.05, 0] }, 6);
     s.ball(0.15, 0.15, 0.15, NAVY, { at: [0, 0.3, 0] }, 16);
-    s.ring(0.18, 0.012, GOLD, { at: [0, 0.3, 0], rot: [0, 0, 0.4] }).ring(0.17, 0.01, GOLD, { at: [0, 0.3, 0], rot: [HALF, 0, 0] });
+    s.ring(0.18, 0.012, GOLD, { at: [0, 0.3, 0], rot: [0, 0, 0.4] }).ring(0.17, 0.01, GOLD, { at: [0, 0.3, 0], rot: [HALF, 0, 0] }).stir(turntable([0, 0.3, 0], 0.6), 2);
     for (let i = 0; i < 7; i++) s.ball(0.012, 0.012, 0.012, MOON, { at: [Math.cos(i * 1.7) * 0.14, 0.3 + Math.sin(i * 2.3) * 0.1, Math.sin(i * 1.7) * 0.06 + 0.06] }, 5);
   },
   wishJar(s, glow) {
@@ -579,9 +580,11 @@ export const SKY_PLUS_MODELS: Record<SkyPlusKind, Build> = {
     // 屋頂上的那種風向雞：箭頭、東西南北四個字母和一隻公雞
     s.tube(0.08, 0.1, 0.04, '#5a5a6a', {}, 10).tube(0.012, 0.012, 0.42, '#5a5a6a', { at: [0, 0.04, 0] }, 6);
     for (let i = 0; i < 4; i++) s.box(0.16, 0.01, 0.01, '#5a5a6a', { at: [0, 0.22, 0], rot: [0, (i * Math.PI) / 2, 0] }, 0).box(0.025, 0.03, 0.006, SUN, { at: [Math.cos((i * Math.PI) / 2) * 0.16, 0.21, Math.sin((i * Math.PI) / 2) * 0.16] }, 0);
+    const still = s.pieces.length;
     s.box(0.3, 0.012, 0.012, '#5a5a6a', { at: [0, 0.45, 0] }, 0).tube(0.001, 0.03, 0.05, '#5a5a6a', { at: [0.17, 0.45, 0], rot: [0, 0, -HALF] }, 4);
     s.ball(0.06, 0.05, 0.02, '#ff5a3a', { at: [-0.02, 0.5, 0] }, 8).ball(0.03, 0.03, 0.02, '#ff5a3a', { at: [0.04, 0.55, 0] }, 6);
     for (let i = 0; i < 3; i++) s.box(0.02, 0.07, 0.01, ['#3fbf7a', SUN, SKY][i]!, { at: [-0.08, 0.5, 0], rot: [0, 0, 0.6 + i * 0.3] }, 0);
+    s.stir(swing([0, 0, 0], 0.8, 0.5, [0, 1, 0]), s.pieces.length - still);
   },
   cloudJar(s) {
     // 圓筒玻璃瓶裡飄著一朵棉花雲，瓶蓋是一顆小太陽

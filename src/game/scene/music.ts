@@ -3,6 +3,7 @@ import type { MusicKind } from '../furniture.ts';
 import { GOLD, ring, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { spin, swing, turntable } from './stirring.ts';
 
 const WINE = '#8a2340';
 const VELVET = '#c23a55';
@@ -180,8 +181,8 @@ export const MUSIC_MODELS: Record<MusicKind, Build> = {
     s.put(body, { scale: [1, 1, 0.7] });
     s.box(0.24, 0.9, 0.02, IVORY, { at: [0, 0.2, 0.15], rot: [0, 0, 0] }, 0.01);
     for (let i = 0; i < 8; i++) s.box(0.06, 0.01, 0.005, EBONY, { at: [0, 0.3 + i * 0.1, 0.162] }, 0);
-    s.box(0.025, 0.9, 0.02, '#c8ced8', { at: [0, 0.2, 0.18], rot: [0, 0, 0.3] }, 0);
-    s.box(0.1, 0.08, 0.04, BRASS, { at: [-0.15, 0.75, 0.19], rot: [0, 0, 0.3] }, 0.01);
+    s.box(0.025, 0.9, 0.02, '#c8ced8', { at: [0, 0.2, 0.18] }, 0);
+    s.box(0.1, 0.08, 0.04, BRASS, { at: [0, 0.75, 0.19] }, 0.01).stir(swing([0, 0.2, 0.18], 0.34, 3.6), 2);
     glow.ball(0.1, 0.1, 0.1, '#fff2c8', { at: [0, 1.42, 0] }, 12);
   },
 
@@ -231,6 +232,8 @@ export const MUSIC_MODELS: Record<MusicKind, Build> = {
     // 木箱留聲機：側邊有手搖把，轉盤上放著唱片，一支大大的銅喇叭往上翻開
     s.box(0.6, 0.35, 0.6, MAPLE, {}, 0.04).box(0.64, 0.04, 0.64, GOLD, { at: [0, 0.35, 0] }, 0.01);
     s.tube(0.25, 0.25, 0.02, EBONY, { at: [0, 0.39, 0] }, 24).tube(0.06, 0.06, 0.022, VELVET, { at: [0, 0.39, 0] }, 12);
+    // 唱片上的反光和標籤，轉的時候看得出來
+    s.stir(turntable([0, 0.39, 0], 2.4), () => s.box(0.44, 0.003, 0.016, '#6a5a6a', { at: [0, 0.41, 0] }, 0).box(0.05, 0.004, 0.03, IVORY, { at: [0.028, 0.412, 0] }, 0));
     s.tube(0.02, 0.02, 0.15, GOLD, { at: [0.31, 0.15, 0], rot: [0, 0, -Math.PI / 2] }, 6).box(0.03, 0.12, 0.03, GOLD, { at: [0.45, 0.1, 0] }, 0.01).tube(0.025, 0.025, 0.08, EBONY, { at: [0.45, 0.04, 0], rot: [0, 0, -Math.PI / 2] }, 6);
     s.tube(0.025, 0.025, 0.4, BRASS, { at: [0.22, 0.39, -0.22] }, 8);
     s.ring(0.12, 0.025, BRASS, { at: [0.1, 0.79, -0.22], rot: [0, 0, 0] }, Math.PI / 2);
@@ -292,7 +295,7 @@ export const MUSIC_MODELS: Record<MusicKind, Build> = {
   crankBox(s) {
     // 木頭小音樂盒，側面一支搖把，蓋子上一顆金星
     s.box(0.2, 0.12, 0.15, MAPLE, {}, 0.01).box(0.21, 0.03, 0.16, SPRUCE, { at: [0, 0.12, 0] }, 0.01);
-    s.tube(0.008, 0.008, 0.05, GOLD, { at: [0.1, 0.07, 0], rot: [0, 0, -Math.PI / 2] }, 5).box(0.01, 0.06, 0.01, GOLD, { at: [0.15, 0.04, 0] }, 0).tube(0.01, 0.01, 0.03, VELVET, { at: [0.15, 0.04, 0], rot: [Math.PI / 2, 0, 0] }, 6);
+    s.tube(0.008, 0.008, 0.05, GOLD, { at: [0.1, 0.07, 0], rot: [0, 0, -Math.PI / 2] }, 5).box(0.01, 0.06, 0.01, GOLD, { at: [0.15, 0.04, 0] }, 0).tube(0.01, 0.01, 0.03, VELVET, { at: [0.15, 0.04, 0], rot: [Math.PI / 2, 0, 0] }, 6).stir(spin([0.15, 0.07, 0], 2, [1, 0, 0]), 2);
     s.ball(0.025, 0.025, 0.01, GOLD, { at: [0, 0.155, 0] , rot: [Math.PI / 2, 0, 0] }, 5);
     for (let i = 0; i < 6; i++) s.box(0.008, 0.06, 0.003, '#c8ced8', { at: [-0.05 + i * 0.02, 0.03, 0.076] }, 0);
   },

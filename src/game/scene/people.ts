@@ -21,11 +21,13 @@ import { Clothes, SKIN, type BoneName, type Parts } from './tailor.ts';
 import { builder } from './builds.ts';
 import { FACE_RECIPES, IRIS_CELL, reshape, repaint } from './faces.ts';
 import { WIG_STYLES, hairMap, wigGeometry } from './wigs.ts';
+import { CROWN, Flow, LOOSE, hairLoose, hemLoose, loosen } from './flow.ts';
+import { GAITS, type Gait, type GaitId, type Hold } from '../gaits.ts';
 import { FoodSpot } from './food.ts';
 import { smooth, type Bite } from './meal.ts';
 import type { Savour } from './savour.ts';
-import type { ChoreId } from './chores.ts';
-import { Toolbelt } from './toolbelt.ts';
+import type { ChoreId, Frame, Thing } from './chores.ts';
+import { Toolbelt, heldMesh } from './toolbelt.ts';
 import type { ItemId } from '../menu.ts';
 import { fabricOf } from './fabrics.ts';
 import { personMaterial, type Fabric, type Finish } from './finish.ts';
@@ -200,13 +202,44 @@ async function fetchAvatar(name: AvatarName): Promise<Avatar> {
   bigEyes(name, geometry);
   geometry.morphAttributes.position.push(...gazeMorphs(positions, geometry.attributes.uv!.array, CELLS[name].eyes));
   const parts = split(name, geometry);
+  const bones = freeEnds(name, geometry, parts, header.bones);
   geometry.computeBoundingSphere();
   const sphere = geometry.boundingSphere!.clone();
   sphere.radius *= 1.35;
-  const avatar: Avatar = { name, parts, lod: null, map, small, sphere, bones: header.bones, cells: CELLS[name], ...measure(parts, header.bones[HEAD]!.at) };
+  const avatar: Avatar = { name, parts, lod: null, map, small, sphere, bones, cells: CELLS[name], ...measure(parts, header.bones[HEAD]!.at) };
   requestLod(avatar, geometry);
   return avatar;
 }
+
+/** 頭髮和裙襬另外接兩根骨頭，才能跟著動作晃 */
+const [HAIR, HEM] = LOOSE.map((_, i) => 11 + i) as [number, number];
+/** 自製髮型：0 是頭，1 是會晃的那根骨頭 */
+function looseWig(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const at = geometry.attributes.position!.array;
+  const n = at.length / 3;
+  const joints = new Uint8Array(n * 4);
+  const weights = new Uint8Array(n * 4);
+  for (let v = 0; v < n; v++) {
+    weights[v * 4] = 255;
+    loosen(joints, weights, v, 1, hairLoose(at[v * 3]!, at[v * 3 + 1]!, at[v * 3 + 2]!));
+  }
+  geometry.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4));
+  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
+  return geometry;
+}
+/** 裙子最多有幾成跟著晃；其他的還是跟著腿，腿才不會戳出來 */
+const SWING = 0.6;
+function freeEnds(name: AvatarName, geometry: THREE.BufferGeometry, parts: Avatar['parts'], bones: Header['bones']): Header['bones'] {
+  const at = geometry.attributes.position!.array;
+  const joints = geometry.attributes.skinIndex!.array as Uint8Array;
+  const weights = geometry.attributes.skinWeight!.array as Uint8Array;
+  const [head, hips] = [bones[HEAD]!.at, bones[0]!.at];
+  const each = (g: THREE.BufferGeometry) => new Set(Array.from((g.index as THREE.BufferAttribute).array));
+  for (const v of each(parts.hair)) loosen(joints, weights, v, HAIR, hairLoose(at[v * 3]! - head[0], at[v * 3 + 1]! - head[1], at[v * 3 + 2]! - head[2]));
+  if (SKIRTS.includes(name)) for (const v of skirtOf(parts.body, CELLS[name].cloth)) loosen(joints, weights, v, HEM, hemLoose(hips[1] - at[v * 3 + 1]!, SWING));
+  return [...bones, { name: 'hair', parent: HEAD, at: crownOf(head) }, { name: 'hem', parent: 0, at: hips }];
+}
+const crownOf = ([x, y, z]: readonly number[]): [number, number, number] => [x! + CROWN[0], y! + CROWN[1], z! + CROWN[2]];
 
 // ---------- 簡化模型 ----------
 
@@ -826,10 +859,15 @@ function outfitGeometry(parts: Parts, bones: Header['bones']): THREE.BufferGeome
   const joints = new Uint8Array(total * 4);
   const weights = new Uint8Array(total * 4);
   let at = 0;
+  // 腰和上半身的零件垂到腰下面的（裙子、大衣下襬）會跟著晃
+  const hips = bones[0]!.at;
   for (const { bone, g } of list) {
+    const height = g.attributes.position!.array;
+    const hangs = bone === 0 || bones[bone]!.name === 'spine';
     for (let i = 0; i < g.attributes.position!.count; i++, at += 4) {
       joints[at] = bone;
       weights[at] = 255;
+      if (hangs) loosen(joints, weights, at / 4, HEM, hemLoose(hips[1] - height[i * 3 + 1]!, 0.85));
     }
     g.dispose();
   }
@@ -884,6 +922,8 @@ export interface Pose {
   chore?: { id: ChoreId; t: number } | null;
   /** 拍照或指給別人看：做了幾秒、總共幾秒、往哪邊（正的是自己的左邊）；坐著也可以 */
   gesture?: { kind: 'snap' | 'point'; t: number; seconds: number; aim: number } | null;
+  /** 和同伴一起做的事（乾杯、餵一口……）：手和手上的東西在哪裡 */
+  mime?: { id: string; frame: Frame } | null;
 }
 
 /** 叉子和叉起來的那一口；大家共用模型 */
@@ -905,6 +945,40 @@ function fork(): { group: THREE.Group; bite: THREE.Mesh } {
   group.scale.setScalar(1.25);
   return { group, bite };
 }
+
+/** 手怎麼放：上臂和前臂的角度，左右對稱；s 是腳步帶著手擺多少 */
+const HOLDS: Record<Hold, (s: number, t: number) => readonly [number, number, number, number, number, number]> = {
+  hang: (_, t) => [0, 0, 0.06 + Math.sin(t * 2) * 0.015, -0.08, 0, 0],
+  swing: (s) => [-s * 0.8, 0, 0.07, -0.35, 0, 0],
+  high: (s) => [-s * 1.55, 0, 0.12, -0.45 - Math.max(0, s) * 0.5, 0, 0],
+  jog: (s) => [-s * 1.1 + 0.12, 0, 0.16, -1.65, 0, 0],
+  wings: (s, t) => [0, 0, 1.28 + Math.sin(t * 3) * 0.06 + s * 0.2, 0, 0, 0.18],
+  pocket: (s) => [0.14 - s * 0.12, 0, 0.26, -0.42, 0, -0.72],
+  strap: (s) => [-0.22 - s * 0.1, 0, 0.14, -1.98, 0, -0.2],
+  behind: () => [0.62, 0, 0.16, -0.12, 0, -0.85],
+  waist: () => [0.12, 0, 0.62, 0, 0, -1.55],
+  lumbar: () => [0.66, 0, 0.42, 0, 0, -1.2],
+  clasp: (s) => [-0.3 - s * 0.08, 0, -0.02, -0.8, 0, -0.86],
+  bag: (s) => [-0.12 - s * 0.15, 0, 0.2, -1.5, 0, -0.25],
+};
+/** 站著等的時候身體怎麼動 */
+interface Lounge {
+  roll: number;
+  twist: number;
+  lift: number;
+}
+const STILL: Lounge = { roll: 0, twist: 0, lift: 0 };
+const LOUNGE: Record<Gait['rest']['move'], (t: number) => Lounge> = {
+  still: () => STILL,
+  /** 重心左右換 */
+  rock: (t) => ({ roll: Math.sin(t * 1.5) * 0.05, twist: 0, lift: 0 }),
+  /** 站三七步，過幾秒換邊 */
+  hip: (t) => ({ roll: Math.max(-1, Math.min(1, Math.sin(t * 0.55) * 4)) * 0.05, twist: 0, lift: 0 }),
+  /** 踮腳點一點 */
+  tap: (t) => ({ roll: 0, twist: 0, lift: t % 3.6 < 1.3 ? Math.abs(Math.sin(t * 7)) * 0.02 : 0 }),
+  /** 扭來扭去 */
+  twist: (t) => ({ roll: 0, twist: Math.sin(t * 2.1) * 0.22, lift: 0 }),
+};
 
 export class Person extends THREE.Group {
   readonly hands = Array.from({ length: 4 }, () => new FoodSpot());
@@ -941,6 +1015,13 @@ export class Person extends THREE.Group {
   private resting: THREE.Object3D | null = null;
   private pushing = false;
   private belt: Toolbelt | null = null;
+  /** 走路和站著的樣子 */
+  private manner: Gait = GAITS.steady;
+  /** 背上的東西（背包、翅膀），走路時輕輕晃 */
+  private cape: THREE.Mesh | null = null;
+  private readonly flow = new Flow();
+  /** 上一格的方向和高度，算轉多快、跳多快 */
+  private before = { yaw: 0, height: 0 };
   /** 頭轉了多少（弧度）、眼珠轉了多少（-1 到 1） */
   private readonly eyes = { yaw: 0, pitch: 0, x: 0, y: 0 };
   private joints: Header['bones'] = [];
@@ -1001,6 +1082,8 @@ export class Person extends THREE.Group {
     const build = look.costume ? undefined : look.build;
     const fit3 = build ? builder(build, body.bones) : null;
     const bones = fit3 ? body.bones.map((b, i) => ({ ...b, at: fit3.move(b.at, i) })) : body.bones;
+    // 頭不跟著身材變，頭頂的位置照原來的算
+    if (fit3) bones[HAIR] = { ...bones[HAIR]!, at: crownOf(bones[HEAD]!.at) };
     const list = bones.map(({ at, parent }) => {
       const bone = new THREE.Bone();
       const from = parent >= 0 ? bones[parent]!.at : [0, 0, 0];
@@ -1075,10 +1158,14 @@ export class Person extends THREE.Group {
       const hat = Boolean(WIG_STYLES[wig].tall && (look.hat || look.costume));
       const key = `${wig}-${lod}${hat ? '-hat' : ''}`;
       const color = look.hairColor ? COLORS[look.hairColor] : wig === 'scarlet' ? SCARLET : WIGS[wig].color;
-      const mesh = new THREE.Mesh(wigs.take(key, () => wigGeometry(wig, lod === 'full', hat, hair.bones[HEAD]!.at)), lend(`wig|${color}`, { map: hairMap, vertexColors: true }, { part: 'wig', dye: color }));
+      const mesh = new THREE.SkinnedMesh(wigs.take(key, () => looseWig(wigGeometry(wig, lod === 'full', hat, hair.bones[HEAD]!.at))), lend(`wig|${color}`, { map: hairMap, vertexColors: true }, { part: 'wig', dye: color }));
       this.borrowed.push(() => wigs.drop(key));
-      mesh.scale.setScalar(fit);
-      this.bones.head!.add(mesh);
+      // 髮型的位置從頭的關節算起：一半跟著頭，一半跟著會晃的那根骨頭
+      const size = new THREE.Vector3(fit, fit, fit);
+      const [hx, hy, hz] = CROWN;
+      mesh.boundingSphere = hair.sphere;
+      mesh.bind(new THREE.Skeleton([this.bones.head!, this.bones.hair!], [new THREE.Matrix4().scale(size), new THREE.Matrix4().makeTranslation(-hx, -hy, -hz).scale(size)]), new THREE.Matrix4());
+      this.body.add(mesh);
     } else bind(shape(hair).hair, paintOf(hair, 'hair', look.hairColor), hair, fit);
     const { body: outfit, bodyColor, costume } = look;
     if (costume || isOutfit(outfit)) {
@@ -1090,21 +1177,22 @@ export class Person extends THREE.Group {
       if (!this.masked) bind(shaped(`${body.name}-hands-${lod}`, shape(body).hands), paintOf(body, 'body', undefined), torso);
     } else skirted(bind(shaped(`${body.name}-body-${lod}`, shape(body).body), paintOf(body, 'body', look.bodyColor), torso), `${body.name}-body-${lod}`);
 
-    const attach = (id: string | undefined, bone: BoneName, at: [number, number, number], shape = () => accessoryShape(id as AccessoryId), size = 1) => {
-      if (!id) return;
+    const attach = (id: string | undefined, bone: BoneName, at: [number, number, number], shape = () => accessoryShape(id as AccessoryId), size = 1): THREE.Mesh | null => {
+      if (!id) return null;
       const mesh = new THREE.Mesh(trinkets.take(id, () => shape().geometry()), solid);
       mesh.castShadow = mesh.receiveShadow = true;
       this.borrowed.push(() => trinkets.drop(id));
       mesh.position.set(...at);
       mesh.scale.setScalar(size);
       this.bones[bone]!.add(mesh);
+      return mesh;
     };
     const { costume: whoIs } = look;
     // 專屬客人的頭套對著臉做，跟髮型多高沒關係
     if (whoIs) attach(costumeKey(whoIs), 'head', [0, EYES - face.bones[HEAD]!.at[1] + 0.4 * (face.skull / 0.244), 0], () => costumeHead(whoIs), face.skull / 0.244);
     else attach(look.hat, 'head', [0, (wig ? WIG_STYLES[wig].top : hair.headTop) * fit, 0]);
     attach(look.glasses, 'head', [0, EYES - face.bones[HEAD]!.at[1], face.faceFront]);
-    attach(look.back, 'spine', [0, 0.15, -0.13 - (fit3?.back ?? 0)]);
+    this.cape = attach(look.back, 'spine', [0, 0.15, -0.13 - (fit3?.back ?? 0)]);
     // 長高變矮、肚子變大，手上和抱著的東西跟著移
     if (fit3) for (const held of [...this.hands, this.tray, this.lap]) held.position.set(held.position.x, held.position.y + fit3.rise * 0.8, held.position.z + fit3.back);
 
@@ -1175,9 +1263,58 @@ export class Person extends THREE.Group {
     this.rotation.y += Math.max(-most, Math.min(most, turn * Math.min(1, dt * 12)));
   }
 
+  /** 兩手捧著走的東西：疊起來的髒盤子、買好的紙袋；null 就是放下了 */
+  bring(what: string | null, things: readonly Thing[] = []): void {
+    if (what === this.bundle.what) return;
+    const { bundle } = this;
+    bundle.what = what;
+    bundle.group.clear();
+    if (!what) return void this.body.remove(bundle.group);
+    for (const { id, at, rot = [0, 0, 0], scale = 1 } of things) {
+      const mesh = heldMesh(id);
+      mesh.position.set(at[0], at[1], at[2]);
+      mesh.rotation.set(rot[0], rot[1], rot[2]);
+      mesh.scale.setScalar(scale as number);
+      bundle.group.add(mesh);
+    }
+    this.body.add(bundle.group);
+  }
+  private readonly bundle: { what: string | null; group: THREE.Group } = { what: null, group: new THREE.Group() };
+  get bringing(): string | null {
+    return this.bundle.what;
+  }
+
+  /** 手在店裡的哪裡 */
+  palm(): [number, number, number] {
+    const { x, y, z } = this.localToWorld(new THREE.Vector3(0, 0.62 * this.body.scale.y, 0.42 * this.body.scale.z));
+    return [x, y, z];
+  }
+
+  /** 剛拿到手的東西：從吧台滑到托盤上 */
+  private readonly picked = Array.from({ length: 4 }, () => ({ item: null as ItemId | null, from: -9, at: null as THREE.Vector3 | null }));
+  private settleHands(items: readonly ItemId[]): void {
+    if (!this.mesh) return;
+    this.picked.forEach((slot, i) => {
+      const hand = this.hands[i]!;
+      const item = items[i] ?? null;
+      if (item !== slot.item) {
+        // 送出一份之後後面的往前遞補，不是新拿的
+        if (item && !this.picked.some((other, k) => k > i && other.item === item)) [slot.from, slot.at] = [this.last, slot.at ?? hand.position.clone()];
+        slot.item = item;
+      }
+      if (!slot.at) return;
+      const k = ease((this.last - slot.from) / 0.3);
+      if (k >= 1 && hand.position.y === slot.at.y) return;
+      hand.position.copy(slot.at);
+      hand.position.z += (1 - k) * 0.34;
+      hand.position.y += (1 - k) * 0.2 + Math.sin(k * Math.PI) * 0.12;
+    });
+  }
+
   /** 手上端著的餐點，下面有托盤 */
   carry(items: readonly ItemId[]): void {
     this.hands.forEach((hand, i) => hand.show(items[i] ?? null));
+    this.settleHands(items);
     this.tray.showTray(items.length > 0);
     const two = items.length > 2;
     this.tray.position.set(0, 0.59, two ? 0.57 : 0.42);
@@ -1255,16 +1392,50 @@ export class Person extends THREE.Group {
 
   animate(time: number, pose: Pose): void {
     const dt = Math.min(0.1, Math.max(0, time - this.last));
+    const { x, z } = this.stood;
     this.stride(dt);
     this.pose(time, pose);
     if (!this.mesh) return;
     const { gesture, savour } = pose;
-    this.dine(savour ? null : (pose.meal ?? null));
+    this.dine(savour || pose.mime ? null : (pose.meal ?? null));
     if (gesture && !pose.walking) this.kit[gesture.kind](gesture.t, gesture.seconds, gesture.aim);
+    else if (pose.mime && !pose.walking) this.kit.together(pose.mime.frame);
     else if (savour && !pose.walking) this.body.position.y += this.kit.savour(savour);
     else if (pose.chore && !pose.walking && !pose.sitting) this.kit.work(pose.chore.id, pose.chore.t);
     else this.belt?.hide();
     this.settle(time, pose);
+    this.waft(dt, this.stood.x - x, this.stood.z - z, pose);
+  }
+
+  /** 換一種走路方式 */
+  walkLike(id: GaitId): this {
+    this.manner = GAITS[id];
+    return this;
+  }
+
+  /** 頭髮、裙襬和背上的東西跟著剛才的動作晃 */
+  private waft(dt: number, dx: number, dz: number, { walking, sitting }: Pose): void {
+    const { hair, hem, spine, head } = this.bones;
+    const yaw = this.rotation.y + this.body.rotation.y;
+    const height = this.body.position.y;
+    const { before } = this;
+    const turned = Math.atan2(Math.sin(yaw - before.yaw), Math.cos(yaw - before.yaw));
+    const rise = height - before.height;
+    this.before = { yaw, height };
+    // 剛出現、一下子換很遠就不算
+    if (dt <= 0 || Math.hypot(dx, dz) > 1 || !hair || !hem) return;
+    const [s, c] = [Math.sin(this.rotation.y), Math.cos(this.rotation.y)];
+    this.flow.step(dt, {
+      ahead: Math.max(-6, Math.min(6, (dx * s + dz * c) / dt)),
+      side: Math.max(-4, Math.min(4, (dx * c - dz * s) / dt)),
+      turn: Math.max(-11, Math.min(11, turned / dt)),
+      rise: Math.max(-3, Math.min(3, rise / dt)),
+      nod: spine!.rotation.x + head!.rotation.x,
+      roll: spine!.rotation.z + head!.rotation.z + this.body.rotation.z,
+      step: walking ? Math.sin(this.gait) : 0,
+      sitting: sitting === true,
+    }, hair, hem);
+    if (this.cape) this.cape.rotation.set(hair.rotation.x * 0.45, hair.rotation.y * 0.35, hair.rotation.z * 0.5);
   }
 
   /** 腳步跟著真的走了多遠，走得慢步子就小，不會在地上滑 */
@@ -1274,16 +1445,16 @@ export class Person extends THREE.Group {
     this.stood = { x, z };
     if (dt <= 0 || moved > 1.5) return;
     this.pace += (moved / dt - this.pace) * Math.min(1, dt * 14);
-    this.gait += dt * (4.5 + Math.min(8, this.pace) * 1.55);
+    this.gait += dt * (4.5 + Math.min(8, this.pace) * 1.55) * this.manner.cadence;
   }
   private stood = { x: 0, z: 0 };
   private pace = 0;
   private gait = Math.random() * 6;
 
   /** 換動作的時候，從剛才的姿勢順順地變過去：起步、停下、坐下、站起來都不會一下子跳掉 */
-  private settle(time: number, { walking, sitting, act, chore, gesture, savour, meal }: Pose): void {
+  private settle(time: number, { walking, sitting, act, chore, gesture, savour, meal, mime }: Pose): void {
     const parts = (this.limbs ??= LIMBS.flatMap((name) => this.bones[name] ?? []));
-    const key = `${walking === true}|${sitting === true}|${act}|${chore?.id}|${gesture?.kind}|${savour?.item}${savour?.blow}|${meal?.how}`;
+    const key = `${walking === true}|${sitting === true}|${act}|${chore?.id}|${gesture?.kind}|${mime?.id}|${savour?.item}${savour?.blow}|${meal?.how}`;
     if (key !== this.stance.key) {
       const seated = sitting === true;
       this.stance = { key, from: time, seconds: seated !== this.stance.seated ? 0.32 : 0.18, seated, was: this.shown, height: this.level };
@@ -1316,7 +1487,8 @@ export class Person extends THREE.Group {
     const since = pose.since ?? t;
     const step = Math.sin(this.gait);
     // 走得快步子大一點
-    const swing = pose.walking ? step * Math.min(0.72, 0.34 + this.pace * 0.075) : 0;
+    const { manner } = this;
+    const swing = pose.walking ? step * Math.min(0.78, (0.34 + this.pace * 0.075) * manner.stride) : 0;
     const beat = Math.sin(t * 7);
     // 跳：每 0.62 秒一下，先蹲再跳起來
     const cycle = (since % 0.62) / 0.62;
@@ -1334,7 +1506,7 @@ export class Person extends THREE.Group {
       : act === 'stomp' ? Math.abs(Math.sin(t * 9)) * 0.03
       : act === 'kneel' ? -0.4 * this.hipHeight * this.body.scale.y * kneel
       : startle * 0.13;
-    this.body.position.y = sitting ? SEAT_HEIGHT + 0.05 - this.hipHeight * this.body.scale.y : pose.walking ? Math.abs(step) * 0.05 : hop;
+    this.body.position.y = sitting ? SEAT_HEIGHT + 0.05 - this.hipHeight * this.body.scale.y : pose.walking ? Math.abs(step) * manner.bob - (manner.limp && step > 0 ? step * 0.025 : 0) : hop;
     // 轉圈：一秒半轉兩圈，最後正好轉回原來的方向
     this.body.rotation.y = act === 'spin' && !pose.walking ? ease(since / 1.5) * Math.PI * 4 : 0;
 
@@ -1343,8 +1515,10 @@ export class Person extends THREE.Group {
       const knee = bones[`${side}LowerLeg`]!;
       const arm = bones[`${side}UpperArm`]!;
       const elbow = bones[`${side}LowerArm`]!;
-      leg.rotation.set(sitting ? -1.4 : swing * sign, 0, 0);
-      knee.rotation.x = sitting ? 1.15 + Math.sin(t * 1.7 + sign) * 0.08 : pose.walking ? Math.max(0, -step * sign) * 0.7 : 0;
+      leg.rotation.set(sitting ? -1.4 : swing * sign * (manner.limp && sign < 0 ? 0.6 : 1), sitting ? 0 : sign * manner.toe, 0);
+      knee.rotation.x = sitting ? 1.15 + Math.sin(t * 1.7 + sign) * 0.08 : pose.walking ? Math.max(0, -step * sign) * manner.knee : 0;
+      // 抬腿走的，大腿也跟著抬
+      if (pose.walking && manner.knee > 1) leg.rotation.x -= Math.max(0, -step * sign) * (manner.knee - 1) * 0.45;
       arm.rotation.set(-swing * sign * 0.8, 0, sign * (0.06 + Math.sin(t * 2) * 0.015));
       elbow.rotation.set(pose.walking ? -0.35 : -0.08, 0, 0);
       switch (act) {
@@ -1493,6 +1667,12 @@ export class Person extends THREE.Group {
       bones.rightUpperArm!.rotation.set(-0.9 + Math.sin(t * 8) * 0.12, 0, 0);
       bones.rightLowerArm!.rotation.set(-0.15, 0, 0);
     }
+    // 沒在做別的事：照這個人的習慣走路和站著
+    const own = !act && !sitting && !pose.chore && !pose.gesture && !pose.mime;
+    if (own) this.saunter(pose.walking === true, step, t);
+    const lounge = own && !pose.walking ? LOUNGE[manner.rest.move](t) : STILL;
+    this.body.rotation.z = pose.walking && !sitting ? step * manner.roll * (act ? 0.4 : 1) : lounge.roll;
+    if (own && !pose.walking) this.body.position.y += lounge.lift;
     if (this.standing) this.standing.visible = !sitting;
     if (this.across) this.across.visible = sitting;
     if (this.resting) this.resting.visible = sitting;
@@ -1510,9 +1690,9 @@ export class Person extends THREE.Group {
     const leanBy: Partial<Record<Act, number>> = {
       pat: 0.4, work: 0.1, bow: 0.75 * bow, cry: 0.14, shy: 0.06, stretch: -0.16, gasp: -0.14 * (since < 0.6 ? 1 : 0.6), proud: -0.1, stomp: 0.1, jump: -0.06 * up + 0.12 * crouch,
     };
-    const lean = pose.walking ? Math.min(0.14, this.pace * 0.02) + ((act && leanBy[act]) ?? 0) : ((act && leanBy[act]) ?? Math.sin(t * 2) * 0.012);
+    const lean = pose.walking ? Math.min(0.14, this.pace * 0.02) + (own ? manner.lean : 0) + ((act && leanBy[act]) ?? 0) : ((act && leanBy[act]) ?? Math.sin(t * 2) * 0.012);
     const tilt =
-      pose.walking ? step * 0.03
+      pose.walking ? step * (own ? manner.roll * -0.55 : 0.03)
       : act === 'dance' ? beat * 0.09
       : act === 'shy' ? Math.sin(t * 3) * 0.06
       : act === 'stomp' ? Math.sin(t * 9) * 0.05
@@ -1520,7 +1700,7 @@ export class Person extends THREE.Group {
       : act === 'stretch' ? Math.sin(t * 2.5) * 0.06
       : 0;
     const stoop = (this.figure?.stoop ?? 0) * (sitting ? 0.45 : 1);
-    bones.spine!.rotation.set(lean + stoop, 0, tilt);
+    bones.spine!.rotation.set(lean + stoop + (own && !pose.walking ? (manner.rest.lean ?? 0) : 0), (pose.walking && !act ? step * manner.twist : 0) + lounge.twist, tilt - lounge.roll * 1.5);
 
     // 沒事做時，每隔幾秒換個表情、看看旁邊。
     const turnNo = Math.floor(t / 3.4);
@@ -1530,7 +1710,7 @@ export class Person extends THREE.Group {
     const nodBy: Partial<Record<Act, number>> = {
       kneel: -0.22, think: 0.12, bow: 0.3 * bow, cry: 0.3, shy: 0.22, nod: 0.26 * Math.max(0, Math.sin(t * 8)), stretch: -0.28, gasp: -0.12, proud: -0.14, stomp: 0.12, heart: 0.04,
     };
-    const nod = (act && nodBy[act]) ?? (sitting ? 0.02 : 0);
+    const nod = (act && nodBy[act]) ?? (sitting ? 0.02 : pose.walking ? Math.abs(step) * manner.nod - (own ? manner.lean * 0.6 : 0) : 0);
     const rollBy: Partial<Record<Act, number>> = {
       dance: beat * 0.14, think: 0.15, shrug: 0.22 + Math.sin(t * 3) * 0.05, shy: 0.2, peace: 0.2, heart: Math.sin(t * 4) * 0.12, cry: Math.sin(t * 18) * 0.03, proud: 0.08,
     };
@@ -1541,6 +1721,18 @@ export class Person extends THREE.Group {
     const mouth = act === 'stretch' ? ease((since - 0.2) / 0.4) * (1 - ease((since - 1.5) / 0.4)) * 0.95 : undefined;
     this.setFace(mesh, idle ? IDLE_FACES[turnNo % IDLE_FACES.length]! : (pose.mood ?? 'calm'), pose.talk === true, t, Math.min(0.1, Math.max(0, time - this.last)), mouth);
     this.last = time;
+  }
+
+  /** 手照這個人的習慣放 */
+  private saunter(walking: boolean, step: number, t: number): void {
+    const { manner, bones } = this;
+    const [left, right] = walking ? manner.walk : manner.rest.arms;
+    const most = walking ? Math.min(0.78, (0.34 + this.pace * 0.075) * manner.stride) : 0;
+    for (const [side, sign, how] of [['left', 1, left], ['right', -1, right]] as const) {
+      const [ax, ay, az, ex, ey, ez] = HOLDS[how](step * most * sign, t);
+      bones[`${side}UpperArm`]!.rotation.set(ax, ay * sign, az * sign);
+      bones[`${side}LowerArm`]!.rotation.set(ex, ey * sign, ez * sign);
+    }
   }
 
   /** 看過去：眼珠先轉，頭再慢慢跟上；背後的東西不回頭看 */

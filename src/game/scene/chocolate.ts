@@ -3,6 +3,7 @@ import type { ChocolateKind } from '../furniture.ts';
 import { GOLD, WHITE, heart, ring, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { ripple, turntable } from './stirring.ts';
 
 const DARK = '#4a2a1a';
 const MILK = '#8a5232';
@@ -203,11 +204,11 @@ export const CHOCOLATE_MODELS: Record<ChocolateKind, Build> = {
   mixerTub(s) {
     // 會轉的攪拌桶：鐵桶裡滿滿的巧克力，一支大攪拌棒插在中間
     s.tube(0.5, 0.42, 0.6, STEEL, {}, 22).ring(0.5, 0.035, '#8a929e', { at: [0, 0.6, 0], rot: FLAT });
-    s.tube(0.47, 0.47, 0.02, MILK, { at: [0, 0.57, 0] }, 22);
-    for (let i = 0; i < 6; i++) s.ball(0.1, 0.03, 0.06, DARK, { at: [Math.cos(i) * 0.25, 0.6, Math.sin(i) * 0.25], rot: [0, -i, 0] }, 6);
-    s.tube(0.03, 0.03, 0.9, '#8a929e', { at: [0, 0.3, 0], rot: [0, 0, 0.15] }, 8);
-    for (const side of [-1, 1]) s.box(0.25, 0.04, 0.06, '#8a929e', { at: [0.02, 0.5, side * 0.1], rot: [0, side * 0.6, 0] }, 0.01);
-    s.ball(0.07, 0.07, 0.07, RED, { at: [-0.13, 1.18, 0] }, 10);
+    s.tube(0.47, 0.47, 0.02, MILK, { at: [0, 0.57, 0] }, 22).stir(ripple([0, 0.57, 0], 0.47));
+    for (let i = 0; i < 6; i++) s.ball(0.1, 0.03, 0.06, DARK, { at: [Math.cos(i) * 0.25, 0.6, Math.sin(i) * 0.25], rot: [0, -i, 0] }, 6).stir(turntable([0, 0, 0], 0.8));
+    s.tube(0.03, 0.03, 0.9, '#8a929e', { at: [0, 0.3, 0], rot: [0, 0, 0.15] }, 8).stir(turntable([0, 0, 0], 1.3));
+    for (const side of [-1, 1]) s.box(0.25, 0.04, 0.06, '#8a929e', { at: [0.02, 0.5, side * 0.1], rot: [0, side * 0.6, 0] }, 0.01).stir(turntable([0, 0, 0], 1.3));
+    s.ball(0.07, 0.07, 0.07, RED, { at: [-0.13, 1.18, 0] }, 10).stir(turntable([0, 0, 0], 1.3));
     for (const side of [-1, 1]) s.tube(0.03, 0.03, 0.2, '#5a5a64', { at: [side * 0.4, 0, side * 0.1] }, 6);
   },
   meltSlide(s) {

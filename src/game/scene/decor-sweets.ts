@@ -46,6 +46,8 @@ const lollipop = (s: Shape, x: number, z: number, h: number, r: number, color: s
 export const SWEETS_DECOR: Decor = {
   window: 'heart',
 
+  ground: { gloss: 0.7, bump: 0.9 },
+
   floor(ctx, width, depth) {
     // 斜放的格紋，交角有小愛心
     ctx.fillStyle = '#fff3df';
@@ -78,17 +80,17 @@ export const SWEETS_DECOR: Decor = {
     const { width, depth } = layout;
     shell(s, layout, '#ffe6ea', '#ffd6df');
     // 威化餅直條
-    along(0, width, 0.9, (x) => s.box(0.34, 2.1, 0.05, CREAM, { at: [x, 0.9, 0.02] }, 0.02));
+    along(0, width, 0.9, (x) => s.box(0.34, 2.1, 0.05, CREAM, { at: [x, 0.9, 0.02] }, 0.02).as('waffle'));
     // 牆腳一片片餅乾
     s.box(width, 0.9, 0.06, COOKIE_DARK, { at: [width / 2, 0, 0.03] }, 0.02);
     along(0, width, 0.66, (x) => {
-      s.box(0.56, 0.68, 0.07, COOKIE, { at: [x, 0.08, 0.07] }, 0.05);
+      s.box(0.56, 0.68, 0.07, COOKIE, { at: [x, 0.08, 0.07] }, 0.05).as('stone');
       for (const dx of [-0.15, 0.15]) for (const y of [0.26, 0.56]) s.ball(0.03, 0.03, 0.02, CHOCO, { at: [x + dx, y, 0.11] }, 7);
     });
     drips(s, width, [0, 0.9, 0.1], 0, CREAM, 0.17);
     for (const [z0, z1] of sideRuns(layout)) {
       s.box(0.06, 0.9, z1 - z0, COOKIE_DARK, { at: [0.03, 0, (z0 + z1) / 2] }, 0.02);
-      along(z0, z1, 0.66, (z) => s.box(0.07, 0.68, 0.54, COOKIE, { at: [0.07, 0.08, z] }, 0.05));
+      along(z0, z1, 0.66, (z) => s.box(0.07, 0.68, 0.54, COOKIE, { at: [0.07, 0.08, z] }, 0.05).as('stone'));
       drips(s, z1 - z0, [0.1, 0.9, z1], Math.PI / 2, CREAM, 0.17);
     }
     // 牆頂的奶油霜和草莓

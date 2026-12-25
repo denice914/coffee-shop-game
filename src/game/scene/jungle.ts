@@ -3,6 +3,7 @@ import type { JungleKind } from '../furniture.ts';
 import { GOLD, WHITE, disc, ring, type Build } from './parts.ts';
 import { diningSet, seatSet, type DiningLook, type SeatLook } from './seats.ts';
 import { Shape } from './shape.ts';
+import { flame } from './stirring.ts';
 
 const LEAF = '#3f9a4a';
 const LEAF_LIGHT = '#6cc05a';
@@ -157,7 +158,7 @@ export const JUNGLE_MODELS: Record<JungleKind, Build> = {
     for (const y of [0.5, 0.95, 1.4]) s.ring(0.05, 0.01, '#a8743a', { at: [0, y, 0], rot: [Math.PI / 2, 0, 0] });
     s.tube(0.11, 0.06, 0.2, '#a8743a', { at: [0, 1.5, 0] }, 10);
     glow.ball(0.1, 0.16, 0.1, WHITE, { at: [0, 1.78, 0] }, 10);
-    s.ball(0.06, 0.12, 0.06, ORANGE, { at: [0.03, 1.8, 0.04] }, 8);
+    s.ball(0.06, 0.12, 0.06, ORANGE, { at: [0.03, 1.8, 0.04] }, 8).stir(flame([0.03, 1.68, 0.04]));
   },
   fireflyLamp(s, glow) {
     // 樹樁上放著一個大玻璃罐，木塞蓋子，罐子裡飛著發光的螢火蟲

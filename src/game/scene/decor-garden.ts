@@ -30,6 +30,8 @@ function basket(s: Shape, x: number, y: number, z: number, i: number): void {
 export const GARDEN_DECOR: Decor = {
   window: 'flower',
 
+  ground: { gloss: 0.08, bump: 1.6 },
+
   floor(ctx, width, depth) {
     // 陶磚鋪成人字形，縫裡長青苔
     ctx.fillStyle = '#9c5a3a';
@@ -51,10 +53,10 @@ export const GARDEN_DECOR: Decor = {
 
   walls(s, _glow, layout) {
     const { width, depth } = layout;
-    shell(s, layout, GLASS, '#cbe9da');
+    shell(s, layout, GLASS, '#cbe9da', 'pane');
     // 下半截是磚牆，上半截是白框的玻璃格子
     s.box(width, 0.55, 0.06, BRICK[0]!, { at: [width / 2, 0, 0.03] }, 0.01);
-    along(0, width, 0.26, (x, i) => s.box(0.24, 0.1, 0.07, BRICK[i % 3]!, { at: [x, 0.1 + (i % 2) * 0.2, 0.035] }, 0.01));
+    along(0, width, 0.26, (x, i) => s.box(0.24, 0.1, 0.07, BRICK[i % 3]!, { at: [x, 0.1 + (i % 2) * 0.2, 0.035] }, 0.01).as('stone'));
     along(0, width, 0.75, (x) => s.box(0.06, WALL - 0.55, 0.07, FRAME, { at: [x - 0.375, 0.55, 0.04] }, 0.01));
     for (const y of [0.58, 1.5, 2.4]) s.box(width, 0.05, 0.07, FRAME, { at: [width / 2, y, 0.04] }, 0.01);
     for (const [z0, z1] of sideRuns(layout)) {
@@ -121,7 +123,7 @@ export const GARDEN_DECOR: Decor = {
     // 紅磚砌的花台吧台，前面種了一排小花
     const { left, right } = station;
     counterBody(s, station, BRICK[0]!, '#8a4a2c', '#f2e6d0');
-    for (let row = 0; row < 7; row++) along(left + (row % 2) * 0.12, right, 0.24, (x, i) => s.box(0.22, 0.09, 0.04, BRICK[(row + i) % 3]!, { at: [x, 0.1 + row * 0.1, FRONT + 0.01] }, 0.005));
+    for (let row = 0; row < 7; row++) along(left + (row % 2) * 0.12, right, 0.24, (x, i) => s.box(0.22, 0.09, 0.04, BRICK[(row + i) % 3]!, { at: [x, 0.1 + row * 0.1, FRONT + 0.01] }, 0.005).as('stone'));
     s.box(right - left + 0.06, 0.14, 0.2, '#6b4b33', { at: [(left + right) / 2, 0.06, FRONT + 0.12] }, 0.02);
     along(left, right, 0.18, (x, i) => {
       s.ball(0.08, 0.06, 0.06, LEAF[i % 4]!, { at: [x, 0.22, FRONT + 0.14] }, 7);

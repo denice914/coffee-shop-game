@@ -518,6 +518,10 @@ const WORK: Record<ChoreId, { every: number; beat(t: number, i: number): void }>
   dust: { every: 0.24, beat: (t) => grit(t, 0.1, some(4800, 6000), 0.07) },
   flip: { every: 0.75, beat: (t, i) => { hissing(t, 0.6, 3600, 4300, 0.06); if (i % 2 === 1) tap(t + 0.2, 260, 0.16, 0.12, 'sine', 520); } },
   scoop: { every: 0.5, beat: (t) => { hissing(t, 0.22, 700, 1300, 0.2); tap(t + 0.3, 190, 0.09, 0.14, 'sine', 120); } },
+  // 盤子放到桌上：輕輕一聲瓷器
+  place: { every: 9, beat: (t) => { tap(t + 0.24, 2100, 0.09, 0.03, 'triangle'); grit(t + 0.24, 0.05, 700, 0.12); } },
+  // 收桌子：盤子疊三下，再擦桌子
+  clear: { every: 0.22, beat: (t, i) => { if (i < 3) { tap(t + 0.05, 1900 + i * 260, 0.1, 0.035, 'triangle'); tap(t + 0.07, 3100 + i * 300, 0.06, 0.015); } else grit(t, 0.16, i % 2 ? 1500 : 1900, 0.1); } },
   wipe: { every: 0.26, beat: (t, i) => { grit(t, 0.16, i % 2 ? 1500 : 1900, 0.1); tap(t + 0.03, i % 2 ? 1150 : 1350, 0.08, 0.018, 'sine', i % 2 ? 1500 : 1050); } },
   mop: { every: 0.4, beat: (t, i) => hissing(t, 0.36, i % 2 ? 620 : 900, i % 2 ? 900 : 620, 0.16) },
   fix: { every: 0.28, beat: (t) => { grit(t, 0.03, 2600, 0.18); tap(t, some(1300, 1500), 0.05, 0.05, 'triangle'); } },
