@@ -1929,7 +1929,7 @@ export class View {
       stack.count = 0;
       return false;
     }
-    person.bring(`pile${size}`, [{ id: `pile${size}`, at: [0, 0.6, 0.35] }]);
+    person.bring(`pile${size}`, [{ id: `pile${size}`, at: [0, 0.6, 0.33] }]);
     return true;
   }
 

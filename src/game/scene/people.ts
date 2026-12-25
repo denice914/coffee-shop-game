@@ -1402,7 +1402,10 @@ export class Person extends THREE.Group {
     else if (pose.mime && !pose.walking) this.kit.together(pose.mime.frame);
     else if (savour && !pose.walking) this.body.position.y += this.kit.savour(savour);
     else if (pose.chore && !pose.walking && !pose.sitting) this.kit.work(pose.chore.id, pose.chore.t);
-    else this.belt?.hide();
+    else {
+      this.belt?.hide();
+      if (this.bundle.what && !gesture) this.kit.embrace(this.bundle.what === 'bag' ? 0.075 : 0.125, 0.6, 0.29);
+    }
     this.settle(time, pose);
     this.waft(dt, this.stood.x - x, this.stood.z - z, pose);
   }

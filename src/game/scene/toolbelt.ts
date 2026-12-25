@@ -96,6 +96,12 @@ export class Toolbelt {
     this.lay(face, this.worn, this.mask);
   }
 
+  /** 兩手從兩邊扶著東西走（紙袋、一疊盤子）；wide 是東西的一半寬 */
+  embrace(wide: number, y: number, z: number): void {
+    this.reach(this.arms[0]!, [wide, y, z]);
+    this.reach(this.arms[1]!, [-wide, y, z]);
+  }
+
   /** 吃了第一口的反應；回傳整個人要往上多少 */
   savour(what: Savour): number {
     const { left, right, lean = 0, nod = 0, roll = 0, tilt = 0, lift = 0, things, face = [] } = savourFrame(what);
