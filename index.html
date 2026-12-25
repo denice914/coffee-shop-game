@@ -284,12 +284,15 @@
       <div class="top">
         <select id="store-style" aria-label="家具風格"></select>
         <select id="store-pet" aria-label="幫哪隻寵物換裝" hidden></select>
+        <button id="store-fresh" class="sieve">沒買過</button>
+        <button id="store-cheap" class="sieve">買得起</button>
         <span id="store-info" class="pill"></span>
         <button id="store-place" class="big second" hidden>去擺放</button>
       </div>
       <div class="panel">
         <header>
           <div id="store-tabs"></div>
+          <h2 id="store-mixed" hidden></h2>
           <button id="close-store" class="big">完成</button>
         </header>
         <div id="store-cards" class="cards"></div>
@@ -340,6 +343,7 @@
     </div>
     <div id="book" class="market" hidden>
       <div class="top">
+        <div id="book-pages"></div>
         <span id="book-info" class="pill"></span>
       </div>
       <div class="panel">

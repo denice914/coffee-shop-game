@@ -1,6 +1,7 @@
 // 讓人物照 chores.ts 說的位置做事：算出手臂要怎麼彎，手上的工具跟著擺好。
 import * as THREE from 'three';
-import { choreFrame, snapFrame, toolShape, type ChoreId, type Thing, type ToolId } from './chores.ts';
+import { choreFrame, snapFrame, toolShape, type ChoreId, type Thing } from './chores.ts';
+import { isTidbit, savourFrame, tidbitShape, type Savour } from './savour.ts';
 import { solid } from './shape.ts';
 
 type Bones = Record<string, THREE.Bone>;
@@ -8,7 +9,8 @@ type Bones = Record<string, THREE.Bone>;
 /** 手掌站直時的位置（身體座標） */
 const HAND = [0.185, 0.52, 0.03] as const;
 const X = new THREE.Vector3(1, 0, 0);
-const shapes = new Map<ToolId, THREE.BufferGeometry>();
+type Held = Thing['id'];
+const shapes = new Map<Held, THREE.BufferGeometry>();
 
 interface Arm {
   sign: number;
@@ -21,7 +23,10 @@ interface Arm {
 
 export class Toolbelt {
   private readonly tools = new THREE.Group();
-  private readonly pool = new Map<ToolId, THREE.Mesh[]>();
+  /** 貼在臉上的小東西；face 是兩眼中間的位置 */
+  private readonly mask = new THREE.Group();
+  private readonly pool = new Map<Held, THREE.Mesh[]>();
+  private readonly worn = new Map<Held, THREE.Mesh[]>();
   private readonly arms: Arm[];
   private readonly origin: THREE.Vector3;
   private shown = false;
@@ -29,6 +34,7 @@ export class Toolbelt {
   constructor(
     private readonly bones: Bones,
     rest: { name: string; at: readonly number[] }[],
+    face: readonly [number, number, number],
   ) {
     const at = (name: string) => rest.find((b) => b.name === name)!.at;
     const spine = at('spine');
@@ -45,12 +51,15 @@ export class Toolbelt {
       };
     });
     bones.spine!.add(this.tools);
+    this.mask.position.set(face[0], face[1], face[2]);
+    bones.head!.add(this.mask);
   }
 
   hide(): void {
     if (!this.shown) return;
     this.shown = false;
     this.tools.visible = false;
+    this.mask.visible = false;
   }
 
   /** 做到第 t 秒的樣子 */
@@ -61,6 +70,19 @@ export class Toolbelt {
     this.reach(this.arms[0]!, left);
     this.reach(this.arms[1]!, right);
     this.hold(things);
+  }
+
+  /** 吃了第一口的反應；回傳整個人要往上多少 */
+  savour(what: Savour): number {
+    const { left, right, lean = 0, nod = 0, roll = 0, tilt = 0, lift = 0, things, face = [] } = savourFrame(what);
+    this.bones.spine!.rotation.set(lean, 0, tilt);
+    this.bones.head!.rotation.set(nod - lean * 0.5, this.bones.head!.rotation.y, roll);
+    this.reach(this.arms[0]!, left);
+    this.reach(this.arms[1]!, right);
+    this.hold(things);
+    this.mask.visible = true;
+    this.lay(face, this.worn, this.mask);
+    return lift;
   }
 
   /** 拍照：手和手機一起朝 aim 的方向（正的是自己的左邊） */
@@ -88,26 +110,32 @@ export class Toolbelt {
   private hold(things: readonly Thing[]): void {
     this.shown = true;
     this.tools.visible = true;
-    const used = new Map<ToolId, number>();
+    this.mask.visible = false;
+    this.lay(things, this.pool, this.tools, this.origin);
+  }
+
+  private lay(things: readonly Thing[], pool: Map<Held, THREE.Mesh[]>, group: THREE.Group, origin?: THREE.Vector3): void {
+    const used = new Map<Held, number>();
     for (const { id: tool, at, rot, scale = 1 } of things) {
-      const list = this.pool.get(tool) ?? [];
+      const list = pool.get(tool) ?? [];
       const n = used.get(tool) ?? 0;
       used.set(tool, n + 1);
       let mesh = list[n];
       if (!mesh) {
-        if (!shapes.has(tool)) shapes.set(tool, toolShape(tool).geometry());
+        if (!shapes.has(tool)) shapes.set(tool, (isTidbit(tool) ? tidbitShape(tool) : toolShape(tool)).geometry());
         mesh = new THREE.Mesh(shapes.get(tool)!, solid);
         list.push(mesh);
-        this.pool.set(tool, list);
-        this.tools.add(mesh);
+        pool.set(tool, list);
+        group.add(mesh);
       }
       mesh.visible = true;
-      mesh.position.set(at[0], at[1], at[2]).sub(this.origin);
+      mesh.position.set(at[0], at[1], at[2]);
+      if (origin) mesh.position.sub(origin);
       mesh.rotation.set(rot?.[0] ?? 0, rot?.[1] ?? 0, rot?.[2] ?? 0);
       if (typeof scale === 'number') mesh.scale.setScalar(scale);
       else mesh.scale.set(scale[0], scale[1], scale[2]);
     }
-    for (const [tool, list] of this.pool) for (let i = used.get(tool) ?? 0; i < list.length; i++) list[i]!.visible = false;
+    for (const [tool, list] of pool) for (let i = used.get(tool) ?? 0; i < list.length; i++) list[i]!.visible = false;
   }
 
   /** 手伸到 to：手肘先彎到剛好的長度，再把整隻手轉過去；太遠就伸直朝那邊 */

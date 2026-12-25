@@ -310,6 +310,12 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #store-tabs button, #book-tabs button, #garden-tabs button { white-space: nowrap; font-size: 14px; font-weight: 700; -webkit-text-stroke: var(--bold); min-height: 36px; padding: 4px 11px; border-radius: 99px; }
 #store-tabs button.on, #book-tabs button.on, #garden-tabs button.on { background: #ffc2d3; color: #8c2346; }
 @media (max-width: 720px) { #book-tabs button { font-size: 13px; padding: 4px 8px; } }
+/* 手帳的大類放在面板上，一類裡面的分頁放在面板外面的上緣，不佔卡片的高度 */
+#book-pages { display: flex; gap: 4px; flex: none; }
+#book-pages[hidden] { display: none; }
+#book-pages button { white-space: nowrap; font-size: 13px; font-weight: 700; -webkit-text-stroke: var(--bold); min-height: 34px; padding: 3px 10px; border-radius: 99px; background: rgba(255, 250, 243, .92); color: #8c2346; box-shadow: 0 2px 6px rgba(60, 30, 40, .3); }
+#book-pages button.on { background: #d6336c; color: #fff; }
+#book-info { font-size: 12.5px; line-height: 1.25; min-width: 0; }
 .market .big { font-size: 15px; padding: 6px 16px; white-space: nowrap; }
 .market .cards { display: flex; gap: 8px; overflow-x: auto; }
 .market section { flex: 0 0 148px; display: flex; flex-direction: column; background: #ffeef2; border-radius: 14px; padding: 4px 8px 8px; text-align: center; }
@@ -320,6 +326,18 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .pair { display: flex; gap: 5px; margin-top: auto; }
 .pair .buy { flex: 1 1 auto; margin-top: 0; padding: 4px 6px; font-size: 13.5px; white-space: nowrap; }
 .pair .try { flex: 0 0 auto; padding: 4px 9px; background: #2fa893; }
+/* 家具商店：篩選、收藏的愛心、整套一起買 */
+.sieve { flex: none; font-size: 13px; font-weight: 700; -webkit-text-stroke: var(--bold); min-height: 34px; padding: 3px 11px; border-radius: 99px; background: rgba(255, 250, 243, .92); color: #8c2346; }
+.sieve.on { background: #d6336c; color: #fff; }
+.sieve[hidden], #store-tabs[hidden], #store-mixed[hidden] { display: none; }
+#store-mixed { margin: 0 auto 0 0; font-size: 17px; }
+#store-style { max-width: 178px; flex: none; }
+#store-info { font-size: 12.5px; line-height: 1.25; min-width: 0; }
+#store section { position: relative; }
+#store .heart { position: absolute; top: 2px; right: 2px; min-width: 40px; min-height: 36px; padding: 0; font-size: 19px; background: none; box-shadow: none; }
+#store section.set { flex-basis: 128px; background: #fff1c4; }
+#store .set .pics { display: grid; grid-template-columns: 1fr 1fr; width: 88px; height: 88px; margin: 0 auto; }
+#store .set .pics img { width: 44px; height: 44px; }
 #arrange-done:disabled { background: #cdb9a5; }
 :is(#store, #trader) ul { list-style: none; margin: 0 0 5px; padding: 0; font-size: 12px; line-height: 1.35; }
 
@@ -422,6 +440,17 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 /* 手帳 */
 #book section { flex-basis: 168px; background: #f1ece4; padding: 4px 8px 8px; }
+#book section.todo { flex-basis: 132px; }
+#book section.duty .buy:disabled { background: #2fa893; }
+#book section.duty { flex-basis: 218px; background: #e6f4ff; }
+#book section.week { flex-basis: 372px; background: #fff6e2; }
+#book .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; flex: 1; margin-bottom: 4px; }
+#book .days div { display: flex; flex-direction: column; align-items: center; gap: 1px; border-radius: 9px; background: #ffe9c2; padding: 3px 1px; }
+#book .days div.on { background: #ffc2d3; }
+#book .days small { font-size: 11px; white-space: nowrap; }
+#book .days span { font-size: 15px; }
+#book .days i { font-size: 24px; }
+#book .days b { font-size: 11px; line-height: 1.15; }
 #book section.ready { background: #fff1c4; outline: 3px solid #ffc53d; outline-offset: -3px; }
 #book section.got { background: #dcf5ee; }
 #book section.info { background: #e4f0fb; }

@@ -1,5 +1,6 @@
 // 週末現場演奏：每隔幾天有一位樂手來店外的小舞台表演，不用做任何事。第一次聽完會送那首曲子的唱片。
 // 曲子都是民謠或早就沒有版權的古典樂。樂手的造型在 scene/performers.ts，聲音在 sound.ts。
+import { happeningOn, timesBefore } from './almanac.ts';
 import type { AvatarName, ColorId } from './outfits.ts';
 
 /** 「音名八度:拍數」，沒寫拍數就是一拍；- 是休止 */
@@ -69,19 +70,17 @@ export const isPerformer = (id: string): id is PerformerId => Object.hasOwn(PERF
 /** 「流浪吉他手阿遠」 */
 export const fullName = (id: PerformerId): string => PERFORMERS[id].title + PERFORMERS[id].name;
 
-/** 第 5 天開始，每 4 天一場 */
-export const SHOW_FROM = 5;
-export const SHOW_EVERY = 4;
 /** 有演奏的那天，客人耐心多一點 */
 export const SHOW_PATIENCE = 1.1;
 /** 又來表演：打賞箱分一半給店裡 */
 export const SHOW_THANKS = 70;
 
-export const isShowDay = (day: number): boolean => day >= SHOW_FROM && (day - SHOW_FROM) % SHOW_EVERY === 0;
+/** 哪幾天有演奏在 almanac.ts */
+export const isShowDay = (day: number): boolean => happeningOn(day) === 'show';
 /** 這一天誰來：還沒來過的先來，都來過就照順序輪流 */
 export function showOn(day: number, seen: readonly PerformerId[]): PerformerId | null {
   if (!isShowDay(day)) return null;
-  return PERFORMER_IDS.find((id) => !seen.includes(id)) ?? PERFORMER_IDS[((day - SHOW_FROM) / SHOW_EVERY) % PERFORMER_IDS.length]!;
+  return PERFORMER_IDS.find((id) => !seen.includes(id)) ?? PERFORMER_IDS[timesBefore('show', day) % PERFORMER_IDS.length]!;
 }
 
 const beatsOf = (notes: string): number => notes.split(' ').reduce((sum, part) => sum + Number(part.split(':')[1] ?? '1'), 0);

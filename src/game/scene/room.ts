@@ -74,6 +74,7 @@ import { drawRich } from '../icons.ts';
 import { floorMarks } from './floor-marks.ts';
 import { TERRACES } from './terrace.ts';
 import { HAND, Shape, paint, picture, type Draw, type Vec } from './shape.ts';
+import { furnish } from './stuff.ts';
 
 const WOOD = '#a65a2e';
 const WOOD_LIGHT = '#e0984f';
@@ -353,12 +354,12 @@ export function itemObject({ kind }: Pick<Item, 'kind'>, index: number, theme: T
     const move = new Shape();
     MODELS[kind](s, light, extra, move);
     if (!light.empty) group.add(new THREE.Mesh(light.geometry(), glow));
-    const deco = extra.empty ? null : extra.mesh();
+    const deco = extra.empty ? null : furnish(extra, KINDS[kind]);
     if (deco) group.add(deco);
-    group.add(s.mesh());
+    group.add(furnish(s, KINDS[kind]));
     const motion = KINDS[kind].motion;
     if (move.empty || !motion) return { root: group, deco };
-    const moving = new THREE.Group().add(move.mesh());
+    const moving = new THREE.Group().add(furnish(move, KINDS[kind]));
     moving.position.set(...motion.at);
     group.add(moving);
     return { root: group, deco, moving };
@@ -374,7 +375,7 @@ export function itemObject({ kind }: Pick<Item, 'kind'>, index: number, theme: T
     s.box(0.72, 1.28, 0.05, WOOD, { at: [-0.01, 0, -0.04], rot: [-0.2, 0.25, 0] }, 0.03);
     group.add(picture(0.62, 0.8, [0, 0.42, 0], 186, 240, easelMenu, [-0.2, 0.25, 0]));
   }
-  group.add(s.mesh());
+  group.add(furnish(s, KINDS[kind]));
   return { root: group, deco: null };
 }
 

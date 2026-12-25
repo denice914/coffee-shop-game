@@ -28,6 +28,8 @@ import { GUEST_IDS, REGULARS, SPECIALS } from './guests.ts';
 import { WeatherView } from './scene/weather.ts';
 import { Crew, type StaffId } from './scene/crew.ts';
 import { chewing, isLifted, mealOf } from './scene/meal.ts';
+import { giveWay, track, type Body, type Hurdle } from './scene/courtesy.ts';
+import { savourChews, savourMood, savourWords } from './scene/savour.ts';
 import { FoodSpot, dirtyDishes, setCupStyle, setFoodTiers, useWare } from './scene/food.ts';
 import { ShelfGoods } from './scene/goods.ts';
 import { INCIDENTS, type IncidentId } from './incidents.ts';
@@ -49,6 +51,7 @@ import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildTerrace } from './scene/terrace.ts';
 import { buildRoom, caseSpots, floorGrid, itemObject, wallEnd, type ItemObject, type Room } from './scene/room.ts';
 import { HAND, SHARED, Shape, picture } from './scene/shape.ts';
+import { machined } from './scene/stuff.ts';
 import { SIGN_SIZE, SIGN_TURN, brandSign } from './scene/brand.ts';
 import { Burst } from './scene/fx.ts';
 import { Happenings } from './scene/happenings.ts';
@@ -81,16 +84,11 @@ import { GRADES, gradeColor, gradeShader, savedGrade } from './grades.ts';
 
 export type Hit = { kind: 'menu'; station: StationId } | { kind: 'machine'; machine: MachineId } | { kind: 'pet'; pet: number } | { kind: 'staff'; staff: StaffId } | { kind: 'sit'; seat: number } | { kind: 'trader' } | Action;
 
-/** 兩個人站得比這個近，畫面上就往旁邊讓一點；最多讓 SPREAD_MAX */
-const SPREAD = 0.62;
-const SPREAD_MAX = 0.4;
 /** 店裡的桌面多高 */
 const TABLE_TOP = 0.69 * SHOP_SCALE;
 
-interface Actor {
+interface Actor extends Body {
   person: Person;
-  x: number;
-  y: number;
   seen: boolean;
   /** 上一格的狀態和耐心，用來發現變化 */
   state: string;
@@ -99,10 +97,6 @@ interface Actor {
   chat: number;
   /** 暫時蓋過平常的表情 */
   flash: Flash | null;
-  /** 和旁邊的人太近時，畫面上往旁邊讓開的距離（只影響畫面，不影響規則） */
-  push: Point;
-  /** 坐著的人不動，也不推別人 */
-  free: boolean;
   /** 正在做的事：從什麼時候開始、手停下來前還會繼續到什麼時候；side 是要側著身子做的 */
   chore: Chore | null;
   /** 側著身子時往旁邊站一點 */
@@ -112,6 +106,12 @@ interface Actor {
   /** 正在欣賞的布置，和下次抬頭看的時間 */
   admire: Admire | null;
   gaze: number;
+  /** 已經對哪一道有過反應 */
+  tasted: string;
+  /** 規則裡的位置（一秒換 30 次）；x、y 是畫面上順順跟過去的位置 */
+  raw: Point;
+  /** 這一格往旁邊多走了多少 */
+  sidle: Point;
 }
 
 interface Chore {
@@ -615,7 +615,7 @@ export class View {
     this.overlay.heights = heights;
     const machines = Object.fromEntries(
       MACHINE_IDS.map((id) => {
-        const group = new THREE.Group().add(models[id].shape().mesh());
+        const group = new THREE.Group().add(machined(models[id].shape()));
         group.position.set(machineAt(layout, id), 0, MACHINE_DEPTH / 2 - 0.02);
         group.scale.setScalar(MACHINE_SCALE);
         root.add(group);
@@ -627,7 +627,7 @@ export class View {
     const parts = Object.fromEntries(
       MACHINE_IDS.map((id) => {
         const { shape, pivot, motion } = models[id].part();
-        const object: THREE.Object3D = shape.empty ? new THREE.Group() : shape.mesh();
+        const object: THREE.Object3D = machined(shape);
         object.position.set(...pivot);
         machines[id].add(object);
         return [id, { object, motion, base: object.position.clone() }];
@@ -1630,7 +1630,7 @@ export class View {
   private actor(key: string, create: () => Person, at: Point): Actor {
     let actor = this.people.get(key);
     if (!actor) {
-      actor = { person: create(), x: at.x, y: at.y, seen: true, state: '', patience: 1, chat: this.time + 2 + Math.random() * 6, flash: null, push: { x: 0, y: 0 }, free: true, chore: null, aside: 0, doing: null, admire: null, gaze: this.time + 3 + Math.random() * 9 };
+      actor = { person: create(), x: at.x, y: at.y, seen: true, state: '', patience: 1, chat: this.time + 2 + Math.random() * 6, flash: null, push: { x: 0, y: 0 }, speed: { x: 0, y: 0 }, size: 1, rank: key.startsWith('p-') ? 1000 : Math.random(), glance: null, tasted: '', raw: { x: at.x, y: at.y }, sidle: { x: 0, y: 0 }, free: true, chore: null, aside: 0, doing: null, admire: null, gaze: this.time + 3 + Math.random() * 9 };
       this.scene.add(actor.person);
       this.people.set(key, actor);
     }
@@ -1658,7 +1658,7 @@ export class View {
         sitting,
         headTurn: sitting ? Math.max(-0.6, Math.min(0.6, this.angles.yaw - angle)) : 0,
         ...pose,
-        look: walking ? null : (sight ?? (c.mate && sitting ? this.mateSight(c) : null)),
+        look: walking ? this.passing(actor) : (sight ?? (c.mate && sitting ? this.mateSight(c) : null)),
       });
       // 推嬰兒車的媽媽坐下來，寶寶就坐在對面
       const { across } = actor.person;
@@ -1675,7 +1675,7 @@ export class View {
           const { mate: look, size } = this.guestLooks(c, state.day);
           return { look, size };
         };
-        this.mates.step(`c${state.day}-${c.id}`, c, create, pose, this.stage.layout, this.time, dt);
+        this.mates.step(`c${state.day}-${c.id}`, c, { x: actor.x + actor.push.x, y: actor.y + actor.push.y }, create, pose, this.stage.layout, this.time, dt);
       }
     }
     this.mates.end(this.time, dt, DOOR);
@@ -1698,49 +1698,34 @@ export class View {
       const mood = flash?.mood ?? (task?.kind === 'play' ? 'happy' : hello || carrying || dance || (p.id !== HELPER && this.crew.isPetNear(p)) ? 'smile' : (stroll?.mood ?? 'calm'));
       const doing = chore && !walking && !(flash?.mine && flash.act) ? { id: chore.id, t: this.time - chore.from } : null;
       actor.doing = doing;
-      const look = flash?.mine ? null : this.playerSight(p, state, walking);
+      const look = flash?.mine ? null : ((walking ? this.passing(actor) : null) ?? this.playerSight(p, state, walking));
       actor.person.animate(this.time, { walking, act: doing ? undefined : act, chore: doing, look: doing && doing.id !== 'note' ? null : look, mood: doing && mood === 'calm' ? 'smile' : mood, talk: hello, since: flash?.from !== undefined ? this.time - flash.from : flash ? undefined : stroll?.since });
     }
 
     for (const [key, actor] of [...this.people]) {
       if (!actor.seen) this.removeActor(key);
     }
-    this.spread(dt);
+    this.makeWay(dt);
   }
 
-  /** 站在一起的人（玩家、店員、走動的客人）稍微往兩邊讓開，才不會疊成一個人 */
-  private spread(dt: number): void {
+  /** 走路時互相讓路，站在一起的人也往兩邊讓開，才不會疊成一個人 */
+  private makeWay(dt: number): void {
     const list = [...this.people.values()];
-    const want = list.map(() => ({ x: 0, y: 0 }));
-    for (let i = 0; i < list.length; i++) {
-      for (let j = i + 1; j < list.length; j++) {
-        const a = list[i]!;
-        const b = list[j]!;
-        if (!a.free || !b.free) continue;
-        let dx = a.x - b.x;
-        let dy = a.y - b.y;
-        const d = Math.hypot(dx, dy);
-        if (d >= SPREAD) continue;
-        // 完全疊在同一點時，往左右分開
-        if (d < 1e-3) [dx, dy] = [i % 2 ? 1 : -1, 0];
-        else [dx, dy] = [dx / d, dy / d];
-        const half = (SPREAD - d) / 2;
-        want[i]!.x += dx * half;
-        want[i]!.y += dy * half;
-        want[j]!.x -= dx * half;
-        want[j]!.y -= dy * half;
-      }
-    }
-    const k = 1 - Math.exp(-dt * 6);
+    const hurdles: Hurdle[] = [];
+    for (const { x, y, bed } of this.crew.pets) if (!bed?.on) hurdles.push({ x, y, size: 0.7 });
+    for (const s of this.crew.staff) if (s.person?.visible && s.y > COUNTER_Y + 0.4) hurdles.push({ x: s.x, y: s.y, size: 1 });
+    const before = list.map(({ push }) => ({ ...push }));
+    giveWay(list, hurdles, this.stage.layout.nav, this.time, dt);
     list.forEach((actor, i) => {
-      const w = want[i]!;
-      const most = Math.hypot(w.x, w.y);
-      if (most > SPREAD_MAX) [w.x, w.y] = [(w.x / most) * SPREAD_MAX, (w.y / most) * SPREAD_MAX];
-      actor.push.x += (w.x - actor.push.x) * k;
-      actor.push.y += (w.y - actor.push.y) * k;
+      actor.sidle = { x: actor.push.x - before[i]!.x, y: actor.push.y - before[i]!.y };
       actor.person.position.x = actor.x + actor.push.x + actor.aside;
       actor.person.position.z = actor.y + actor.push.y;
     });
+  }
+
+  /** 擦身而過的時候看對方一眼 */
+  private passing({ glance }: Actor): Sight | null {
+    return glance && glance.until > this.time ? { x: glance.at.x, y: EYE_HEIGHT, z: glance.at.y } : null;
   }
 
   /** 先做好今天客人會穿的衣服，一次一套，不要擠在同一格 */
@@ -1827,7 +1812,7 @@ export class View {
   private choreOf(p: Player, actor: Actor, state: GameState): Chore | null {
     const { time } = this;
     // 走路時下一格的位置會變；手上端著東西就不做
-    const moving = Math.hypot(p.x - actor.x, p.y - actor.y) > 0.001;
+    const moving = Math.hypot(p.x - actor.raw.x, p.y - actor.raw.y) > 0.001;
     if (moving || p.hands.length > 0) return (actor.chore = null);
     const task = p.busy > 0 ? p.tasks[0] : undefined;
     const start = (key: string, id: ChoreId, side: Chore['side'], seconds: number) => {
@@ -1916,10 +1901,24 @@ export class View {
     }
     const flash = actor.flash && actor.flash.until > time && (actor.flash.from ?? 0) <= time ? actor.flash : null;
     const eating = (): Pose => {
-      const { me: meal } = mealOf(c);
+      const { me: meal, mine: savour } = mealOf(c);
+      if (savour) {
+        // 第一口的反應：冒一個小圖示，有時候說一句
+        const key = `${savour.item}`;
+        if (actor.tasted !== key) {
+          actor.tasted = key;
+          actor.chat = Math.max(actor.chat, time + 3);
+          const { icon, say } = savourWords(savour.item);
+          emote(icon);
+          if (c.id % 3 !== 1) this.overlay.say(c, say);
+        }
+        return { mood: savourMood(savour), talk: savourChews(savour), savour };
+      }
       return { mood: Math.sin(time * 0.9 + c.id) > 0 ? 'happy' : 'smile', talk: meal !== null && chewing(meal), sway: music, meal };
     };
     if (c.angry) return { mood: 'angry', act: walking ? undefined : 'stomp' };
+    // 剛吃到第一口的反應最優先
+    if (c.state === 'eating' && !walking && mealOf(c).mine) return eating();
     if (flash) return { mood: flash.mood, act: walking ? undefined : flash.act, since: flash.from !== undefined ? time - flash.from : undefined };
     if (impatient && c.patience < 0.25) return { mood: 'angry', act: c.state === 'ready' ? 'wave' : undefined };
     if (impatient && c.patience < 0.5) return { mood: 'worried', act: c.state === 'ready' ? 'wave' : undefined };
@@ -1966,7 +1965,7 @@ export class View {
   private admirePose({ at, way, from, until }: Admire, actor: Actor): Partial<Pose> {
     const t = this.time - from;
     const mood: Mood = t < 0.7 && at.fresh ? 'wow' : way === 'point' ? 'laugh' : way === 'snap' && t > 2.4 ? 'happy' : 'smile';
-    const base = { mood, act: undefined, meal: null, since: undefined };
+    const base = { mood, act: undefined, meal: null, savour: null, since: undefined };
     return way === 'look' ? base : { ...base, talk: way === 'point', gesture: { kind: way, t, seconds: until - from, aim: turnTo({ x: actor.person.position.x, y: actor.person.position.z }, actor.person.rotation.y, at) } };
   }
 
@@ -2026,18 +2025,24 @@ export class View {
 
   /** 移到新位置並慢慢轉向；回傳是否正在走路。 */
   private moveActor(actor: Actor, at: Point, restAngle: number, dt: number): boolean {
-    const dx = at.x - actor.x;
-    const dy = at.y - actor.y;
+    const dx = at.x - actor.raw.x;
+    const dy = at.y - actor.raw.y;
     // 遊戲每秒算 30 次、畫面可能更快，沒有新位置的那幾格沿用上次的走路狀態。
     const moved = Math.hypot(dx, dy) > 0.001;
     const { person } = actor;
     if (moved) person.movedAt = this.time;
     const walking = this.time - person.movedAt < 0.07;
-    if (moved) person.heading = Math.atan2(dx, dy);
+    track(actor, dx, dy, dt);
+    // 側身讓路的時候，身體朝真的走的方向
+    if (moved) person.heading = Math.atan2(dx + actor.sidle.x, dy + actor.sidle.y);
     person.turn(walking ? person.heading : restAngle, dt);
-    person.position.set(at.x, 0.03, at.y);
-    actor.x = at.x;
-    actor.y = at.y;
+    actor.raw = { x: at.x, y: at.y };
+    // 規則的位置一秒才換 30 次，畫面上順順地跟過去，腳步才不會一格一格跳；一下子換很遠（剛進門、坐下）就直接過去
+    const [gx, gy] = [at.x - actor.x, at.y - actor.y];
+    const k = Math.hypot(gx, gy) > 0.9 ? 1 : 1 - Math.exp(-dt * 24);
+    actor.x += gx * k;
+    actor.y += gy * k;
+    person.position.set(actor.x + actor.push.x, 0.03, actor.y + actor.push.y);
     return walking;
   }
 

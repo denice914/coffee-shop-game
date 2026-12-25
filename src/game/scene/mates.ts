@@ -8,6 +8,7 @@ import type { Look } from '../outfits.ts';
 import type { Customer } from '../sim.ts';
 import { Person, type Act, type Mood, type Pose } from './people.ts';
 import { chewing, mealOf } from './meal.ts';
+import { savourChews, savourMood } from './savour.ts';
 import { Shape } from './shape.ts';
 
 /** 對面那張椅子（seats.ts 的 stool 和 diningSet） */
@@ -121,8 +122,8 @@ export class Mates {
     for (const m of this.all.values()) m.seen = false;
   }
 
-  /** 每格更新一位；pose 是一起來的人現在的樣子 */
-  step(key: string, c: Customer, create: () => MateLook, pose: Pose, layout: Layout, time: number, dt: number): void {
+  /** 每格更新一位；lead 是帶路的人在畫面上的位置（讓路時會側開一點），pose 是他現在的樣子 */
+  step(key: string, c: Customer, lead: Point, create: () => MateLook, pose: Pose, layout: Layout, time: number, dt: number): void {
     const kind = c.mate!;
     let m = this.all.get(key);
     if (!m) {
@@ -137,7 +138,7 @@ export class Mates {
     }
     m.seen = true;
     m.person.visible = true;
-    if (far(m.trail[m.trail.length - 1]!, c) > 0.08) m.trail.push({ x: c.x, y: c.y });
+    if (far(m.trail[m.trail.length - 1]!, lead) > 0.08) m.trail.push({ x: lead.x, y: lead.y });
     if (m.trail.length > 40) m.trail.splice(0, m.trail.length - 40);
 
     const table = c.seat !== null && c.path.length === 0 && c.state !== 'leaving' && c.state !== 'shopping' ? layout.tables[c.seat] : undefined;
@@ -227,7 +228,7 @@ export class Mates {
     const { kind } = m;
     if (c.angry) return { mood: kind === 'family' ? 'cry' : 'pout', act: walking ? undefined : kind === 'family' ? 'cry' : 'shrug' };
     // 雙胞胎：做一樣的事
-    if (kind === 'twins') return { mood: lead.mood ?? 'smile', act: walking ? undefined : lead.act, talk: lead.talk ?? false, sway: lead.sway ?? false, meal: lead.meal ?? null };
+    if (kind === 'twins') return { mood: lead.mood ?? 'smile', act: walking ? undefined : lead.act, talk: lead.talk ?? false, sway: lead.sway ?? false, meal: lead.meal ?? null, savour: lead.savour ?? null };
     const waiting = c.state === 'queue' || c.state === 'ready' || c.state === 'waiting';
     if (waiting && c.patience < 0.25) return { mood: kind === 'family' ? 'sad' : 'worried' };
     if (walking) return { mood: 'smile' };
@@ -239,7 +240,8 @@ export class Mates {
     // 輪流說話
     const talk = Math.sin(time * 1.1 + c.id) <= 0;
     if (c.state === 'eating') {
-      const { mate: meal } = mealOf(c);
+      const { mate: meal, theirs: savour } = mealOf(c);
+      if (savour) return { mood: savourMood(savour), talk: savourChews(savour), savour };
       return { mood: 'happy', talk: meal === null ? talk : chewing(meal), meal };
     }
     return { mood: 'smile', talk: m.sitting && talk };

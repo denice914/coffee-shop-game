@@ -64,8 +64,13 @@ npm run dev
 | `src/game/wishes.ts` | 客人的小願望：種類、多久冒出來、做到的獎勵（規則在 `sim.ts` 的 `stepWish`） |
 | `src/game/incidents.ts` | 突發小事件的文字、時間和獎勵（規則在 `sim.ts` 的 `stepIncident`；模型在 `scene/happenings.ts`，水攤、電箱、獎盃在 `scene/awards.ts`） |
 | `src/game/nooks.ts` | 座位的特色（音樂旁、花草邊……）怎麼算、哪位客人喜歡哪一種 |
+| `src/game/almanac.ts` | 特別日子的行事曆：比賽、演奏、派對、旅行商人、節日各排在哪天，一天最多一件 |
+| `src/game/duties.ts` | 店員的工作指派：外場先收桌、先端餐或先備料，咖啡師和甜點師照單製作或幫忙備料 |
 | `src/game/pace.ts` | 營業的步調（悠閒、一般、熱鬧）：來客多快、等多久、小費 |
 | `src/game/teamwork.ts` | 雙人模式的默契：兩人今天各幫了什麼、接力幾次，結算時列出來 |
+| `src/game/scene/courtesy.ts` | 走路時互相讓路：先看會不會碰到，提早往兩邊側開（只影響畫面） |
+| `src/game/scene/savour.ts` | 吃了第一口的反應：28 道餐點各自的動作、表情和小道具 |
+| `src/game/scene/stuff.ts` | 家具的每個零件是布、地毯、金屬還是玻璃，從顏色、形狀和種類認出來；畫法在 `finish.ts` |
 | `src/game/scene/admire.ts` | 客人欣賞布置：看、指、拍照，剛買的家具和新裝潢最吸引人（只影響畫面） |
 | `src/game/scene/unveil.ts` | 店面亮相：換裝潢拉開布幕、擴建剪綵、露台掀開大布 |
 | `src/game/ranks.ts` | 店的星等：每一星的條件和獎勵；升星後多出來的東西在 `scene/honours.ts` |
@@ -75,11 +80,11 @@ npm run dev
 | `src/game/pairs.ts`、`locals.ts` | 結伴的客人和場景專屬客人；同伴在 `scene/mates.ts`，專屬客人的服裝在 `scene/locals-*.ts` |
 | `src/game/terraces.ts` | 露台的名稱和客人想坐外面的機會；外形在 `scene/terrace*.ts`，座位和規則在 `layout.ts`、`sim.ts` |
 | `src/game/petwear.ts` | 寵物服裝的價格；外形在 `scene/pet-wear.ts` |
-| `src/game/contest.ts` | 每週比賽：哪天比、比什麼、口味主題、三位評審怎麼打分、名次和獎盃的加成 |
+| `src/game/contest.ts` | 每週比賽：比什麼、口味主題、三位評審怎麼打分、名次和獎盃的加成 |
 | `src/backup.ts` | 存檔備份：存檔壓縮成存檔碼、讀回來時照存檔的檢查規則（`save.ts` 的 `parseSave`）檢查 |
 | `src/game/seat.ts`、`src/game/scene/horizon.ts` | 打烊後坐下來看店：坐在哪、看哪裡，和坐著才看得到的遠景 |
 | `src/game/themes.ts` | 變裝日的主題；衣服在 `scene/theme-wear.ts`，店裡的布置在 `scene/theme-decor.ts` |
-| `src/game/shows.ts` | 現場演奏的樂手、曲子和日子；衣服和小舞台在 `scene/performers.ts` |
+| `src/game/shows.ts` | 現場演奏的樂手和曲子；衣服和小舞台在 `scene/performers.ts` |
 | `src/game/ware.ts` | 餐具組；模型在 `scene/ware.ts` |
 | `src/game/capsules.ts` | 扭蛋的系列和獎勵；迷你模型和展示櫃在 `scene/minis.ts` |
 | `src/game/dreams.ts` | 夢境營業日的三個夢；夢裡的客人在 `scene/dreamers.ts`，店外的樣子在 `scene/dreamland.ts` |
@@ -89,7 +94,7 @@ npm run dev
 | `src/game/beans.ts` | 咖啡豆的產地、價格和加成，指定豆子的客人（咖啡控）的規則 |
 | `src/game/brand.ts`、`scene/brand.ts` | 店名、招牌、杯子圖案和品牌色的目錄；招牌和杯子圖案的模型 |
 | `src/game/social.ts` | 社群：照片分數、按讚、新追蹤、追蹤對來客的影響、網紅出現的門檻 |
-| `src/game/party.ts` | 包場派對：哪天有人預約、要的餐點、指定家具風格和報酬 |
+| `src/game/party.ts` | 包場派對：要的餐點、指定家具風格和報酬 |
 | `src/game/tracks.ts` | 背景音樂的目錄、價格和效果，點歌的機率和小費；曲子本身在 `sound.ts` 的 `GROOVES` |
 | `src/game/trophies.ts` | 成就的目錄、獎勵和累計紀錄（做了幾份、拉花幾次、最高營收等） |
 | `src/artgame.ts` | 拉花（按住再放開）和擺盤（指針停在中間）小遊戲；加的小費算法在 `sim.ts` 的 `flair` |

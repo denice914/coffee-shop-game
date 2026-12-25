@@ -1,14 +1,13 @@
-// 旅行商人：每週第三天來店外擺攤，打烊後可以買。賣的是平常家具商店沒有的家具和配件。
+// 旅行商人：每週來店外擺攤一次（哪一天在 almanac.ts），打烊後可以買。賣的是平常家具商店沒有的家具和配件。
 // 沒買到的會照順序再輪回來，買過的就換別的。外形在 scene/merchant.ts、scene/trader-goods.ts、scene/trader-wear.ts。
-import { SEASON_DAYS } from './calendar.ts';
+import { happeningOn, timesBefore } from './almanac.ts';
 import { TRADER_KINDS, type TraderKind } from './furniture.ts';
 import { TRADER_WEAR_IDS, type AccessoryId } from './outfits.ts';
 
-const FIRST = 3;
 /** 一次帶幾件家具、幾件配件 */
 const BRING = { kinds: 4, wear: 2 };
 
-export const isTraderDay = (day: number): boolean => day >= FIRST && day % SEASON_DAYS === FIRST;
+export const isTraderDay = (day: number): boolean => happeningOn(day) === 'trader';
 
 /** 這一趟帶來的東西；day 是來擺攤的那一天 */
 export interface Stall {
@@ -33,7 +32,7 @@ function rotate<T>(list: readonly T[], from: number, count: number, owned: (id: 
 }
 
 export function stallOn(day: number, hasKind: (kind: TraderKind) => boolean, hasWear: (id: AccessoryId) => boolean): Stall {
-  const visit = Math.floor((day - FIRST) / SEASON_DAYS);
+  const visit = timesBefore('trader', day);
   return {
     day,
     kinds: rotate(KIND_ORDER, visit * BRING.kinds, BRING.kinds, hasKind),

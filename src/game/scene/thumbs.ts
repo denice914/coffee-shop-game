@@ -22,6 +22,7 @@ import { TERRACES, buildTerrace } from './terrace.ts';
 import type { Cake, CakeBase, CreamId, TopperId, ToppingId } from '../cakes.ts';
 import { baseSample, cakeShape, creamSample, topperShape, toppingShape } from './cake.ts';
 import { SHARED, Shape, glaze, type Vec } from './shape.ts';
+import { machined } from './stuff.ts';
 import { BRAND_COLORS, type Brand, type CupId } from '../brand.ts';
 import { brandSign } from './brand.ts';
 import type { WareId } from '../ware.ts';
@@ -124,10 +125,10 @@ export function photoOfMachine(machine: MachineId, gear?: GearId): string {
   let photo = photos.get(key);
   if (!photo) {
     const { shape, part, glow, height } = machineModel(machine, gear && { [machine]: gear });
-    const group = new THREE.Group().add(shape().mesh());
+    const group = new THREE.Group().add(machined(shape()));
     const moving = part();
     if (!moving.shape.empty) {
-      const mesh = moving.shape.mesh();
+      const mesh = machined(moving.shape);
       mesh.position.set(...moving.pivot);
       group.add(mesh);
     }

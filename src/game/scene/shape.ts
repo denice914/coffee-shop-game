@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { solidMaterial } from './finish.ts';
+import type { Made } from './stuff.ts';
 
 export type Vec = [number, number, number];
 
@@ -40,16 +41,18 @@ export const cuts = (count: number, least = 6): number => (rough ? Math.min(coun
 export class Shape {
   protected readonly parts: THREE.BufferGeometry[] = [];
 
-  add(geometry: THREE.BufferGeometry, color: string, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1] }: Place = {}): this {
+  add(geometry: THREE.BufferGeometry, color: string, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1] }: Place = {}, form: Made['form'] = 'other', size: Made['size'] = [1, 1, 1], soft = 0): this {
     const part = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     this.sew(part, geometry);
     part.deleteAttribute('uv');
     part.applyMatrix4(matrix(at, rot, scale));
-    const { r, g, b } = new THREE.Color(color);
+    const paint = new THREE.Color(color);
+    const { r, g, b } = paint;
     const count = part.attributes.position!.count;
     const colors = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) colors.set([r, g, b], i * 3);
     part.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    part.userData.made = { form, color: `#${paint.getHexString()}`, size, soft } satisfies Made;
     this.parts.push(part);
     return this;
   }
@@ -85,21 +88,21 @@ export class Shape {
   box(w: number, h: number, d: number, color: string, place: Place = {}, radius = 0.04): this {
     const r = rough ? 0 : Math.min(radius, Math.min(w, h, d) * 0.49);
     const g = r <= (fine ? 0.008 : 0.02) ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, r < 0.06 ? 1 : 2, r);
-    return this.add(g.translate(0, h / 2, 0), color, place);
+    return this.add(g.translate(0, h / 2, 0), color, place, 'box', [w, h, d], radius);
   }
 
   /** 橢圓球；at 是中心。 */
   ball(rx: number, ry: number, rz: number, color: string, place: Place = {}, detail = 14): this {
-    return this.add(new THREE.SphereGeometry(1, cuts(detail, 5), Math.ceil(cuts(detail) * 0.65)), color, { ...place, scale: [rx, ry, rz] });
+    return this.add(new THREE.SphereGeometry(1, cuts(detail, 5), Math.ceil(cuts(detail) * 0.65)), color, { ...place, scale: [rx, ry, rz] }, 'ball', [rx * 2, ry * 2, rz * 2]);
   }
 
   /** 圓柱或圓台；at 是底面中心。 */
   tube(top: number, bottom: number, h: number, color: string, place: Place = {}, segments = 16): this {
-    return this.add(new THREE.CylinderGeometry(top, bottom, h, cuts(fine && segments === 16 && !rough ? 28 : segments)).translate(0, h / 2, 0), color, place);
+    return this.add(new THREE.CylinderGeometry(top, bottom, h, cuts(fine && segments === 16 && !rough ? 28 : segments)).translate(0, h / 2, 0), color, place, 'tube', [Math.max(top, bottom) * 2, h, Math.max(top, bottom) * 2]);
   }
 
   ring(radius: number, thickness: number, color: string, place: Place = {}, arc = Math.PI * 2): this {
-    return this.add(new THREE.TorusGeometry(radius, thickness, cuts(8, 4), cuts(24, 12), arc), color, place);
+    return this.add(new THREE.TorusGeometry(radius, thickness, cuts(8, 4), cuts(24, 12), arc), color, place, 'ring', [radius * 2, radius * 2, thickness * 2]);
   }
 
   /** 把另一個 Shape 整組放進來，保留原本顏色。 */
@@ -135,6 +138,15 @@ export class Shape {
       }
     }
     return [min, max];
+  }
+
+  get pieces(): readonly THREE.BufferGeometry[] {
+    return this.parts;
+  }
+
+  /** 直接收下別的 Shape 的一個零件 */
+  take(part: THREE.BufferGeometry): void {
+    this.parts.push(part);
   }
 
   get empty(): boolean {
@@ -183,8 +195,10 @@ export const solid = solidMaterial();
 /** 餐點和寵物的眼睛；寵物的毛 */
 export const glaze = solidMaterial('glaze');
 export const fur = solidMaterial('fur');
+/** 家具上看得透的玻璃 */
+export const glass = solidMaterial('glass');
 /** 大家共用的材質，丟掉模型時不能一起丟 */
-export const SHARED: ReadonlySet<unknown> = new Set([solid, glaze, fur]);
+export const SHARED: ReadonlySet<unknown> = new Set([solid, glaze, fur, glass]);
 
 export function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');

@@ -1,5 +1,6 @@
 // 包場和派對預約：偶爾有人想借店裡辦派對，要準備指定的餐點，還要擺出指定風格的家具。
 // 打烊後在手帳裡接下預約，隔天營業時把派對餐點放進垃圾桶旁的箱子，湊齊就有一大筆收入。
+import { happeningOn } from './almanac.ts';
 import { MENU, menuOf, type ItemId } from './menu.ts';
 import { STYLES, STYLE_IDS, type StyleId } from './furniture.ts';
 
@@ -33,9 +34,6 @@ const EVENTS: [string, string][] = [
 ];
 const HOSTS = ['陳先生', '小美', '王老師', '阿哲', '莉莉', '張太太', '小雨', '大熊'];
 
-/** 第幾天起有人來預約，之後每幾天一次 */
-export const PARTY_FROM = 6;
-export const PARTY_EVERY = 3;
 /** 布置達標多給幾成、沒達標只拿幾成 */
 export const DECOR_BONUS = 1.3;
 export const DECOR_SHORT = 0.6;
@@ -56,7 +54,7 @@ function hash(n: number): number {
  * 一樣的輸入永遠得到一樣的預約。
  */
 export function partyOn(day: number, ownedStyles: StyleId[]): PartyOffer | null {
-  if (day < PARTY_FROM || (day - PARTY_FROM) % PARTY_EVERY !== 0) return null;
+  if (happeningOn(day) !== 'party') return null;
   const r = (k: number) => hash(day * 31 + k);
   const [icon, event] = EVENTS[Math.floor(r(1) * EVENTS.length)]!;
   const host = HOSTS[Math.floor(r(2) * HOSTS.length)]!;
@@ -71,7 +69,7 @@ export function partyOn(day: number, ownedStyles: StyleId[]): PartyOffer | null 
     { item: desserts[Math.floor(r(6) * desserts.length)]!, count: 2 + Math.floor(r(7) * 2) + Math.floor(day / 20) },
   ];
   const food = lines.reduce((sum, l) => sum + MENU[l.item].price * l.count, 0);
-  return { day, host, icon, event, style, need, lines, reward: Math.round((food * 1.6 + 180) / 10) * 10 };
+  return { day, host, icon, event, style, need, lines, reward: Math.round((food * 1.85 + 210) / 10) * 10 };
 }
 
 export const partyName = (offer: PartyOffer): string => `${offer.icon} ${offer.host}的${offer.event}`;

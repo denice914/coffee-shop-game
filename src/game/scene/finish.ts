@@ -353,32 +353,68 @@ const FUR = `${SUNLIT}
       outgoingLight -= max(outgoingLight - 0.8, 0.0) * 0.45 * vFur;
       #include <opaque_fragment>`;
 
+/** 家具：vStuff 是 stuff.ts 的 STUFF，0 木頭和一般、1 布、2 金屬、3 地毯。貼圖只讀一次，布和木頭看不同的地方 */
 const SOLID = `
       vec3 worldNormal = inverseTransformDirection(normal, viewMatrix);
       vec3 c = diffuseColor.rgb;
       // 木頭的顏色：紅比綠多、綠比藍多，又不會太亮太鮮豔
       float ratio = c.g / max(c.r, 0.01);
       float wood = smoothstep(0.28, 0.38, ratio) * (1.0 - smoothstep(0.62, 0.74, ratio)) * (1.0 - smoothstep(0.55, 0.75, c.b / max(c.g, 0.01))) * (1.0 - smoothstep(0.78, 0.98, c.r)) * smoothstep(0.02, 0.06, c.r);
+      float isCloth = step(0.5, vStuff) - step(1.5, vStuff);
+      float isMetal = step(1.5, vStuff) - step(2.5, vStuff);
+      float isPile = step(2.5, vStuff);
+      float isWoven = isCloth + isPile;
+      vec3 facet = abs(normalize(cross(dFdx(vHere), dFdy(vHere))));
+      vec2 lay = facet.y > 0.62 ? vHere.xz : facet.x > facet.z ? vHere.zy : vHere.xy;
       vec2 along = abs(worldNormal.y) > 0.6 ? vWorld.xz : vec2(vWorld.y, vWorld.x + vWorld.z);
-      float grain = texture2D(uDetail, along * vec2(0.22, 1.15) + vWorld.y * 0.13).g - 0.5;
-      outgoingLight *= 1.0 + grain * 0.42 * wood;
+      vec4 detail = texture2D(uDetail, isWoven > 0.5 ? lay * (isPile > 0.5 ? 0.62 : vStuff > 1.2 ? 2.7 : 1.05) : along * vec2(0.22, 1.15) + vWorld.y * 0.13);
+      outgoingLight *= 1.0 + (detail.g - 0.5) * 0.42 * wood * (1.0 - isMetal) * (1.0 - isWoven);
+      // 布：一格一格的織紋，沒有亮點，邊上一圈絨毛的柔光；地毯的織紋粗一點
+      outgoingLight *= 1.0 + (detail.b - 0.45) * (0.34 * isCloth + 0.46 * isPile);
       outgoingLight *= mix(vec3(0.70, 0.64, 0.72), vec3(1.0), smoothstep(-0.02, 0.32, vWorld.y + step(0.9, worldNormal.y)));
       outgoingLight *= mix(vec3(0.76, 0.68, 0.76), vec3(1.0), smoothstep(-0.9, 0.1, worldNormal.y));
       float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
-      outgoingLight += outgoingLight * rim * 0.4;
+      outgoingLight += outgoingLight * rim * (0.4 + isCloth * 0.9) + vec3(0.09, 0.075, 0.08) * rim * isCloth;
+      // 金屬：像鏡子一樣映出上面亮、中間一道暗、下面有地板的反光，再加一個亮點
+      if (isMetal > 0.5) {
+        vec3 view = normalize(vViewPosition);
+        #if NUM_DIR_LIGHTS > 0
+          vec3 sun = directionalLights[0].direction;
+          float power = clamp(dot(directionalLights[0].color, vec3(0.13)), 0.0, 1.0);
+        #else
+          vec3 sun = view;
+          float power = 0.5;
+        #endif
+        float sky = inverseTransformDirection(reflect(-view, normal), viewMatrix).y;
+        // 平的檯面整片朝上，不要整塊變白；加一點拉絲的紋路
+        float flatTop = smoothstep(0.93, 0.995, worldNormal.y);
+        float mirror = mix(mix(0.62, 1.42, smoothstep(0.05, 0.55, sky)), 0.9 + detail.g * 0.26, flatTop) + 0.4 * (1.0 - smoothstep(0.0, 0.5, abs(sky + 0.55)));
+        float spot = saturate(dot(normal, normalize(normalize(sun + vec3(0.0, 0.0, uFront)) + view)));
+        outgoingLight = outgoingLight * mirror + mix(c, vec3(1.0), 0.55) * power * (pow(spot, 70.0) * 0.95 + pow(spot, 12.0) * 0.16);
+      }
       #include <opaque_fragment>`;
 
-export type Look = 'solid' | 'glaze' | 'fur';
+/** 玻璃：正面看得透，邊緣比較實，加一點天光和亮點 */
+const GLASS = `${SUNLIT}
+      float edge = pow(1.0 - facing, 2.0);
+      float sky = inverseTransformDirection(reflect(-view, normal), viewMatrix).y;
+      outgoingLight = outgoingLight * 0.9 + vec3(0.95, 0.99, 1.0) * power * (edge * 0.35 + smoothstep(0.45, 0.62, sky) * (1.0 - smoothstep(0.78, 0.9, sky)) * 0.22 + pow(spot, 80.0));
+      diffuseColor.a = clamp(0.3 + edge * 0.6 + pow(spot, 80.0), 0.0, 0.95);
+      #include <opaque_fragment>`;
+
+export type Look = 'solid' | 'glaze' | 'fur' | 'glass';
 /** 家具和店面共用的材質：木頭加木紋，朝下和貼近地面的地方暗一點，輪廓邊柔一點。eaten 是給正在吃的餐點用的 */
 export function solidMaterial(look: Look = 'solid', eaten?: Eaten): THREE.Material {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: look === 'fur' ? 0.95 : 0.62, metalness: 0, ...(eaten && { side: THREE.DoubleSide }) });
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: look === 'fur' ? 0.95 : look === 'glass' ? 0.2 : 0.62, metalness: 0, ...(look === 'glass' && { transparent: true, depthWrite: false }), ...(eaten && { side: THREE.DoubleSide }) });
   material.onBeforeCompile = (shader: Shader) => {
     shader.uniforms.uDetail = DETAIL;
     shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'varying vec3 vWorld;\nvoid main() {\n vWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
-    if (look !== 'solid') shader.vertexShader = insert(shader.vertexShader, 'void main() {', `varying vec3 vHere;${look === 'fur' ? '\nattribute float fur;\nvarying float vFur;\nvarying vec3 vGrow;' : ''}\nvoid main() {\n vHere = position;${look === 'fur' ? '\n vFur = fur; vGrow = normal;' : ''}`);
+    if (look === 'solid') shader.vertexShader = insert(shader.vertexShader, 'void main() {', 'attribute float stuff;\nvarying float vStuff;\nvarying vec3 vHere;\nvoid main() {\n vHere = position; vStuff = stuff;');
+    else shader.vertexShader = insert(shader.vertexShader, 'void main() {', `varying vec3 vHere;${look === 'fur' ? '\nattribute float fur;\nvarying float vFur;\nvarying vec3 vGrow;' : ''}\nvoid main() {\n vHere = position;${look === 'fur' ? '\n vFur = fur; vGrow = normal;' : ''}`);
     let out = insert(shader.fragmentShader, 'void main() {', 'uniform sampler2D uDetail;\nvarying vec3 vWorld;\nvoid main() {');
-    if (look !== 'solid') {
-      shader.uniforms.uFront = FRONT;
+    shader.uniforms.uFront = FRONT;
+    if (look === 'solid') out = insert(out, 'void main() {', 'uniform float uFront;\nvarying float vStuff;\nvarying vec3 vHere;\nvoid main() {');
+    else {
       out = insert(out, 'void main() {', `uniform float uFront;\nvarying vec3 vHere;${look === 'fur' ? '\nvarying float vFur;\nvarying vec3 vGrow;' : ''}${NOISE}\nvoid main() {`);
     }
     if (eaten) {
@@ -387,7 +423,7 @@ export function solidMaterial(look: Look = 'solid', eaten?: Eaten): THREE.Materi
       out = insert(out, 'void main() {', 'uniform vec4 uHow;\nuniform vec3 uFrom;\nvarying float vFood;\nvoid main() {');
       out = insert(out, '#include <color_fragment>', `#include <color_fragment>${BITES}`);
     }
-    out = insert(out, '#include <opaque_fragment>', { solid: SOLID, glaze: GLAZE, fur: FUR }[look]);
+    out = insert(out, '#include <opaque_fragment>', { solid: SOLID, glaze: GLAZE, fur: FUR, glass: GLASS }[look]);
     shader.fragmentShader = out;
   };
   material.customProgramCacheKey = () => (eaten ? `${look}-eaten` : look);

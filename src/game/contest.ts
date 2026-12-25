@@ -1,13 +1,14 @@
 // 每週比賽：每 7 天打烊後，輪流辦咖啡飲品大賽和甜點評比。挑一道參賽、做拉花或擺盤，
 // 三位評審各給 10 分。得獎拿獎金，獎盃擺在店裡，路過的人更願意進來。
 
+import { happeningOn } from './almanac.ts';
 import { MENU, isTaught, itemsFor, type ItemId, type StationId } from './menu.ts';
 import { BEANS, isCoffee, type BeanId } from './beans.ts';
 
+/** 一週一次，用來算第幾週；哪一天在 almanac.ts */
 export const CONTEST_EVERY = 7;
 /** 第幾天打烊後有比賽 */
-export const isContestDay = (day: number): boolean => day >= CONTEST_EVERY && day % CONTEST_EVERY === 0;
-export const nextContestDay = (day: number): number => Math.max(CONTEST_EVERY, Math.ceil(day / CONTEST_EVERY) * CONTEST_EVERY);
+export const isContestDay = (day: number): boolean => happeningOn(day) === 'contest';
 
 export const CONTESTS: Record<StationId, { name: string; icon: string }> = {
   drink: { name: '咖啡飲品大賽', icon: '☕' },

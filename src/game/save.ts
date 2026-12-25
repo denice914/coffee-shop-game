@@ -1,7 +1,7 @@
 // 單人模式的存檔。多人的店之後會用另一個 key，兩邊分開計算。
 import type { Plans } from './arranger.ts';
 import { DECOR_IDS, STYLE_DECOR_IDS, ownsDecor, type DecorId, type StyleDecorId } from './decors.ts';
-import { KINDS } from './furniture.ts';
+import { KINDS, type SaleKind } from './furniture.ts';
 import { GOODS, GOODS_IDS, MOST_STOCK, PRICE_STEP, highestPrice, type GoodsId } from './goods.ts';
 import { KITCHEN, repairItems, roomOf, spreadItems, type Item } from './layout.ts';
 import { MOST_PANTRY, PREP_IDS, RAW_IDS, STARTER, type Pantry } from './kitchen.ts';
@@ -27,6 +27,7 @@ import type { PartyOffer } from './party.ts';
 import { NO_CAPSULES, checkCapsules, type CapsuleSave } from './capsules.ts';
 import { DREAM_IDS, type DreamSave } from './dreams.ts';
 import { isPace, type Pace } from './pace.ts';
+import { checkDuties, type Duties } from './duties.ts';
 import type { Fresh } from './scene/admire.ts';
 import { THEME_IDS, type ThemeId, type ThemeSave } from './themes.ts';
 import { FREE_WARES, WARE_IDS, type WareId } from './ware.ts';
@@ -142,6 +143,10 @@ export interface Save {
   trader: Stall | null;
   /** 營業的步調；沒寫就是一般 */
   pace?: Pace;
+  /** 收藏的家具 */
+  liked?: SaleKind[];
+  /** 指派給店員的工作；沒寫就照原本的 */
+  duties?: Duties;
   /** 昨晚新買的家具和換的場景，day 是開店後第一次亮相的那天 */
   fresh?: Fresh & { day: number };
   /** 最近一次（或明天）的變裝日，和辦過哪些主題 */
@@ -446,6 +451,8 @@ export function parseSave(text: string): Save | null {
       party: checkParty(data.party),
       trader: checkStall(data.trader),
       ...(isPace(data.pace) && { pace: data.pace }),
+      ...(data.duties && { duties: checkDuties(data.duties) }),
+      ...(Array.isArray(data.liked) && { liked: [...new Set(data.liked)].filter((kind) => Object.hasOwn(KINDS, kind) && KINDS[kind].sale !== undefined) }),
       ...(isCount(data.fresh?.day) && Array.isArray(data.fresh.kinds) && { fresh: { day: data.fresh.day, kinds: data.fresh.kinds.filter((kind) => Object.hasOwn(KINDS, kind)), decor: data.fresh.decor === true } }),
       theme: checkTheme(data.theme),
       themes: THEME_IDS.filter((id) => Array.isArray(data.themes) && data.themes.includes(id)),

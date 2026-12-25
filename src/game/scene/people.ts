@@ -23,6 +23,7 @@ import { FACE_RECIPES, IRIS_CELL, reshape, repaint } from './faces.ts';
 import { WIG_STYLES, hairMap, wigGeometry } from './wigs.ts';
 import { FoodSpot } from './food.ts';
 import { smooth, type Bite } from './meal.ts';
+import type { Savour } from './savour.ts';
 import type { ChoreId } from './chores.ts';
 import { Toolbelt } from './toolbelt.ts';
 import type { ItemId } from '../menu.ts';
@@ -30,7 +31,7 @@ import { fabricOf } from './fabrics.ts';
 import { personMaterial, type Fabric, type Finish } from './finish.ts';
 import { Shape, paint, solid } from './shape.ts';
 
-export type Mood = 'calm' | 'smile' | 'happy' | 'wow' | 'wink' | 'worried' | 'sad' | 'angry' | 'love' | 'shy' | 'sleepy' | 'cry' | 'laugh' | 'smug' | 'pout';
+export type Mood = 'calm' | 'smile' | 'happy' | 'wow' | 'wink' | 'worried' | 'sad' | 'angry' | 'love' | 'shy' | 'sleepy' | 'cry' | 'laugh' | 'smug' | 'pout' | 'sour';
 /** 手上的動作；bow 以下是互動用的表情動作 */
 export type Act =
   | 'wave' | 'work' | 'carry' | 'cheer' | 'think' | 'pat' | 'dance'
@@ -56,6 +57,7 @@ const FACES: Record<Mood, Face> = {
   laugh: { joy: 1 },
   smug: { fun: 0.75, angry: 0.4 },
   pout: { angry: 0.55, sorrow: 0.5 },
+  sour: { blink: 1, sorrow: 0.75 },
 };
 /** 臉紅、掉眼淚的表情 */
 const BLUSH: Partial<Record<Mood, number>> = { love: 1, shy: 1, laugh: 0.5, happy: 0.35, smug: 0.3 };
@@ -63,9 +65,12 @@ const TEARS: Partial<Record<Mood, boolean>> = { cry: true };
 /** 嘴巴一直張合的表情 */
 const CHATTY: Partial<Record<Mood, number>> = { laugh: 0.85 };
 /** 眼睛本來就閉著或瞇著，不用眨眼 */
-const NO_BLINK: Mood[] = ['happy', 'wink', 'wow', 'love', 'sleepy', 'cry', 'laugh'];
+const NO_BLINK: Mood[] = ['happy', 'wink', 'wow', 'love', 'sleepy', 'cry', 'laugh', 'sour'];
 /** 坐著不能跳、不能轉圈：換成坐著也做得到的動作 */
 const SEATED: Partial<Record<Act, Act>> = { jump: 'cheer', spin: 'clap', stomp: 'shrug', bow: 'nod' };
+/** 換動作時要順順接過去的關節 */
+const between = new THREE.Quaternion();
+const LIMBS = ['spine', 'head', 'leftUpperArm', 'leftLowerArm', 'rightUpperArm', 'rightLowerArm', 'leftUpperLeg', 'leftLowerLeg', 'rightUpperLeg', 'rightLowerLeg'];
 /** 沒事的時候偶爾換一下表情 */
 const IDLE_FACES: Mood[] = ['smile', 'calm', 'wink', 'calm', 'smile', 'wow', 'calm'];
 
@@ -871,6 +876,8 @@ export interface Pose {
   since?: number;
   /** 正在吃的這一口 */
   meal?: Bite | null;
+  /** 吃了第一口，正在回味哪一道 */
+  savour?: Savour | null | undefined;
   /** 正在看的地方（店裡的座標，y 是高度）；頭和眼珠會轉過去 */
   look?: Sight | null;
   /** 正在做的事（磨豆、打蛋、端烤盤……）和做了幾秒 */
@@ -1163,7 +1170,9 @@ export class Person extends THREE.Group {
   /** 慢慢轉向 */
   turn(goal: number, dt: number): void {
     const turn = Math.atan2(Math.sin(goal - this.rotation.y), Math.cos(goal - this.rotation.y));
-    this.rotation.y += turn * Math.min(1, dt * 12);
+    // 轉大彎時有個最快的速度，不會一格就轉到背後
+    const most = dt * 11;
+    this.rotation.y += Math.max(-most, Math.min(most, turn * Math.min(1, dt * 12)));
   }
 
   /** 手上端著的餐點，下面有托盤 */
@@ -1239,15 +1248,60 @@ export class Person extends THREE.Group {
     bite.visible = p > 0.24 && p < 0.58;
   }
 
+  /** 手上的工具和臉上的小東西；第一次要用才做 */
+  private get kit(): Toolbelt {
+    return (this.belt ??= new Toolbelt(this.bones, this.joints, this.cheeks ? [0, this.cheeks.position.y, this.cheeks.position.z] : [0, 0.15, 0.2]));
+  }
+
   animate(time: number, pose: Pose): void {
+    const dt = Math.min(0.1, Math.max(0, time - this.last));
+    this.stride(dt);
     this.pose(time, pose);
     if (!this.mesh) return;
-    this.dine(pose.meal ?? null);
-    const { gesture } = pose;
-    if (gesture && !pose.walking) (this.belt ??= new Toolbelt(this.bones, this.joints))[gesture.kind](gesture.t, gesture.seconds, gesture.aim);
-    else if (pose.chore && !pose.walking && !pose.sitting) (this.belt ??= new Toolbelt(this.bones, this.joints)).work(pose.chore.id, pose.chore.t);
+    const { gesture, savour } = pose;
+    this.dine(savour ? null : (pose.meal ?? null));
+    if (gesture && !pose.walking) this.kit[gesture.kind](gesture.t, gesture.seconds, gesture.aim);
+    else if (savour && !pose.walking) this.body.position.y += this.kit.savour(savour);
+    else if (pose.chore && !pose.walking && !pose.sitting) this.kit.work(pose.chore.id, pose.chore.t);
     else this.belt?.hide();
+    this.settle(time, pose);
   }
+
+  /** 腳步跟著真的走了多遠，走得慢步子就小，不會在地上滑 */
+  private stride(dt: number): void {
+    const { x, z } = this.position;
+    const moved = Math.hypot(x - this.stood.x, z - this.stood.z);
+    this.stood = { x, z };
+    if (dt <= 0 || moved > 1.5) return;
+    this.pace += (moved / dt - this.pace) * Math.min(1, dt * 14);
+    this.gait += dt * (4.5 + Math.min(8, this.pace) * 1.55);
+  }
+  private stood = { x: 0, z: 0 };
+  private pace = 0;
+  private gait = Math.random() * 6;
+
+  /** 換動作的時候，從剛才的姿勢順順地變過去：起步、停下、坐下、站起來都不會一下子跳掉 */
+  private settle(time: number, { walking, sitting, act, chore, gesture, savour, meal }: Pose): void {
+    const parts = (this.limbs ??= LIMBS.flatMap((name) => this.bones[name] ?? []));
+    const key = `${walking === true}|${sitting === true}|${act}|${chore?.id}|${gesture?.kind}|${savour?.item}|${meal?.how}`;
+    if (key !== this.stance.key) {
+      const seated = sitting === true;
+      this.stance = { key, from: time, seconds: seated !== this.stance.seated ? 0.32 : 0.18, seated, was: this.shown, height: this.level };
+    }
+    const { from, seconds, was, height } = this.stance;
+    const k = ease((time - from) / seconds);
+    if (was.length > 0 && k < 1) {
+      parts.forEach((bone, i) => bone.quaternion.copy(between.copy(was[i]!).slerp(bone.quaternion, k)));
+      this.body.position.y = height + (this.body.position.y - height) * k;
+    }
+    this.shown = parts.map((bone, i) => (this.shown[i] && this.shown !== was ? this.shown[i]! : new THREE.Quaternion()).copy(bone.quaternion));
+    this.level = this.body.position.y;
+  }
+  private limbs: THREE.Bone[] | null = null;
+  private stance: { key: string; from: number; seconds: number; seated: boolean; was: THREE.Quaternion[]; height: number } = { key: '', from: -9, seconds: 0.18, seated: false, was: [], height: 0 };
+  /** 上一格畫出來的姿勢 */
+  private shown: THREE.Quaternion[] = [];
+  private level = 0;
 
   private pose(time: number, pose: Pose): void {
     const { mesh, bones } = this;
@@ -1260,8 +1314,9 @@ export class Person extends THREE.Group {
     }
     const act = sitting && pose.act && SEATED[pose.act] ? SEATED[pose.act] : pose.act;
     const since = pose.since ?? t;
-    const step = Math.sin(t * 10);
-    const swing = pose.walking ? step * 0.6 : 0;
+    const step = Math.sin(this.gait);
+    // 走得快步子大一點
+    const swing = pose.walking ? step * Math.min(0.72, 0.34 + this.pace * 0.075) : 0;
     const beat = Math.sin(t * 7);
     // 跳：每 0.62 秒一下，先蹲再跳起來
     const cycle = (since % 0.62) / 0.62;
@@ -1455,7 +1510,7 @@ export class Person extends THREE.Group {
     const leanBy: Partial<Record<Act, number>> = {
       pat: 0.4, work: 0.1, bow: 0.75 * bow, cry: 0.14, shy: 0.06, stretch: -0.16, gasp: -0.14 * (since < 0.6 ? 1 : 0.6), proud: -0.1, stomp: 0.1, jump: -0.06 * up + 0.12 * crouch,
     };
-    const lean = (act && leanBy[act]) ?? Math.sin(t * 2) * 0.012;
+    const lean = pose.walking ? Math.min(0.14, this.pace * 0.02) + ((act && leanBy[act]) ?? 0) : ((act && leanBy[act]) ?? Math.sin(t * 2) * 0.012);
     const tilt =
       pose.walking ? step * 0.03
       : act === 'dance' ? beat * 0.09

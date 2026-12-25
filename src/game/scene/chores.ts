@@ -3,13 +3,14 @@
 import { MACHINES, NEEDS, type MachineId } from '../kitchen.ts';
 import { MENU, type ItemId } from '../menu.ts';
 import { smooth } from './meal.ts';
+import type { TidbitId } from './savour.ts';
 import { Shape } from './shape.ts';
 
 /** 位置都用站直時的身體座標：腳底是 0，x 正的是人物的左邊，z 正的是前面。肩膀高 0.8、手最多伸到前面 0.3 */
 type V = readonly [number, number, number];
 
 export interface Thing {
-  id: ToolId;
+  id: ToolId | TidbitId;
   at: V;
   rot?: V;
   scale?: number | V;

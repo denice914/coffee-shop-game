@@ -14,6 +14,7 @@ import { SIDE_ANGLE, SIDE_STEP, collectChore, counterChore, startChore, type Cho
 import { Person, type Act, type Mood } from './people.ts';
 import { EMOTES, REPLY_RANGE, pickReply, type EmoteId } from '../emotes.ts';
 import { Pet, type PetMood } from './pets.ts';
+import { TOOLS } from '../duties.ts';
 
 export type StaffId = StationId | 'helper';
 
@@ -47,9 +48,6 @@ interface Staff extends Body {
   /** 自動製作時去廚房的機器備料：去程、做事、回程 */
   trip: { at: Point; chore: ChoreId; work: number; back: boolean } | null;
 }
-
-/** 咖啡師和甜點師各自用哪些機器 */
-const TOOLS: Record<StationId, MachineId[]> = { drink: ['roaster', 'grinder', 'kettle', 'pot'], dessert: ['mixer', 'oven', 'steamer', 'fryer'] };
 
 interface PetBody extends Body {
   id: PetId;
@@ -459,6 +457,17 @@ export class Crew {
   /** 已經看過的新餐點，同一份只跑一趟廚房 */
   private readonly started = new WeakSet<Slot>();
 
+  /** 被派去備料的人正在顧哪一台 */
+  private readonly tending: Partial<Record<StationId, MachineId | undefined>> = {};
+
+  /** 跑去一台機器前做事，做完再回吧台 */
+  private headTo(s: Staff, tool: MachineId, chore: ChoreId, work: number): void {
+    const { x, y } = atMachine(machineAt(this.layout!, tool));
+    const at = { x: x + SIDE_STEP, y };
+    s.trip = { at, chore, work, back: false };
+    s.path = findPath(this.layout!.nav, s, [at]);
+  }
+
   /** 擴建後店員整份自動做：有新的一份開始做，就先跑去廚房的機器前做一下再回來。回傳 true 代表正在跑這一趟。 */
   private kitchenTrip(s: Staff, state: GameState, dt: number): boolean {
     if (s.id === 'helper' || !s.home || !this.layout || state.phase !== 'open') return false;
@@ -467,16 +476,18 @@ export class Crew {
       const fresh = state.stations[id].filter((slot): slot is Slot => slot !== null && slot.left > 0 && !this.started.has(slot));
       for (const slot of fresh) this.started.add(slot);
       const all = TOOLS[id].filter((m) => machinesOn(state.menuDay).includes(m));
-      if (fresh.length > 0 && all.length > 0) {
+      // 被派去備料：剛開的那台就是要去的地方
+      const mine = all.find((m) => state.machines[m]?.by === id && state.machines[m]!.left > 0);
+      if (mine !== this.tending[id]) {
+        this.tending[id] = mine;
+        if (mine) this.headTo(s, mine, startChore(mine), random(2, 3));
+      } else if (fresh.length > 0 && all.length > 0) {
         // 做這道餐點真的會用到的機器優先
         const right = all.filter((m) => fresh.some((slot) => machinesFor(slot.item).includes(m)));
         const tools = right.length > 0 ? right : all;
         const tool = pick(tools);
-        const { x, y } = atMachine(machineAt(this.layout, tool));
-        const at = { x: x + SIDE_STEP, y };
         const recipe = pick(recipesOn(tool, state.menuDay));
-        s.trip = { at, chore: Math.random() < 0.5 ? startChore(tool) : collectChore(tool, recipe), work: random(1.6, 2.4), back: false };
-        s.path = findPath(this.layout.nav, s, [at]);
+        this.headTo(s, tool, Math.random() < 0.5 ? startChore(tool) : collectChore(tool, recipe), random(1.6, 2.4));
       }
     }
     const trip = s.trip;

@@ -32,6 +32,7 @@ import { STUDENT_SWEET, arrivalAt, rushAt } from './clock.ts';
 import { COZY_PATIENCE, COZY_TIP, TASTES, TASTE_CHANCE, TASTE_IDS, nooksOf, type NookId } from './nooks.ts';
 import { RANK_TIP } from './ranks.ts';
 import { PACES, type Pace } from './pace.ts';
+import { PLAIN_DUTIES, TOOLS, nextPrep, type Duties } from './duties.ts';
 import type { Fresh } from './scene/admire.ts';
 import { NOTHING, type Helped } from './teamwork.ts';
 import { EASY_WISHES, WISHES, WISH_WORK, WISH_CHANCE, WISH_DELAY, WISH_IDS, WISH_PATIENCE, WISH_SECONDS, WISH_TIP, type Wish, type WishId } from './wishes.ts';
@@ -147,6 +148,8 @@ export interface Job {
   total: number;
   /** 做好之後放了幾秒 */
   over: number;
+  /** 咖啡師或甜點師開的：做好會自己收 */
+  by?: StationId;
 }
 
 export interface DayStats {
@@ -243,6 +246,8 @@ export interface GameState {
   cheer: number;
   /** 營業的步調；換了馬上有用 */
   pace: Pace;
+  /** 每位店員先做什麼 */
+  duties: Duties;
   fresh: Fresh;
   /** 雙人模式：每位玩家今天幫了什麼、兩人接力了幾次 */
   helped: Record<string, Helped>;
@@ -322,6 +327,7 @@ export interface DayExtras {
   /** 今天的包場派對；布置達標時報酬已經算進去 */
   party?: PartyOffer | null;
   pace?: Pace | undefined;
+  duties?: Duties | undefined;
   /** 昨晚新買的東西，客人今天會特別注意 */
   fresh?: Fresh | undefined;
   theme?: ThemeId | null;
@@ -422,6 +428,7 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     cheer: 0,
     stats: { sales: 0, tips: 0, served: 0, lost: 0, goods: 0, sold: 0, made: 0, prepped: 0, arts: 0, orders: 0, shipped: 0, bonus: 0, regulars: 0, party: 0, requests: 0, story: 0, followers: 0, coffee: 0, fans: 0, wishes: 0, cozy: 0, fixed: 0, incident: 0, cake: 0 },
     pace: extras.pace ?? 'normal',
+    duties: { ...PLAIN_DUTIES, ...extras.duties },
     fresh: extras.fresh ?? { kinds: [], decor: false },
     helped: Object.fromEntries(playerIds.map((id) => [id, { ...NOTHING }])),
     relays: 0,
@@ -603,6 +610,7 @@ export function step(state: GameState, dt: number): GameEvent[] {
   }
   stepMachines(state, dt * power, events);
   autoCook(state, events);
+  counterPrep(state, events);
   for (const player of state.players) {
     if (player.id === HELPER) planHelper(state, player);
     stepPlayer(state, player, dt, events);
@@ -623,6 +631,7 @@ export function step(state: GameState, dt: number): GameEvent[] {
 function autoCook(state: GameState, events: GameEvent[]): void {
   const layout = layoutOf(state.shop);
   for (const id of LEVELS[state.shop.level]!.auto) {
+    if (state.duties[id] === 'prep') continue;
     const slots = state.stations[id];
     const missing = missingItems(state);
     const waiting = state.customers.filter((c) => c.state === 'waiting').sort((a, b) => a.patience - b.patience);
@@ -646,6 +655,32 @@ function autoCook(state: GameState, events: GameEvent[]): void {
       events.push({ kind: 'flair', amount, perfect: false, ...at });
     }
   }
+}
+
+/** 被派去備料的咖啡師和甜點師：一次顧一台，做好就收；玩家放著快冒煙的也順手收起來 */
+function counterPrep(state: GameState, events: GameEvent[]): void {
+  if (isBlackout(state)) return;
+  const layout = layoutOf(state.shop);
+  for (const id of LEVELS[state.shop.level]!.auto) {
+    if (state.duties[id] !== 'prep') continue;
+    const mine = TOOLS[id];
+    for (const machine of mine) {
+      const job = state.machines[machine];
+      if (!job || job.left > 0 || isBurnt(machine, job)) continue;
+      if (job.by === id || job.over > SAFE_SECONDS - 3) collectJob(state, machine, { x: machineAt(layout, machine), y: 1.3 }, events);
+    }
+    if (mine.some((machine) => state.machines[machine]?.by === id)) continue;
+    const next = nextPrep(state.pantry, state.menuDay, (machine) => state.machines[machine] !== null, mine);
+    if (next) startJob(state, next.machine, next.recipe, id);
+  }
+}
+
+function startJob(state: GameState, machine: MachineId, recipe: number, by?: StationId): void {
+  const { needs, time } = recipeOf(machine, recipe)!;
+  // 店員走過去要一點時間，所以慢一點
+  const total = time * LEVELS[state.shop.level]!.cooking * (by ? WHOLE_SLOWER * state.crew[by].cook : 1);
+  take(state.pantry, needs);
+  state.machines[machine] = { recipe, left: total, total, over: 0, ...(by && { by }) };
 }
 
 /** 機器的時間前進。營業中加熱的機器放太久會焦；打烊後做好就直接收進庫存。 */
@@ -682,15 +717,60 @@ function collectJob(state: GameState, id: MachineId, at: Point, events: GameEven
 
 const namesOf = (ids: StuffId[]) => ids.map((id) => stuffInfo(id).name).join('、');
 
-/** 店員閒著時自己找事做：先幫等最久的客人點單，再收桌。玩家已經要處理的桌子不搶。 */
+/** 有人正要去的機器 */
+const claimed = (state: GameState, machine: MachineId): boolean => state.players.some((p) => p.tasks.some((t) => (t.kind === 'start' || t.kind === 'collect') && t.machine === machine));
+
+/** 店員去廚房備料：做好的先收，再做快用完的 */
+function planPrep(state: GameState): Action | null {
+  if (isBlackout(state)) return null;
+  const done = machinesOn(state.menuDay).filter((id) => state.machines[id] && !state.machines[id]!.by && state.machines[id]!.left <= 0 && !claimed(state, id)).sort((a, b) => state.machines[b]!.over - state.machines[a]!.over)[0];
+  if (done) return { kind: 'collect', machine: done };
+  const next = nextPrep(state.pantry, state.menuDay, (id) => state.machines[id] !== null || claimed(state, id) || LEVELS[state.shop.level]!.auto.some((who) => state.duties[who] === 'prep' && TOOLS[who].includes(id)));
+  return next && { kind: 'start', ...next };
+}
+
+/** 店員端餐：手上有就送去，沒有就去拿等最久的那位要的 */
+function planServe(state: GameState, helper: Player): Action | null {
+  const layout = layoutOf(state.shop);
+  const others = state.players.filter((p) => p.id !== HELPER);
+  const waiting = state.customers.filter((c) => c.state === 'waiting' && !atPatio(state, c)).sort((a, b) => a.patience - b.patience);
+  const goal = waiting.find((c) => deliverable(helper, c).length > 0);
+  if (goal) return { kind: 'table', seat: goal.seat! };
+  const room = helper.hands.length < LEVELS[state.shop.level]!.hands;
+  if (room) {
+    // 其他人手上已經端著的，就不用再拿一份
+    const held = others.flatMap((p) => p.hands);
+    for (const { item, served } of waiting.flatMap((c) => c.order)) {
+      if (served) continue;
+      const had = held.indexOf(item);
+      if (had >= 0) {
+        held.splice(had, 1);
+        continue;
+      }
+      const { station } = MENU[item];
+      const slot = state.stations[station].findIndex((s, i) => s?.item === item && s.left <= 0 && layout.stations[station].slots[i] !== undefined && !others.some((p) => p.tasks.some((t) => t.kind === 'pickup' && t.station === station && t.slot === i)));
+      if (slot >= 0) return { kind: 'pickup', station, slot };
+    }
+  }
+  // 客人走了、沒人要的那份：外送單要就放進箱子，拿滿了才丟掉
+  const { order } = state;
+  if (helper.hands.some((item) => (order && order.done < order.count && order.item === item) || partyNeeds(state.party).includes(item))) return { kind: 'ship' };
+  return room ? null : { kind: 'trash' };
+}
+
+/** 店員閒著時自己找事做：先做指派的，再幫等最久的客人點單、收桌。玩家已經要處理的桌子不搶。 */
 function planHelper(state: GameState, helper: Player): void {
   if (helper.tasks.length > 0) return;
+  const duty = state.duties.helper;
+  const first = duty === 'serve' ? planServe(state, helper) : duty === 'prep' ? planPrep(state) : null;
+  if (first) return void helper.tasks.push(first);
   const jobs = LEVELS[state.shop.level]!.helper;
   const free = (seat: number) => !state.players.some((p) => p.tasks.some((t) => t.kind === 'table' && t.seat === seat));
   const ready = state.customers.filter((c) => c.state === 'ready' && free(c.seat!)).sort((a, b) => a.patience - b.patience)[0];
   const dirty = state.dirty.findIndex((d, seat) => d && free(seat));
-  if (ready && jobs.includes('order')) helper.tasks.push({ kind: 'table', seat: ready.seat! });
-  else if (dirty >= 0 && jobs.includes('clean')) helper.tasks.push({ kind: 'table', seat: dirty });
+  const wipe = dirty >= 0 && jobs.includes('clean');
+  if (ready && jobs.includes('order') && !(wipe && duty === 'clean')) helper.tasks.push({ kind: 'table', seat: ready.seat! });
+  else if (wipe) helper.tasks.push({ kind: 'table', seat: dirty });
 }
 
 function stepPlayer(state: GameState, player: Player, dt: number, events: GameEvent[]): void {
@@ -928,10 +1008,7 @@ function finishTask(state: GameState, player: Player, task: Action, events: Game
       break;
     }
     case 'start': {
-      const { needs, time } = recipeOf(task.machine, task.recipe)!;
-      const total = time * LEVELS[state.shop.level]!.cooking;
-      take(state.pantry, needs);
-      state.machines[task.machine] = { recipe: task.recipe, left: total, total, over: 0 };
+      startJob(state, task.machine, task.recipe);
       break;
     }
     case 'collect':
