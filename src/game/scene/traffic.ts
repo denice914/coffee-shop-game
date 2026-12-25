@@ -2,7 +2,7 @@
 // 外送機車和送貨車也走這裡：叫一聲就開過來，靠邊停好，辦完事再開走。
 import * as THREE from 'three';
 import type { Ride } from './place.ts';
-import { Shape, solid } from './shape.ts';
+import { Shape, many, solid } from './shape.ts';
 import { moving } from './still.ts';
 
 const HALF = Math.PI / 2;
@@ -55,7 +55,7 @@ const GLASS = '#78a9cc';
 const GLASS_DARK = '#5d89ad';
 
 /** 計程車：方方的，車頂有燈箱、車身一排格子 */
-function taxi(): Vehicle {
+export function taxi(): Vehicle {
   const s = bulbs(new Shape(), 1.04, -1.04, 0.42)
     .box(2.1, 0.42, 0.98, '#ffcf33', { at: [0, 0.18, 0] }, 0.14)
     .box(1.2, 0.42, 0.86, '#ffcf33', { at: [-0.1, 0.54, 0] }, 0.14)
@@ -108,7 +108,7 @@ function bus(): Vehicle {
     .box(2.7, 0.09, 0.86, '#fffaf0', { at: [0, 1.13, 0] }, 0.04)
     .box(3.03, 0.3, 0.78, GLASS, { at: [0, 0.72, 0] }, 0.06);
   for (const side of [-1, 1]) for (let i = 0; i < 5; i++) s.box(0.42, 0.3, 0.03, GLASS_DARK, { at: [-1.12 + i * 0.53, 0.72, side * 0.495] }, 0.01);
-  s.box(0.5, 0.62, 0.03, '#fffaf0', { at: [1.0, 0.3, -0.5] }, 0.02).box(0.36, 0.5, 0.034, GLASS, { at: [1.0, 0.36, -0.502] }, 0.02);
+  s.box(0.5, 0.62, 0.03, '#fffaf0', { at: [1.0, 0.3, 0.5] }, 0.02).box(0.36, 0.5, 0.034, GLASS, { at: [1.0, 0.36, 0.502] }, 0.02);
   for (const x of [-0.9, 0.9]) s.box(0.7, 0.05, 0.5, '#ffb52e', { at: [x, 1.2, 0] }, 0.02);
   return vehicle(s, [-0.95, 0.95], { half: 1.52, out: 0.45, radius: 0.23 });
 }
@@ -192,6 +192,8 @@ interface Car {
   cruise: number;
   /** 往路邊靠多少 */
   aside: number;
+  /** 腳踏車一路靠邊騎，其他車子從旁邊過去 */
+  slim: boolean;
   ride: Trip | null;
 }
 
@@ -205,6 +207,9 @@ class Trip implements Ride {
   leave(): void {
     this.leaving = true;
   }
+  release(): void {
+    this.gone = true;
+  }
 }
 
 const STARTS = 1.7;
@@ -212,6 +217,9 @@ const BRAKES = 4.2;
 /** 停在路邊的時候靠過去多少；經過的車子讓開多少 */
 const PULL_IN = 0.72;
 const SWERVE = 0.82;
+const WHEEL = 0.21;
+/** 腳踏車靠邊騎，離車道中心多遠 */
+const HUG = 0.92;
 
 /** 車燈照在地上的光，和前面兩顆亮亮的燈泡；晚上才有 */
 function beams(count: number): THREE.InstancedMesh {
@@ -256,6 +264,10 @@ export class Traffic {
   private readonly lit: Record<'go' | 'wait' | 'stop', THREE.Mesh>;
   private readonly glow: THREE.InstancedMesh;
   private readonly near: Lane;
+  /** 一直在路上開的車，輪子一次畫完 */
+  private readonly wheels: THREE.InstancedMesh;
+  private readonly rolling: { car: Car; axle: THREE.Object3D; size: number }[] = [];
+  private readonly spare = { car: new THREE.Matrix4(), one: new THREE.Vector3(1, 1, 1) };
   private phase: Phase = 'x';
   private left = LAST.x;
   /** 左邊的斑馬線有人要過，還是有人在上面；到什麼時候 */
@@ -282,7 +294,12 @@ export class Traffic {
     this.near = lanes.south;
     const put = (body: Vehicle, lane: Lane, cruise: number, s: number) => {
       root.add(body.root);
-      this.cars.push({ body, lane, s, speed: cruise, cruise, aside: 0, ride: null });
+      const car: Car = { body, lane, s, speed: cruise, cruise, aside: 0, slim: false, ride: null };
+      this.cars.push(car);
+      for (const axle of body.axles) {
+        axle.removeFromParent();
+        this.rolling.push({ car, axle, size: body.radius / WHEEL });
+      }
     };
     put(taxi(), lanes.east, 3.6, 10);
     put(beetle('#ff5c74'), lanes.west, 3.1, 30);
@@ -291,7 +308,12 @@ export class Traffic {
     put(bus(), lanes.north, 2.9, 8);
     put(beetle('#b79bf0'), lanes.down, 3.0, 30);
     this.glow = beams(this.cars.length + 2);
-    root.add(this.glow);
+    this.wheels = moving(new THREE.InstancedMesh(axle(WHEEL, 0.44, '#9aa8b6').geometry(), many, this.rolling.length));
+    this.wheels.frustumCulled = false;
+    // 和機器裡的小東西用同一種畫法，顏色都是白的
+    for (let i = 0; i < this.rolling.length; i++) this.wheels.setColorAt(i, new THREE.Color('#ffffff'));
+    root.add(this.glow, this.wheels);
+    this.roll();
   }
 
   /** 走 seconds 秒才能過完馬路：現在可以走嗎？不行就先按鈕等 */
@@ -311,12 +333,14 @@ export class Traffic {
     return false;
   }
 
-  /** 叫一台車沿著店旁邊的車道開過來，停在 goal */
-  call(body: Vehicle, goal: number): Ride {
+  /** 叫一台車沿著店旁邊的車道開過來，停在 goal；away 是從現在的位置直接離開 */
+  call(body: Vehicle, goal: number, { slim = false, away = false } = {}): Ride {
     const ride = new Trip(body.root, goal);
+    if (away) ride.leave();
     body.root.visible = true;
     this.root.add(body.root);
-    this.cars.push({ body, lane: this.near, s: 4, speed: 3.6, cruise: 3.8, aside: 0, ride });
+    const cruise = slim ? 2.9 : 3.8;
+    this.cars.push({ body, lane: this.near, s: away ? body.root.position.z - this.near.from : 4, speed: away ? 0 : cruise, cruise, aside: slim ? HUG : 0, slim, ride });
     return ride;
   }
 
@@ -330,12 +354,16 @@ export class Traffic {
     this.lit.go.visible = this.phase === 'z';
     this.lit.wait.visible = this.phase === 'clearZ';
     this.lit.stop.visible = this.phase === 'x' || this.phase === 'clearX';
-    if (dt > 0) for (const car of this.cars) this.drive(car, dt);
+    if (dt > 0) {
+      for (const car of this.cars) this.drive(car, dt);
+      this.roll();
+    }
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const { ride, s, lane, body } = this.cars[i]!;
-      if (!ride || s < Math.abs(lane.to - lane.from)) continue;
+      if (!ride || (!ride.gone && s < Math.abs(lane.to - lane.from))) continue;
+      // 牽下來走的車子還看得到
+      if (!ride.gone) body.root.visible = false;
       ride.gone = true;
-      body.root.visible = false;
       this.cars.splice(i, 1);
     }
     this.glow.visible = night;
@@ -344,12 +372,23 @@ export class Traffic {
     for (let i = 0; i < this.glow.count; i++) {
       const car = this.cars[i];
       const parked = car?.ride?.parked && !car.ride.leaving;
-      if (car && !parked) {
+      if (car && !parked && !car.slim) {
         car.body.root.updateMatrix();
         this.glow.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(car.body.root.matrix, new THREE.Matrix4().makeTranslation(car.body.half - 1.05, 0, 0)));
       } else this.glow.setMatrixAt(i, none);
     }
     this.glow.instanceMatrix.needsUpdate = true;
+  }
+
+  private roll(): void {
+    const { car: at, one } = this.spare;
+    this.rolling.forEach(({ car, axle, size }, i) => {
+      const { root } = car.body;
+      axle.scale.set(size, size, 1);
+      axle.updateMatrix();
+      this.wheels.setMatrixAt(i, axle.matrix.premultiply(at.compose(root.position, root.quaternion, one)));
+    });
+    this.wheels.instanceMatrix.needsUpdate = true;
   }
 
   private drive(car: Car, dt: number): void {
@@ -366,7 +405,7 @@ export class Traffic {
     const longer = body.half - 1.05;
     for (const stop of lane.stops) if (!stop.open()) heed((stop.at - at) * dir - longer);
     for (const other of this.cars) {
-      if (other === car || other.lane !== lane || (other.ride?.parked && other.aside > 0.4)) continue;
+      if (other === car || other.lane !== lane || other.slim || (other.ride?.parked && other.aside > 0.4)) continue;
       let gap = other.s - car.s;
       if (gap < 0 && !car.ride && !other.ride) gap += long;
       if (gap > 0) room = Math.min(room, Math.max(0, gap - body.half - other.body.half - 0.55));
@@ -384,7 +423,8 @@ export class Traffic {
     if (!ride && car.s >= long) car.s -= long;
     // 靠邊停、讓開停在路邊的車；正的是往人行道那邊
     let lean = 0;
-    if (ride) lean = !ride.leaving && (ride.goal - at) * dir < 5.5 ? PULL_IN : 0;
+    if (car.slim) lean = HUG;
+    else if (ride) lean = !ride.leaving && (ride.goal - at) * dir < 5.5 ? PULL_IN : 0;
     else for (const { ride: other, aside, lane: same, s } of this.cars) if (other && same === lane && aside > 0.2 && Math.abs(s - car.s) < 4.2) lean = -SWERVE;
     const before = car.aside;
     car.aside += (lean - car.aside) * Math.min(1, dt * Math.min(2.2, car.speed * 1.1));

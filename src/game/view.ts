@@ -4,7 +4,7 @@ import { fillLight } from './scene/finish.ts';
 import { Grounding } from './scene/grounding.ts';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { COUNTER_HEIGHT, COUNTER_Y, DOOR, QUEUE, WALL, MACHINE_DEPTH, atMachine, boxOf, chair, facingOf, keepClear, spotOn, type Item, type Layout, type Point } from './layout.ts';
-import { MACHINE_IDS, RAW_IDS, machineAt, machinesOn, type MachineId, type PrepId } from './kitchen.ts';
+import { MACHINE_IDS, RAW_IDS, machineAt, machinesOn, recipeOf, type MachineId, type PrepId } from './kitchen.ts';
 import type { PairId } from './pairs.ts';
 import { MACHINE_SCALE, STEAMY, type Motion } from './scene/machines.ts';
 import { machineModel } from './scene/gear.ts';
@@ -19,7 +19,7 @@ import { CASES, type MiniId } from './capsules.ts';
 import { setMinis } from './scene/minis.ts';
 import { EYE_HEIGHT, KINDS, SHOP_SCALE, isBase, type ItemKind, type PlayKind } from './furniture.ts';
 import { shelved, type GoodsId } from './goods.ts';
-import { MENU, type ItemId, type StationId } from './menu.ts';
+import { MENU, menuOf as todaysMenu, type ItemId, type StationId } from './menu.ts';
 import { drawRich } from './icons.ts';
 import { isReachable } from './nav.ts';
 import type { PetId, PetTreat } from './pets.ts';
@@ -35,12 +35,20 @@ import { Shades } from './scene/shades.ts';
 import { Wisps } from './scene/wisps.ts';
 import { heldMesh, type Grip } from './scene/toolbelt.ts';
 import { Belongings, kitOf, type Kit } from './scene/belongings.ts';
+import { Arrivals } from './scene/arrivals.ts';
 import { Deliveries } from './scene/deliveries.ts';
 import { Beach } from './scene/beach.ts';
 import { Street, type Cast } from './scene/street.ts';
 import { Wildlife } from './scene/wildlife.ts';
-import { gaitsOf } from './gaits.ts';
-import { chewing, isLifted, mealOf } from './scene/meal.ts';
+import { Door, type Walker } from './scene/doors.ts';
+import { litter, warmLitter } from './scene/leftovers.ts';
+import { Workings } from './scene/workings.ts';
+import { DARK, ease } from './scene/dusk.ts';
+import { gaitsOf, type GaitId } from './gaits.ts';
+import { chewing, howTo, isLifted, mealOf } from './scene/meal.ts';
+import { ORDER_SECONDS, READ_SECONDS, menuFrame, type MenuAct } from './scene/menus.ts';
+import { mishap, pickMishap, type MishapId, type Moment } from './scene/mishaps.ts';
+import { postureArms, postureOf, postureSlide, strokeFrame } from './scene/postures.ts';
 import { giveWay, track, type Body, type Hurdle } from './scene/courtesy.ts';
 import { savourChews, savourMood, savourWords } from './scene/savour.ts';
 import { FoodSpot, dirtyDishes, eatenSample, setCupStyle, setFoodTiers, useWare } from './scene/food.ts';
@@ -64,7 +72,7 @@ import { Batch } from './scene/batch.ts';
 import { ModelStore } from './scene/models.ts';
 import { PLACE_BUILDERS, type Place } from './scene/place.ts';
 import { buildTerrace } from './scene/terrace.ts';
-import { buildRoom, caseSpots, floorGrid, itemObject, wallEnd, type ItemObject, type Room } from './scene/room.ts';
+import { TAP_HEIGHT, buildRoom, caseSpots, floorGrid, itemObject, wallEnd, type ItemObject, type Room } from './scene/room.ts';
 import { keepStill } from './scene/still.ts';
 import { stirTime } from './scene/stirring.ts';
 import { HAND, SHARED, Shape, fur, glass, picture, solid } from './scene/shape.ts';
@@ -85,8 +93,8 @@ import { crewLook, themeLook, themeStyles, wearing, type ThemeId } from './theme
 import { dream, type DreamId } from './dreams.ts';
 import { buildDreamland, type Dreamland } from './scene/dreamland.ts';
 import { decorOf, layoutOf, type Shop } from './shop.ts';
-import { DAY_SECONDS, HELPER, LOOK_SECONDS, cookSeconds, customerAt, isBlackout, isBurnt, isSmoking, isUseful, needsFix, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
-import { duskAt, sunAt } from './clock.ts';
+import { DAY_SECONDS, HELPER, LAST_ENTRY_SECONDS, LOOK_SECONDS, cookSeconds, customerAt, isBlackout, isBurnt, isSmoking, isUseful, needsFix, type Action, type Customer, type GameEvent, type GameState, type Player } from './sim.ts';
+import { darkAt, duskAt, sunAt } from './clock.ts';
 import type { GuestId } from './guests.ts';
 import { lookAfter, partnerOf } from './stories.ts';
 import { starsOf, sceneOf, type Beat, type Programme } from './scenes.ts';
@@ -94,6 +102,7 @@ import { SCENE_PITCH, Theatre, blocks } from './scene/theatre.ts';
 import { EMOTES, REPLY_RANGE, pickReply, type EmoteId } from './emotes.ts';
 
 const DUSK = new THREE.Color('#ffb07a');
+const SUNSET = new THREE.Color('#ff9d86');
 import { awardShelf, breakerBox, puddle, shelfWidth } from './scene/awards.ts';
 import type { Place as AwardPlace } from './contest.ts';
 import { Sharpness, finest } from './sharp.ts';
@@ -154,6 +163,18 @@ interface Actor extends Body {
   /** 帶來的東西，和是不是已經放在座位旁邊 */
   kit: Kit | null;
   unpacked: boolean;
+  /** 走路的樣子（看得出年紀，坐姿也照這個挑） */
+  gait: GaitId;
+  /** 什麼時候開始點餐；點完是 null */
+  ordering: number | null;
+  /** 正在出的小糗、來店裡以後出過了沒 */
+  slip: { id: MishapId; from: number; cue: number } | null;
+  slipped: boolean;
+  /** 下次想摸寵物的時間、寵物叫多久了 */
+  petAt: number;
+  called: number;
+  /** 摸寵物的時候轉過去多少 */
+  lean: number;
 }
 
 interface Chore {
@@ -228,6 +249,8 @@ const SIT_ANGLES = [1.25, 0.1, -0.75, 2.75];
 /** 寶寶坐在對面時面向哪裡 */
 const BABY_ANGLES = [-0.75, 2.75, 0.75, 0.1];
 const STATION_IDS: StationId[] = ['drink', 'dessert'];
+/** 走路輕快的人才會絆到；拿拐杖、推嬰兒車的不會 */
+const NIMBLE: ReadonlySet<GaitId> = new Set(['bounce', 'jog', 'slouch', 'skip', 'plane', 'brisk']);
 
 /** 鏡頭大概往哪裡看：從店門口斜斜往下看進去 */
 const LOOKING = new THREE.Vector3(0, -0.6, -0.8);
@@ -243,6 +266,9 @@ interface Shell {
   /** 街上的小鳥和螃蟹、外送員和送貨車 */
   wild: Wildlife;
   deliveries: Deliveries;
+  arrivals: Arrivals;
+  /** 店門 */
+  door: Door;
 }
 
 const shellKey = (shop: Shop): string => [shop.place, decorOf(shop), shop.level, shop.terrace === true].join('|');
@@ -250,7 +276,9 @@ const shellKey = (shop: Shop): string => [shop.place, decorOf(shop), shop.level,
 function buildShell(shop: Shop, layout: Layout): Shell {
   const place = PLACE_BUILDERS[shop.place](layout);
   const room = buildRoom(layout, decorOf(shop), place.window);
-  return { key: shellKey(shop), place, room, terrace: buildTerrace(layout, decorOf(shop), room.glow), wild: new Wildlife(place.root, place.walks.perches), deliveries: new Deliveries(place, layout) };
+  const door = new Door(decorOf(shop));
+  room.root.add(door.root);
+  return { key: shellKey(shop), place, room, door, terrace: buildTerrace(layout, decorOf(shop), room.glow), wild: new Wildlife(place.root, place.walks.perches), arrivals: new Arrivals(place), deliveries: new Deliveries(place, layout) };
 }
 
 /** 跟著店型和地點走的東西；擴建或搬家時整組重做。 */
@@ -266,6 +294,10 @@ interface Stage {
   slots: Record<StationId, FoodSpot[]>;
   served: FoodSpot[][];
   dishes: THREE.Object3D[];
+  /** 機器運轉時裡面的東西 */
+  workings: Workings;
+  /** 吃完留在桌上的碎屑、痕跡和紙巾 */
+  litters: THREE.Mesh[];
   /** 客人留在桌上的零錢 */
   coins: THREE.Object3D[];
   /** 可以搬的家具，順序和 layout.items 一樣 */
@@ -655,6 +687,7 @@ export class View {
     const { root, shell, batch } = this.stage;
     this.scene.remove(root);
     shell.deliveries.clear();
+    shell.arrivals.clear();
     root.remove(batch.root);
     batch.dispose();
     // 地點、裝潢、大小都沒變：街景、房間和露台原封不動搬過去
@@ -672,6 +705,7 @@ export class View {
     this.handoffs.drop();
     this.wisps.clear();
     this.tables = [];
+    this.finished = [];
     this.stage = this.buildStage(shop, same ? shell : null);
     this.models.tidy();
     this.crew.reset(this.stage.layout, shop.pets ?? [], shop.petWear);
@@ -685,7 +719,7 @@ export class View {
     const shell = old ?? buildShell(shop, layout);
     const { place, room, terrace } = shell;
     root.add(place.root, room.root, terrace);
-    this.scene.add(shell.deliveries.people);
+    this.scene.add(shell.deliveries.people, shell.arrivals.people);
     this.street.setWalks(place.walks, shell.key);
     this.beach.setWalks(place.walks, shell.key);
     const belongings = new Belongings(root);
@@ -704,6 +738,18 @@ export class View {
       const mesh = this.models.take(dirty, room.glow, () => ({ root: dirtyDishes().mesh(), deco: null })).root;
       mesh.position.set(t.x, TABLE_TOP, t.y + 0.1);
       mesh.scale.setScalar(SHOP_SCALE);
+      root.add(mesh);
+      return mesh;
+    });
+    const workings = new Workings();
+    root.add(workings.root);
+    const litters = tables.map((t) => {
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), solid);
+      const { x, y } = spotOn(t, 0.12, 0.09);
+      mesh.position.set(x, TABLE_TOP, y);
+      mesh.visible = false;
+      mesh.receiveShadow = true;
+      mesh.renderOrder = 1;
       root.add(mesh);
       return mesh;
     });
@@ -829,6 +875,8 @@ export class View {
         return spot(at.x, TABLE_TOP, at.y, 1.08);
       })),
       dishes,
+      litters,
+      workings,
       coins,
       furniture,
       belongings,
@@ -1276,8 +1324,11 @@ export class View {
     this.weather.set(calm ? 'sunny' : today.weather, calm ? null : today.festival, this.stage.layout, this.arranging ? null : state.theme, this.outside(state));
     const open = state.phase === 'open' && !this.arranging;
     const { theatre } = this;
-    if (theatre) this.lighting(theatre.light !== 'day', 'sunny', theatre.light === 'day' ? 0.2 : null, theatre.light === 'dark');
-    else this.lighting(state.phase === 'closed' && !this.arranging, calm ? 'sunny' : today.weather, this.dreamland ? 0.35 : open ? 1 - state.timeLeft / DAY_SECONDS : null, open && isBlackout(state));
+    const closed = state.phase === 'closed' && !this.arranging;
+    const progress = open ? 1 - state.timeLeft / DAY_SECONDS : null;
+    this.nightfall(theatre ? Number(theatre.light !== 'day') : closed && !this.dreamland ? 1 : this.dreamland || progress === null ? 0 : darkAt(progress), dt, theatre !== null || this.dreaming !== null);
+    if (theatre) this.lighting('sunny', theatre.light === 'day' ? 0.2 : null, theatre.light === 'dark');
+    else this.lighting(calm ? 'sunny' : today.weather, this.dreamland ? 0.35 : closed ? 1 : progress, open && isBlackout(state));
     if (this.dreamland) this.dreamLight(this.dreamland);
     const { deliveries } = this.stage.shell;
     this.overlay.shipped = deliveries.taken;
@@ -1297,6 +1348,7 @@ export class View {
     this.today = state.day;
     this.prepareGuests(state.day, dt);
     this.updatePeople(state, dt);
+    this.updateDoor(dt);
     this.updateStreet(state, live ? dt : 0, today.weather === 'rain');
     if (this.later.length > 0) {
       const due = this.later.filter((l) => l.at <= this.time);
@@ -1769,9 +1821,27 @@ export class View {
     this.scene.add(this.awards);
   }
 
-  private lighting(night: boolean, weather: Weather, progress: number | null, blackout: boolean): void {
+  /** 現在天有多黑；第一次畫之前是 -1 */
+  private dark = -1;
+  private cut = false;
+  /** 天色慢慢跟上該有的樣子：打烊後幾秒全黑、早上幾秒天亮；看劇情和作夢直接切換 */
+  private nightfall(goal: number, dt: number, instant: boolean): void {
+    if (this.dark < 0 || instant || this.cut) this.dark = goal;
+    else {
+      // 剛布置完回到晚上的店：馬上變回來
+      const pace = goal > this.dark ? (goal === 1 && this.dark < 0.45 ? 2.5 : 0.11) : this.arranging ? 2.5 : 0.42;
+      this.dark += Math.max(-pace * dt, Math.min(pace * dt, goal - this.dark));
+    }
+    this.cut = instant;
+    DARK.value = this.dark;
+  }
+
+  private lighting(weather: Weather, progress: number | null, blackout: boolean): void {
     const { place, room } = this.stage;
-    this.background.set(night ? place.night : place.day);
+    const { dark } = this;
+    const night = dark > 0.8;
+    // 天空先染上一點晚霞，再慢慢變深
+    this.background.set(place.day).lerp(SUNSET, Math.sin(Math.min(1, dark / 0.8) * Math.PI) * 0.55).lerp(this.nightSky.set(place.night), ease(0.3, 1, dark));
     if (GRADE_ID !== 'now') {
       const [r, g, b] = gradeColor(GRADE, [this.background.r, this.background.g, this.background.b]);
       Object.assign(this.background, { r, g, b });
@@ -1779,13 +1849,15 @@ export class View {
     // 陰天、下雨和下雪的白天灰一點、暗一點。
     const grey = !night && (weather === 'rain' || weather === 'cloudy' || weather === 'snow');
     if (grey) {
-      const mix = weather === 'cloudy' ? 0.3 : 0.5;
+      const mix = (weather === 'cloudy' ? 0.3 : 0.5) * (1 - ease(0.2, 0.8, dark));
       const { r, g, b } = this.background;
       Object.assign(this.background, { r: r * (1 - mix) + 0.55 * mix, g: g * (1 - mix) + 0.58 * mix, b: b * (1 - mix) + 0.64 * mix });
     }
-    place.update(this.time, night);
-    room.views.day.visible = !night;
-    room.views.night.visible = night;
+    place.update(this.time, dark);
+    const view = ease(0.25, 0.9, dark);
+    room.views.day.visible = view < 1;
+    room.views.night.visible = view > 0;
+    if (view > 0) for (const pane of room.views.night.children) ((pane as THREE.Mesh).material as THREE.Material).opacity = view;
     this.sun.color.set(night ? '#8a90ff' : weather === 'hot' ? '#ffd08a' : grey ? '#dfe6f5' : '#ffe9c4');
     this.sun.intensity = night ? 0.85 : weather === 'hot' ? 2.7 : grey ? (weather === 'cloudy' ? 1.9 : 1.55) : 2.35;
     // 營業中太陽從右邊（早上）走到左邊（傍晚），早晚偏橘、中午最亮。
@@ -1800,10 +1872,13 @@ export class View {
       const spot = sunAt(Math.round(progress * SUN_STEPS) / SUN_STEPS);
       this.sun.position.set(this.sunBase.x - 6 * spot.side - 0.6, spot.height, this.sunBase.z);
     } else this.sun.position.set(this.sunBase.x + 6, 13, this.sunBase.z);
-    this.sky.intensity = night ? 0.45 : 0.8;
-    this.sky.color.set('#f4ecff').lerp(DUSK, !night && progress !== null ? duskAt(progress) * 0.8 : 0);
-    this.scene.environmentIntensity = night ? 0.12 : 0.28;
-    for (const lamp of this.lamps) lamp.intensity = night ? 8 : 0;
+    // 太陽下山、月亮出來：兩邊都暗到看不出影子的時候才換位置
+    if (dark > 0) this.sun.intensity *= night ? ease(0.8, 1, dark) : 1 - ease(0, 0.8, dark);
+    this.sky.intensity = 0.8 - 0.35 * dark;
+    this.sky.color.set('#f4ecff').lerp(DUSK, progress !== null ? duskAt(progress) * 0.8 * (1 - ease(0.4, 1, dark)) : 0);
+    this.scene.environmentIntensity = 0.28 - 0.16 * dark;
+    // 店裡的燈一盞一盞開
+    this.lamps.forEach((lamp, i) => (lamp.intensity = 8 * ease(0.1 + i * 0.11, 0.2 + i * 0.11, dark)));
     // 停電：屋裡暗下來，只剩一點點暖光。
     if (blackout) {
       this.sun.intensity *= 0.3;
@@ -1811,14 +1886,16 @@ export class View {
       this.scene.environmentIntensity *= 0.35;
       for (const lamp of this.lamps) lamp.intensity = 2.5 + Math.sin(this.time * 9 + lamp.position.x) * 0.6;
     }
-    room.glow.emissiveIntensity = night ? 2.2 : 0.6;
-    if (this.stage.sign.glow) this.stage.sign.glow.emissiveIntensity = night ? 2.4 : 0.6;
-    this.stage.shine.emissiveIntensity = night ? 1.1 : 0.3;
+    // 招牌：閃兩下才亮起來
+    const sign = ease(0.26, 0.34, dark) * (dark > 0.26 && dark < 0.34 && Math.sin(this.time * 23) > 0.2 ? 0.35 : 1);
+    if (this.stage.sign.glow) this.stage.sign.glow.emissiveIntensity = 0.6 + 1.8 * sign;
+    this.stage.shine.emissiveIntensity = 0.3 + 0.8 * sign;
     room.ember.emissiveIntensity = 1.3 + Math.sin(this.time * 7) * 0.25;
   }
 
   // ---------- 街上 ----------
 
+  private readonly nightSky = new THREE.Color();
   private today = 0;
   private readonly street: Street;
   private readonly beach: Beach;
@@ -1842,9 +1919,9 @@ export class View {
   /** 行人、外送員、送貨車、小鳥：只有畫面，布置、作夢、看劇情的時候都收起來 */
   private updateStreet(state: GameState, dt: number, rain: boolean): void {
     const { street, errands } = this;
-    const { wild, deliveries } = this.stage.shell;
+    const { wild, deliveries, arrivals } = this.stage.shell;
     const hidden = this.arranging || this.dreaming !== null || this.theatre !== null;
-    street.root.visible = this.beach.root.visible = deliveries.people.visible = !hidden;
+    street.root.visible = this.beach.root.visible = deliveries.people.visible = arrivals.people.visible = !hidden;
     const open = state.phase === 'open';
     // 打烊後買的原料，隔天早上送貨車載來
     const raws = RAW_IDS.reduce((sum, id) => sum + (state.pantry[id] ?? 0), 0);
@@ -1866,10 +1943,18 @@ export class View {
     if (hidden || dt <= 0) return;
     const night = !open;
     const how = { rain, night, strain: this.sharp.strain };
-    street.update(state.day, how, this.beach.count, this.time, dt, this.onScreen);
+    street.update(state.day, how, this.beach.count + arrivals.count, this.time, dt, this.onScreen);
     this.beach.update(this.stage.place.walks, how, this.time, dt, this.onScreen);
-    deliveries.update(this.time, dt);
-    wild.update(dt, [...street.spots(), ...deliveries.spots()], night || rain);
+    deliveries.update(this.time, dt, arrivals.busy);
+    const clock = DAY_SECONDS - state.timeLeft;
+    // 快打烊就不再有人來；衣服還沒準備好也先等一下
+    const ready = open && !state.dream && state.timeLeft > LAST_ENTRY_SECONDS + 28 && this.styles.day !== '' && this.styles.todo.length === 0;
+    const someone = (seed: number) => {
+      const { lead, gait } = this.passerbyLook(seed, null);
+      return { person: shopPerson(lead).walkLike(gait), gait, kit: kitOf(state.day, seed, lead.back !== undefined || lead.prop !== undefined || lead.costume !== undefined) };
+    };
+    arrivals.update(this.time, dt, street, { open: ready, rain, strain: how.strain, day: state.day, clock, fare: someone, passer: (seed) => someone(seed).person }, deliveries.busy);
+    wild.update(dt, [...street.spots(), ...deliveries.spots(), ...arrivals.spots()], this.dark > 0.45 || rain);
   }
 
   // ---------- 人物與餐點 ----------
@@ -1877,7 +1962,7 @@ export class View {
   private actor(key: string, create: () => Person, at: Point): Actor {
     let actor = this.people.get(key);
     if (!actor) {
-      actor = { person: create(), x: at.x, y: at.y, seen: true, state: '', patience: 1, chat: this.time + 2 + Math.random() * 6, flash: null, push: { x: 0, y: 0 }, speed: { x: 0, y: 0 }, size: 1, rank: key.startsWith('p-') ? 1000 : Math.random(), glance: null, tasted: '', raw: { x: at.x, y: at.y }, sidle: { x: 0, y: 0 }, free: true, chore: null, aside: 0, doing: null, admire: null, gaze: this.time + 3 + Math.random() * 9, duet: null, duetAt: this.time + 3 + Math.random() * 3, duets: 0, slide: 0, stack: { count: 0, since: 0 }, met: false, late: null, h: 0.03, sit: 0, sunk: 0, rising: 0, edge: { x: 0, y: 0 }, kit: null, unpacked: false };
+      actor = { person: create(), x: at.x, y: at.y, seen: true, state: '', patience: 1, chat: this.time + 2 + Math.random() * 6, flash: null, push: { x: 0, y: 0 }, speed: { x: 0, y: 0 }, size: 1, rank: key.startsWith('p-') ? 1000 : Math.random(), glance: null, tasted: '', raw: { x: at.x, y: at.y }, sidle: { x: 0, y: 0 }, free: true, chore: null, aside: 0, doing: null, admire: null, gaze: this.time + 3 + Math.random() * 9, duet: null, duetAt: this.time + 3 + Math.random() * 3, duets: 0, slide: 0, stack: { count: 0, since: 0 }, met: false, late: null, h: 0.03, sit: 0, sunk: 0, rising: 0, edge: { x: 0, y: 0 }, kit: null, unpacked: false, gait: 'steady', ordering: null, slip: null, slipped: false, petAt: this.time + 6 + Math.random() * 10, called: 0, lean: 0 };
       this.scene.add(actor.person);
       this.people.set(key, actor);
     }
@@ -1893,13 +1978,30 @@ export class View {
       // 每天的客人編號會重來，所以連同日期一起當名字。
       const key = `c${state.day}-${c.id}`;
       let kit: Kit | null = null;
+      let gait: GaitId | null = null;
+      const came = this.people.has(key) ? null : this.cameBy(c);
       const actor = this.actor(key, () => {
+        if (came) {
+          ({ kit, gait } = came);
+          return came.person;
+        }
         const look = c.guest ? this.regularLook(c.guest, state) : this.guestLook(c, state.day);
         // 背著東西、推著嬰兒車、拿拐杖的就不再提包包
         if (!this.dreaming) kit = kitOf(state.day, c.id, look.back !== undefined || look.prop !== undefined || look.costume !== undefined);
-        return shopPerson(look).walkLike(gaitsOf(c, state.day, look.costume).lead);
+        gait = gaitsOf(c, state.day, look.costume).lead;
+        return shopPerson(look).walkLike(gait);
       }, c);
       if (kit) actor.kit = kit;
+      if (gait) actor.gait = gait;
+      if (came) {
+        // 搭車來的人就是這位客人：從現在站的地方接著走進來
+        const { x, y, z } = came.person.position;
+        actor.met = true;
+        actor.late = came.steps.map((s) => ({ x: s.x, y: s.z }));
+        [actor.x, actor.y, actor.h] = [x, z, y];
+        actor.raw = { x, y: z };
+        this.stage.shell.arrivals.hand(came.person, key);
+      }
       const place = c.seat === null ? undefined : this.stage.layout.tables[c.seat];
       const seated = c.seat !== null && c.path.length === 0 && c.state !== 'leaving';
       const at = this.trail(actor, c, seated, place, dt);
@@ -1909,24 +2011,38 @@ export class View {
       const duet = this.duetOf(c, actor, sitting && actor.sit >= 1, state);
       const across = place && stoolOf(place);
       // 和同伴互動的時候轉過去面對面
-      const angle = duet && across && isFacing(duet) ? Math.atan2(across.x - c.x, across.y - c.y) : SIT_ANGLES[place ? facingOf(place) : 0]!;
-      const walking = this.moveActor(actor, at, sitting || actor.rising > 0 || (seated && !actor.late) ? angle : c.state === 'shopping' ? this.shelfAngle(c) : 0.5, dt);
+      const angle = duet && across && isFacing(duet) ? Math.atan2(across.x - c.x, across.y - c.y) : SIT_ANGLES[place ? facingOf(place) : 0]! + actor.lean;
+      const walking = this.moveActor(actor, at, sitting || actor.rising > 0 || (seated && !actor.late) ? angle : c.state === 'shopping' ? this.shelfAngle(c) : 0.5 + actor.lean, dt);
       this.unpack(key, actor, place);
-      const admire = duet || actor.sit < 1 && sitting ? null : this.admiring(c, actor, state, walking);
+      const menu = this.menuOf(c, actor);
+      const cuddle = this.cuddleOf(key, c, actor, walking, place, duet !== null || menu !== null || actor.slip !== null, angle, dt);
+      const admire = duet || menu || cuddle || actor.slip || actor.sit < 1 && sitting ? null : this.admiring(c, actor, state, walking);
       const sight = admire ? { x: admire.at.x, y: admire.at.height, z: admire.at.y } : this.guestSight(c, state);
       const mine = duet && duetPart(duet, 'a', this.time);
-      actor.slide += ((mine?.slide ?? 0) - actor.slide) * Math.min(1, dt * 14);
       const pose: Pose = { ...this.guestPose(c, actor, walking), look: sight, ...(admire && this.admirePose(admire, actor)), ...(mine && { act: undefined, meal: null, savour: null, sway: false, mood: mine.mood, talk: mine.talk === true, mime: { id: duet.id, frame: mine } }) };
       // 坐下、站起來的時候手扶著桌子，不做別的事；站好了拍拍衣服
       if (sitting && actor.sit < 1) Object.assign(pose, { act: undefined, meal: null, savour: null, chore: null, gesture: null, sway: false, talk: false } satisfies Pose);
       else if (actor.rising > 0 && !c.angry && c.id % 2) Object.assign(pose, { act: undefined, mood: 'smile', chore: { id: 'dustOff', t: actor.rising - RISE } } satisfies Pose);
+      if (menu && !(pose.act && menu.act === 'call' && actor.flash && actor.flash.until > this.time)) Object.assign(pose, this.menuPose(menu, pose));
+      if (cuddle) Object.assign(pose, cuddle);
+      const handle = walking && !pose.act && !actor.person.across ? this.doorGrip(actor, c.mate !== undefined) : null;
+      if (handle) pose.grip = handle.grip;
+      const slip = duet || menu || admire || cuddle ? null : this.slipOf(c, actor, walking, state);
+      if (slip) Object.assign(pose, slip);
+      const restless = !c.angry && (c.state === 'ready' || c.state === 'waiting') ? Math.max(0, 0.5 - c.patience) * 2 : 0;
+      if (sitting) {
+        pose.posture ??= postureOf(actor.gait, c.id, this.time, restless);
+        pose.flip = place !== undefined && facingOf(place) === 2;
+      }
+      const settled = actor.sit >= 1 && actor.rising === 0 && !pose.act && !pose.meal && !pose.savour && !pose.gesture;
+      actor.slide += ((mine?.slide ?? (!settled ? 0 : menu ? 0.14 : cuddle ? (pose.posture === 'lap' ? 0 : 0.2) : pose.mime ? 0.05 : postureSlide(pose.posture!))) - actor.slide) * Math.min(1, dt * (mine ? 14 : 5));
       if (sitting) pose.sit = down;
       actor.person.animate(this.time, {
         walking,
         sitting,
         headTurn: duet || actor.sit < 1 ? 0 : sitting ? Math.max(-0.6, Math.min(0.6, this.angles.yaw - angle)) : 0,
         ...pose,
-        look: walking ? this.passing(actor) : (sight ?? (c.mate && sitting ? this.mateSight(c) : null)),
+        look: walking ? (handle?.look ?? this.passing(actor)) : cuddle?.look ? cuddle.look : slip || menu?.act === 'read' ? null : pose.posture === 'crane' && !pose.act ? { x: this.stage.layout.stations.drink.center, y: 1.1, z: COUNTER_Y } : (sight ?? (c.mate && sitting ? this.mateSight(c) : null)),
       });
       // 推嬰兒車的媽媽坐下來，寶寶就坐在對面
       const { across: seat } = actor.person;
@@ -1944,9 +2060,10 @@ export class View {
           const { mate: look, size } = this.guestLooks(c, state.day);
           return { look, size, gait };
         };
-        this.mates.step(key, c, { x: actor.x + actor.push.x, y: actor.y + actor.push.y }, create, pose, this.stage.layout, this.time, dt, duet, this.stage.place.walks.floor, actor.late !== null || actor.rising > 0);
+        this.mates.step(key, c, { x: actor.x + actor.push.x, y: actor.y + actor.push.y }, create, pose, this.stage.layout, this.time, dt, duet, this.stage.place.walks.floor, actor.late !== null || actor.rising > 0, menu?.act === 'read' ? { id: decorOf(state.shop), t: menu.t } : null);
       }
     }
+    this.crew.partGone(this.people);
     this.press(state, dt);
     this.mates.end(this.time, dt, DOOR);
 
@@ -2100,10 +2217,19 @@ export class View {
     }
   }
 
+  /** 剛到門口的一般客人，如果有人搭車來了正要進門，就是那個人 */
+  private cameBy(c: Customer): ReturnType<Street['claim']> {
+    if (c.guest || c.special || c.local || c.mate || c.pet || c.state === 'leaving' || c.seat !== null || far(c, DOOR) > 1 || this.dreaming || this.arranging || this.theatre) return null;
+    return this.street.claim();
+  }
+
   /** 走出店門的客人交給街上接手，沿著人行道走遠；回傳有沒有人接 */
   private toStreet(key: string, actor: Actor): boolean {
     const cake = key.startsWith('cake');
-    if (this.arranging || this.dreaming || this.theatre || key.startsWith('p-') || (!cake && actor.state !== 'leaving') || far(actor.late?.at(-1) ?? actor.raw, DOOR) > 0.6 || !this.street.hasRoom) return false;
+    const { arrivals } = this.stage.shell;
+    // 騎腳踏車來的，走回去牽車
+    const rides = arrivals.owns(key);
+    if (this.arranging || this.dreaming || this.theatre || key.startsWith('p-') || (!cake && actor.state !== 'leaving') || far(actor.late?.at(-1) ?? actor.raw, DOOR) > 0.6 || (!this.street.hasRoom && !rides)) return false;
     const id = key.slice(1);
     const { person, kit, late } = actor;
     const angry = actor.flash?.mood === 'angry';
@@ -2112,11 +2238,42 @@ export class View {
       pet: this.crew.releasePet(id),
       bag: actor.unpacked ? null : (kit?.bag ?? null),
       mood: angry ? 'pout' : 'happy',
-      speed: 1.5,
+      speed: rides ? 1.95 : 1.5,
       ...(cake && { grip: CAKE_GRIP }),
+      ...(rides && { back: arrivals.back(), done: (rider: Person) => arrivals.collect(key, rider) }),
     });
     this.people.delete(key);
     return true;
+  }
+
+  /** 有人走近就開門，走過去以後自己盪回來 */
+  private updateDoor(dt: number): void {
+    const near = ({ x, y }: Point): boolean => Math.abs(x) < 2.6 && Math.abs(y - DOOR.y) < 1.1;
+    const walkers: Walker[] = [];
+    for (const actor of this.people.values()) if (actor.person.visible && near(actor)) walkers.push({ x: actor.x, z: actor.y - DOOR.y, way: Math.abs(actor.speed.x) > 0.35 ? Math.sign(actor.speed.x) : 0 });
+    for (const m of this.mates.afoot) if (near(m)) walkers.push({ x: m.x, z: m.y - DOOR.y, way: Math.abs(Math.sin(m.heading)) > 0.4 ? Math.sign(Math.sin(m.heading)) : 0 });
+    if (this.stage.shell.door.update(dt, walkers, this.time) !== 'opened') return;
+    // 魔法門：打開的時候冒幾顆星星
+    [0, 0.12, 0.26].forEach((delay, i) => this.later.push({ at: this.time + delay, run: () => this.overlay.emote({ x: 0.1, y: DOOR.y - 0.5 + i * 0.5 }, 1.2 + (i % 2) * 0.6, '✨') }));
+  }
+
+  /** 過門的時候手要做什麼：推門、撥開珠簾；後面還有人就回頭扶著門 */
+  private doorGrip(actor: Actor, together: boolean): { grip: Grip; look?: Sight } | null {
+    const { x, y, speed } = actor;
+    const { touch } = this.stage.shell.door;
+    if (!touch || Math.abs(y - DOOR.y) > 0.5 || Math.abs(speed.x) < 0.5) return null;
+    const enters = speed.x > 0;
+    const gone = enters ? x : -x;
+    if (touch === 'part') return gone > -0.75 && gone < 0.35 ? { grip: { id: 'part', left: [0.2, 0.98, 0.26], right: [-0.2, 0.98, 0.26] } } : null;
+    // 靠牆那一邊的手推門；拉門是往旁邊撥
+    if (gone > -0.95 && gone < 0.05) {
+      if (touch === 'slide') return { grip: { id: 'slide', left: [0.3, 0.74, 0.16] } };
+      return { grip: { id: 'push', left: [0.1, 0.76, 0.3], right: [-0.1, 0.76, 0.3] } };
+    }
+    if (gone < 0.05 || gone > 1.15) return null;
+    let follower: Point | null = together ? { x: x - Math.sign(speed.x) * 0.9, y } : null;
+    for (const other of this.people.values()) if (other !== actor && Math.abs(other.y - DOOR.y) < 0.9 && (other.x - x) * speed.x < 0 && Math.abs(other.x - x) < 1.9 && other.speed.x * speed.x > 0) follower = other;
+    return follower && { grip: { id: 'hold', [enters ? 'left' : 'right']: [enters ? 0.35 : -0.35, 0.8, -0.06] }, look: { x: follower.x, y: EYE_HEIGHT, z: follower.y } };
   }
 
   /** 走路時互相讓路，站在一起的人也往兩邊讓開，才不會疊成一個人 */
@@ -2288,6 +2445,10 @@ export class View {
     return found;
   }
 
+  /** 每桌最後一位客人吃了什麼 */
+  private finished: (ItemId[] | undefined)[] = [];
+  private foodAt = 1;
+
   /** 桌上的東西變了：端上來的從手上滑到桌上，客人走了留下零錢，收乾淨的疊起來抱走 */
   private passThings(state: GameState): void {
     const { tables, items: _ } = this.stage.layout;
@@ -2357,7 +2518,10 @@ export class View {
       } else if (c.state === 'leaving' && actor.state === 'eating') {
         this.act(actor, pick(['wave', 'bow', 'wave'] as const));
       } else if (c.state === 'leaving' && actor.state === 'shopping' && actor.browsed) this.checkOut(c, actor, actor.browsed);
-      else if (c.state === 'waiting') this.act(actor, pick(['nod', 'nod', 'peace'] as const));
+      else if (c.state === 'waiting') {
+        if (actor.sit >= 1 && !this.dreaming) this.takeOrder(c, actor);
+        else this.act(actor, pick(['nod', 'nod', 'peace'] as const));
+      }
       actor.state = c.state;
       actor.patience = c.patience;
     }
@@ -2432,6 +2596,115 @@ export class View {
         if (c.mate && !walking && c.seat !== null) return { mood: 'smile', talk: Math.sin(time * 1.1 + c.id) > 0, sway: music };
         return { mood: pet || music || c.mate ? 'smile' : 'calm', sway: music && !walking };
     }
+  }
+
+  /** 坐下來先看菜單，決定好了才招手；店員來了指著菜單點。規則那邊一坐下就能點餐，這裡只是照時間換動作 */
+  private menuOf(c: Customer, actor: Actor): { act: MenuAct; t: number } | null {
+    if (c.seat === null || actor.sit < 1 || actor.rising > 0 || c.angry || this.dreaming) return null;
+    if (c.state === 'ready') return actor.sunk < READ_SECONDS ? { act: 'read', t: actor.sunk } : { act: 'call', t: actor.sunk - READ_SECONDS };
+    if (actor.ordering === null || c.state !== 'waiting') return null;
+    const t = this.time - actor.ordering;
+    if (t < ORDER_SECONDS) return { act: 'order', t };
+    actor.ordering = null;
+    return null;
+  }
+
+  private menuPose({ act, t }: { act: MenuAct; t: number }, { mood }: Pose): Partial<Pose> {
+    const id = decorOf(this.stage.shop);
+    return {
+      act: undefined,
+      sway: false,
+      mood: act === 'read' ? (t > 2.2 ? 'happy' : t > 1.5 ? 'calm' : 'smile') : act === 'order' ? 'happy' : (mood ?? 'smile'),
+      talk: act === 'order' ? t < 1.2 : act === 'call' && Math.sin(this.time * 1.5) > 0,
+      mime: { id: `menu-${act}`, frame: menuFrame(id, act, t) },
+    };
+  }
+
+  /** 開始點餐；點完把菜單遞給旁邊的店員，沒有人就放桌上 */
+  private takeOrder(c: Customer, actor: Actor): void {
+    actor.ordering = this.time;
+    actor.duetAt = Math.max(actor.duetAt, this.time + ORDER_SECONDS + 1.5);
+    const { seat } = c;
+    this.later.push({ at: this.time + 1.5, run: () => {
+      const table = this.stage.layout.tables[seat!];
+      if (!table || actor.ordering === null) return;
+      const host = this.hostNear(seat!, 2);
+      this.handoffs.toss(`menu:${decorOf(this.stage.shop)}`, actor.person.palm(), host ? host.person.palm() : [table.x, TABLE_TOP, table.y], { seconds: 0.32, arc: 0.1, size: SHOP_SCALE });
+    } });
+  }
+
+  /** 摸寵物：閒著等的時候請旁邊的寵物過來，摸頭、搔下巴、抱在腿上、揉肚子；東西送來了寵物就跳下去 */
+  private cuddleOf(key: string, c: Customer, actor: Actor, walking: boolean, place: Item | undefined, busy: boolean, angle: number, dt: number): Partial<Pose> | null {
+    const { time, crew } = this;
+    const seated = actor.sit >= 1 && actor.rising === 0;
+    const calm = !walking && !c.angry && !actor.late && !this.dreaming && ((seated && c.state === 'waiting' && c.patience > 0.4) || (c.state === 'queue' && c.path.length === 0 && c.patience > 0.55));
+    const date = crew.cuddling(key);
+    let turn = 0;
+    let pose: Partial<Pose> | null = null;
+    if (date && (!calm || busy)) crew.part(key);
+    else if (date) {
+      const { pet, way, since } = date;
+      const { x, y, z } = pet.position;
+      // 抱在腿上的時候臉稍微轉過來一點，鏡頭才看得到
+      const look = { x, y: y + 0.3, z: z + (way === 'lap' ? 0.7 : 0) };
+      const t = since ? time - since : 0;
+      if (since ? t > (way === 'lap' ? 15 : way === 'belly' ? 7.6 : 5.5) : time - actor.called > 7) crew.part(key);
+      if (way !== 'lap') {
+        const to = Math.atan2(x - actor.x, z - actor.y) - (angle - actor.lean);
+        turn = Math.max(-0.75, Math.min(0.75, Math.atan2(Math.sin(to), Math.cos(to))));
+      }
+      if (!since) pose = { mood: 'happy', act: undefined, look };
+      else if (way === 'lap') pose = { mood: Math.sin(time * 0.8) > -0.3 ? 'happy' : 'smile', act: undefined, look, posture: 'lap', mime: { id: 'cuddle-lap', frame: { ...postureArms('lap', time), things: [] } } };
+      else {
+        const at = actor.person.toBody(pet.spot(way, new THREE.Vector3()));
+        pose = { mood: 'happy', act: undefined, talk: t < 1.4, look, posture: 'neat', mime: { id: `cuddle-${way}`, frame: strokeFrame([at.x, at.y, at.z], t, seated, way === 'chin' ? 0.02 : way === 'belly' ? 0.06 : 0.04) } };
+      }
+    } else if (calm && !busy && time > actor.petAt && !(actor.flash && actor.flash.until > time)) {
+      actor.petAt = time + 6 + Math.random() * 12;
+      if (crew.cuddles < 2 && crew.invite(key, { x: c.x, y: c.y }, seated ? place! : null)) actor.called = time;
+    }
+    actor.lean += (turn - actor.lean) * Math.min(1, dt * 5);
+    return pose;
+  }
+
+  /** 下一次有人出小糗的時間 */
+  private slipAt = 12;
+
+  /** 偶爾出點小糗：一次只有一個人，心情好、手上沒事的才會，自己會處理好 */
+  private slipOf(c: Customer, actor: Actor, walking: boolean, state: GameState): Partial<Pose> | null {
+    const { time } = this;
+    const seated = actor.sit >= 1 && actor.rising === 0;
+    const sipping = c.order.some((line) => line.served && howTo(line.item) === 'sip');
+    const { mine: tasting } = c.state === 'eating' ? mealOf(c) : { mine: null };
+    const when: Moment | null = c.angry || tasting || this.dreaming ? null
+      : walking ? (c.state === 'leaving' && !actor.late && !actor.person.bringing && NIMBLE.has(actor.gait) ? 'walk' : null)
+      : c.state === 'queue' && c.patience > 0.6 ? 'queue'
+      : seated && c.state === 'waiting' && c.patience > 0.55 ? 'wait'
+      : seated && c.state === 'eating' ? 'eat'
+      : null;
+    if (!actor.slip) {
+      if (!when || actor.slipped || time < this.slipAt || (actor.flash && actor.flash.until > time) || Math.random() > 0.03) return null;
+      if (state.players.some(({ tasks: [task] }) => task?.kind === 'table' && task.seat === c.seat)) return null;
+      actor.slip = { id: pickMishap(when, sipping, Math.random() * 100), from: time, cue: 0 };
+      actor.slipped = true;
+      this.slipAt = time + 18 + Math.random() * 20;
+      actor.chat = Math.max(actor.chat, time + 7);
+    }
+    const { id, from } = actor.slip;
+    const it = mishap(id);
+    const t = time - from;
+    if (t >= it.seconds || !when || !it.when.includes(when)) {
+      actor.slip = null;
+      return null;
+    }
+    for (let next = it.cues[actor.slip.cue]; next && t >= next[0]; next = it.cues[++actor.slip.cue]) {
+      const at = { x: actor.x, y: actor.y };
+      if (next[2]) this.overlay.say(at, next[1]);
+      else this.overlay.emote(at, when === 'queue' || when === 'walk' ? 2 : 1.82, next[1]);
+    }
+    const frame = it.frame(t);
+    const face = { act: undefined, mood: it.mood(t), talk: it.talk?.(t) ?? false, meal: null, savour: null, gesture: null, sway: false } satisfies Pose;
+    return walking ? { ...face, trip: frame } : { ...face, mime: { id: `slip-${id}`, frame } };
   }
 
   /** 兩個人一起來的：坐下來等餐、吃到一半的時候，隔一陣子就互動一下 */
@@ -2605,6 +2878,10 @@ export class View {
         else if (part.motion === 'bob') part.object.position.y += Math.abs(Math.sin(this.time * 9)) * 0.03;
       }
       if (!group.visible) continue;
+      if (job) {
+        group.updateMatrixWorld(true);
+        this.stage.workings.machine(id, state.shop.gear?.[id], group.matrixWorld, { done: 1 - Math.max(0, job.left) / job.total, running: running && !isBlackout(state), burnt, makes: recipeOf(id, job.recipe)?.makes ?? '' }, this.time);
+      }
       const top = new THREE.Vector3(group.position.x, heights[id] * MACHINE_SCALE - 0.1, group.position.z + 0.1);
       const chance = burnt ? 0.5 : smoke ? 0.35 : running && STEAMY[id] ? 0.12 : 0;
       if (Math.random() < chance * dt * 30) this.puff(top, burnt ? '#3a3036' : smoke ? '#9a9294' : '#ffffff', burnt || smoke ? 0.2 : 0.09);
@@ -2847,17 +3124,29 @@ export class View {
     this.updateShowcase(state);
     this.handoffs.update(this.time);
     this.flights.update(this.arranging ? [] : state.flights, this.stage.layout, this.time);
+    this.stage.workings.begin();
     this.updateMachines(state, dt);
     this.updateDisplay(state);
-    const { slots, served: plates, dishes, layout, furniture, goods } = this.stage;
+    const { slots, served: plates, dishes, litters, layout, furniture, goods } = this.stage;
     for (const id of STATION_IDS) {
       slots[id].forEach((spot, i) => {
         const slot = state.stations[id][i];
         spot.show(slot?.item ?? null);
-        if (!slot) return;
+        if (!slot) {
+          spot.eat(0);
+          return;
+        }
         const done = Math.max(0, 1 - slot.left / cookSeconds(state.shop, slot.item));
         const ready = slot.left <= 0;
-        spot.scale.setScalar(ready ? 1.45 : 0.45 + done * 0.6);
+        // 飲料是杯子先放好、慢慢裝滿；甜點是一點一點組合起來
+        const pours = id === 'drink';
+        spot.scale.setScalar(ready ? 1.45 : pours ? 0.75 + Math.min(1, done * 8) * 0.3 : 0.45 + done * 0.6);
+        spot.eat(pours && !ready ? 1 - done * 0.94 : 0);
+        if (!ready && !isBlackout(state)) {
+          const { x, z } = spot.position;
+          if (pours) this.stage.workings.brew(slot.item, x, COUNTER_HEIGHT + 0.04, z, COUNTER_HEIGHT + TAP_HEIGHT, done, this.time);
+          else this.stage.workings.dress(slot.item, x, COUNTER_HEIGHT, z, done, this.time);
+        }
         spot.position.y = COUNTER_HEIGHT + 0.04 + (ready ? Math.abs(Math.sin(this.time * 4)) * 0.1 : 0);
         spot.rotation.y = ready ? this.time * 1.5 : 0;
         // 跳一下、落下來就抖一下
@@ -2866,30 +3155,56 @@ export class View {
         if (ready) this.wisps.add(spot);
       });
     }
+    this.stage.workings.end();
     shelved(layout, state.goods).forEach(({ shelf, stocks }, i) => {
       const { deco } = furniture[shelf.index]!;
       if (deco) deco.visible = stocks.length === 0;
       goods[i]!.show(KINDS[layout.items[shelf.index]!.kind].racks!, stocks);
     });
+    // 餐點的模型也是一次一道先做好，不要等端上桌才做
+    let warmed = (this.foodAt -= dt) <= 0 && FoodSpot.warm(todaysMenu(state.day, state.learned));
+    if (this.foodAt <= 0) this.foodAt = warmed ? 0.3 : 4;
     layout.tables.forEach((_, seat) => {
       const guest = customerAt(state, seat);
       const served = guest?.order.filter((line) => line.served) ?? [];
+      // 客人走了，桌上留著他吃完的盤子；剛打開存檔、不知道吃了什麼的就用一般的髒盤子
+      if (served.length > 0) {
+        this.finished[seat] = served.map((line) => line.item);
+        warmed ||= warmLitter(this.finished[seat]!);
+      } else if (!state.dirty[seat]) this.finished[seat] = undefined;
+      const left = state.dirty[seat] && served.length === 0 ? this.finished[seat] : undefined;
       const meal = guest?.state === 'eating' ? mealOf(guest) : null;
       // 乾杯的時候杯子在兩個人手上
       const duet = guest?.mate ? this.people.get(`c${state.day}-${guest.id}`)?.duet : null;
       const toasting = duet?.id === 'toast' && this.time - duet.from > 0.08 && duet.until - this.time > 0.12;
+      // 正在疊盤子：桌上的慢慢不見
+      const clearing = state.dirty[seat] === true && [...this.people.values()].some(({ chore }) => chore?.id === 'clear' && chore.key === `wipe|${seat}` && this.time - chore.from > 0.34);
       // 坐下來的人面前也有一份
       const own = this.seat?.index === seat ? this.seat.treat : null;
       plates[seat]!.forEach((spot, i) => {
-        spot.show(served[i]?.item ?? (i === 0 ? own : null));
-        spot.eat(meal?.eaten[i] ?? 0, [-1, -0.25, 1, 0.25][facingOf(this.stage.layout.tables[seat]!)]!);
+        spot.show(served[i]?.item ?? (i === 0 ? own : null) ?? (clearing ? null : (left?.[i] ?? null)));
+        spot.eat(left ? 1 : (meal?.eaten[i] ?? 0), [-1, -0.25, 1, 0.25][facingOf(this.stage.layout.tables[seat]!)]!);
         spot.lift((meal?.me?.line === i && isLifted(meal.me)) || (toasting && MENU[guest!.order[i]!.item].station === 'drink'));
         spot.live(dt);
         this.wisps.add(spot);
       });
-      // 正在疊盤子：桌上的慢慢不見
-      const clearing = state.dirty[seat] && [...this.people.values()].some(({ chore }) => chore?.id === 'clear' && chore.key === `wipe|${seat}` && this.time - chore.from > 0.34);
-      dishes[seat]!.visible = state.dirty[seat]! && !clearing;
+      dishes[seat]!.visible = state.dirty[seat]! && !clearing && !left;
+      const mess = litters[seat]!;
+      const used = left !== undefined && !clearing;
+      if (used && !mess.visible) {
+        // 紙巾每次換一種揉法、轉一個角度
+        const seed = Math.floor(this.time) + seat * 3;
+        const at = left.flatMap((item, i) => {
+          const spot = plates[seat]![i];
+          if (!spot) return [];
+          const { x, y, z } = spot.position;
+          const size = spot.scale.x;
+          return [{ item, at: new THREE.Matrix4().makeTranslation(x - mess.position.x, y - mess.position.y, z - mess.position.z).scale(new THREE.Vector3(size, size, size)) }];
+        });
+        mess.geometry.dispose();
+        mess.geometry = litter(at, seed);
+      }
+      mess.visible = used;
     });
     this.passThings(state);
     for (const [key, { person }] of this.people) if (key.startsWith('p-')) person.steaming(this.wisps);

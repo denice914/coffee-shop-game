@@ -8,7 +8,7 @@ import type { Look } from '../outfits.ts';
 import type { PairId } from '../pairs.ts';
 import type { AnyPetId } from '../pets.ts';
 import type { AnticId } from './antics.ts';
-import type { BagId } from './belongings.ts';
+import type { BagId, Kit } from './belongings.ts';
 import { Person, type Act, type Mood, type Pose, type Sight } from './people.ts';
 import { Pet } from './pets.ts';
 import type { Step, Walks } from './place.ts';
@@ -179,6 +179,16 @@ interface Group extends Spot {
   /** 走到底了，正在縮小消失 */
   fade: number;
   deed: { id: AnticId; from: number } | null;
+  /** 搭車來的客人：走到門口等著進去；等太久就走 on 這條路離開 */
+  visit: { gait: GaitId; kit: Kit | null; on: Step[]; waited: number } | null;
+  /** 走到底了有別的事要做（牽腳踏車）；回傳 false 就是沒有 */
+  done: ((person: Person) => boolean) | null;
+}
+
+export interface Visit {
+  gait: GaitId;
+  kit: Kit | null;
+  done?: (person: Person) => boolean;
 }
 
 /** 誰走在街上由 view.ts 決定長相；seed 不一樣就是不同的人 */
@@ -202,6 +212,9 @@ const DOGS: readonly AnyPetId[] = ['corgi', 'dachshund', 'poodle', 'frenchie', '
 const EYE = EYE_HEIGHT;
 /** 一組人裡最多幾組是客人走出來的 */
 const MOST_GUESTS = 3;
+/** 搭車來的人在門口最多等幾秒；離門口多近才算到了 */
+const PATIENCE = 24;
+const AT_DOOR = 5.5;
 
 export class Street {
   readonly root = new THREE.Group();
@@ -249,12 +262,13 @@ export class Street {
   }
 
   /** 客人走出店門：接手原本的人物，沿著街走遠（先問 hasRoom） */
-  adopt(person: Person, trail: readonly Spot[], { mate, pet, bag, mood, speed, grip = null }: { mate?: Person | undefined; pet?: Pet | undefined; bag: BagId | null; mood: Mood; speed: number; grip?: Grip | null }): void {
+  adopt(person: Person, trail: readonly Spot[], { mate, pet, bag, mood, speed, grip = null, back, done = null }: { back?: Step[]; done?: Group['done']; mate?: Person | undefined; pet?: Pet | undefined; bag: BagId | null; mood: Mood; speed: number; grip?: Grip | null }): void {
     const walks = this.walks!;
     const seen = this.groups.some((g) => g.guest && far(g, person.position) < 3 && g.steps.length > 0);
     const route = seen ? pick(walks.out.slice(1)) : Math.random() < 0.6 ? walks.out[0]! : pick(walks.out);
     const at = { x: person.position.x, z: person.position.z };
-    const g = this.add(person, { ...at, steps: [...trail.map(({ x, z }) => ({ x, z })), ...keepRight(route)], speed, bag, mood, guest: true });
+    const g = this.add(person, { ...at, steps: [...trail.map(({ x, z }) => ({ x, z })), ...(back ?? keepRight(route))], speed, bag, mood, guest: true });
+    g.done = done;
     g.h = person.position.y;
     g.grip = grip;
     const follow = (who: Partial<Follower>, from: THREE.Vector3, size: number): void => {
@@ -265,8 +279,45 @@ export class Street {
     for (const o of [mate, pet]) if (o) this.root.add(o);
   }
 
+  // ---------- 搭車來的客人 ----------
+
+  /** 有人搭車來，還沒進門 */
+  get expecting(): boolean {
+    return this.groups.some((g) => g.visit);
+  }
+  /** 下車的客人：走 to 這條路到門口；on 是沒進門的話往哪裡走（沒給就往街上） */
+  welcome(person: Person, to: readonly Step[], on: Step[] | null, { gait, kit, done }: Visit): void {
+    const g = this.stroll(person, to, 1.95);
+    g.bag = kit?.bag ?? null;
+    g.visit = { gait, kit, on: on ?? [...this.walks!.out[1]!], waited: 0 };
+    g.done = done ?? null;
+  }
+  /** 一般的路人，從人物現在的位置開始走 */
+  stroll(person: Person, steps: readonly Step[], speed = 1.5): Group {
+    const g = this.add(person, { x: person.position.x, z: person.position.z, steps: steps.map((s) => ({ ...s })), speed, bag: null, mood: 'happy', guest: false });
+    g.h = person.position.y;
+    return g;
+  }
+  /** 規則裡來了一位客人：門口有搭車來的就是這個人；steps 是還要走的路 */
+  claim(): { person: Person; gait: GaitId; kit: Kit | null; steps: Spot[] } | null {
+    const g = this.groups.find(({ visit }) => visit);
+    if (!g?.visit || this.root.visible === false) return null;
+    const rest = this.walks!.into[0]!.slice(-2);
+    let long = 0;
+    let at: Spot = g;
+    for (const s of [...g.steps, ...rest]) {
+      long += far(at, s);
+      at = s;
+    }
+    if (long > AT_DOOR) return null;
+    this.groups.splice(this.groups.indexOf(g), 1);
+    g.person.visible = true;
+    const { gait, kit } = g.visit;
+    return { person: g.person, gait, kit, steps: [...g.steps, ...rest].map(({ x, z }) => ({ x, z })) };
+  }
+
   private add(person: Person, { x, z, steps, speed, bag, mood, guest }: { x: number; z: number; steps: Step[]; speed: number; bag: BagId | null; mood: Mood; guest: boolean }): Group {
-    const g: Group = { key: `${this.made++}`, wear: '', person, x, z, steps, speed, pace: speed, h: this.walks!.floor(x, z), heading: person.rotation.y, movedAt: -1, aside: 0, pause: null, grip: null, bag, mood, followers: [], leash: null, crossing: false, guest, hidden: 0, fade: 1, deed: null };
+    const g: Group = { key: `${this.made++}`, wear: '', person, x, z, steps, speed, pace: speed, h: this.walks!.floor(x, z), heading: person.rotation.y, movedAt: -1, aside: 0, pause: null, grip: null, bag, mood, followers: [], leash: null, crossing: false, guest, hidden: 0, fade: 1, deed: null, visit: null, done: null };
     this.root.add(person);
     this.groups.push(g);
     return g;
@@ -376,7 +427,7 @@ export class Street {
     const visible = seen(g) || g.followers.some(seen);
     g.hidden = visible ? 0 : g.hidden + dt;
     // 離開畫面、之後也不會再經過的就收掉
-    if (g.hidden > (how.strain ? 0.5 : 2) && (how.strain || !passes(g, g.steps, seen))) return this.drop(g);
+    if (!g.visit && !g.done && g.hidden > (how.strain ? 0.5 : 2) && (how.strain || !passes(g, g.steps, seen))) return this.drop(g);
     let walking = false;
     const goal = g.steps[0];
     if (g.pause) {
@@ -386,6 +437,16 @@ export class Street {
         if (walks!.mayCross(g.steps[0]!.cross ?? 'right', 99)) g.pause = null;
       }
       if (g.pause && g.pause.left <= 0) g.pause = null;
+    } else if (!goal && g.visit) {
+      // 在門外等著進去：看看店裡
+      g.visit.waited += dt;
+      if (g.visit.waited > PATIENCE) {
+        g.steps = g.visit.on;
+        g.visit = null;
+      }
+    } else if (!goal && g.done) {
+      if (g.done(g.person)) return void this.groups.splice(this.groups.indexOf(g), 1);
+      g.done = null;
     } else if (!goal) {
       g.fade -= dt * 3;
       if (g.fade <= 0) return this.drop(g);
@@ -462,7 +523,7 @@ export class Street {
     // 往自己的右邊讓開
     const [rx, rz] = [-Math.cos(g.heading), Math.sin(g.heading)];
     person.position.set(g.x + rx * g.aside, g.h, g.z + rz * g.aside);
-    const look = pause?.look ?? null;
+    const look = pause?.look ?? (g.visit && !g.steps.length ? { x: 0.6, y: EYE, z: 9.7 } : null);
     person.turn(look && !walking ? Math.atan2(look.x - g.x, look.z - g.z) : g.heading, dt);
     person.visible = visible;
     person.scale.setScalar(SHOP_SCALE * Math.max(0.01, g.fade));

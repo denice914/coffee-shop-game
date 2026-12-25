@@ -11,6 +11,9 @@ import { chewing, mealOf } from './meal.ts';
 import { duetPart, isFacing, type Duet } from './duets.ts';
 import type { GaitId } from '../gaits.ts';
 import { savourChews, savourMood } from './savour.ts';
+import type { DecorId } from '../decors.ts';
+import { READ_SECONDS, menuFrame } from './menus.ts';
+import { postureOf, postureSlide } from './postures.ts';
 import { Shape } from './shape.ts';
 
 /** 對面那張椅子（seats.ts 的 stool 和 diningSet） */
@@ -78,6 +81,7 @@ function propOf(kind: PairId): THREE.Object3D | null {
 
 interface Mate extends Point {
   person: Person;
+  gait: GaitId;
   kind: PairId;
   size: number;
   prop: THREE.Object3D | null;
@@ -135,6 +139,11 @@ export class Mates {
     return this.all.get(key)?.sit ?? 0;
   }
 
+  /** 正在走路的同伴在哪裡、往哪邊走（門要看有沒有人要過） */
+  get afoot(): { x: number; y: number; heading: number }[] {
+    return [...this.all.values()].filter((m) => !m.sitting && m.rise === 0).map(({ x, y, heading }) => ({ x, y, heading }));
+  }
+
   /** 走出店門了，交給街上（scene/street.ts）接手 */
   release(key: string): Person | undefined {
     const m = this.all.get(key);
@@ -153,7 +162,7 @@ export class Mates {
   }
 
   /** 每格更新一位；lead 是帶路的人在畫面上的位置（讓路時會側開一點），pose 是他現在的樣子 */
-  step(key: string, c: Customer, lead: Point, create: () => MateLook, pose: Pose, layout: Layout, time: number, dt: number, duet: Duet | null, floor: (x: number, z: number) => number, late: boolean): void {
+  step(key: string, c: Customer, lead: Point, create: () => MateLook, pose: Pose, layout: Layout, time: number, dt: number, duet: Duet | null, floor: (x: number, z: number) => number, late: boolean, reading: { id: DecorId; t: number } | null): void {
     const kind = c.mate!;
     let m = this.all.get(key);
     if (!m) {
@@ -163,7 +172,7 @@ export class Mates {
       const prop = propOf(kind);
       if (prop) person.lap.add(prop);
       this.scene.add(person);
-      m = { person, kind, size, prop, x: lead.x - 0.5, y: lead.y + 0.05, trail: [{ x: lead.x - 0.8, y: lead.y }], sit: 0, rise: 0, h: floor(lead.x - 0.5, lead.y), route: [], seated: false, sitting: false, gone: 0, seen: true, movedAt: -1, heading: 0.5, next: time + 2 + Math.random() * 3, icon: time + 1.5 + Math.random() * 4, flash: null, slide: 0 };
+      m = { person, gait, kind, size, prop, x: lead.x - 0.5, y: lead.y + 0.05, trail: [{ x: lead.x - 0.8, y: lead.y }], sit: 0, rise: 0, h: floor(lead.x - 0.5, lead.y), route: [], seated: false, sitting: false, gone: 0, seen: true, movedAt: -1, heading: 0.5, next: time + 2 + Math.random() * 3, icon: time + 1.5 + Math.random() * 4, flash: null, slide: 0 };
       this.all.set(key, m);
     }
     m.seen = true;
@@ -203,7 +212,9 @@ export class Mates {
     const at = m.rise > 0 && c.seat !== null ? layout.tables[c.seat] : table;
     const down = m.sit * m.sit * (3 - 2 * m.sit);
     const together = duet && m.sitting && m.sit >= 1 ? duetPart(duet, 'b', time) : null;
-    m.slide += ((together?.slide ?? 0) - m.slide) * Math.min(1, dt * 14);
+    const posture = postureOf(m.gait, c.id * 3 + 2, time);
+    const calm = m.sitting && m.sit >= 1 && c.state !== 'eating' && !(m.flash && m.flash.until > time);
+    m.slide += ((together?.slide ?? (reading ? 0.14 : calm && !together ? postureSlide(posture) : 0)) - m.slide) * Math.min(1, dt * (together ? 14 : 5));
     const rest = together && isFacing(duet!) ? Math.atan2(lead.x - m.x, lead.y - m.y) : at && (m.sitting || m.rise > 0) ? STOOL_ANGLES[facingOf(at)]! : 0.35;
     m.person.turn(walking ? m.heading : rest, dt);
     const { y: turned } = m.person.rotation;
@@ -214,7 +225,7 @@ export class Mates {
     const [ox, oy] = out && seat && (m.sitting || m.rise > 0) ? [out.x - seat.x, out.y - seat.y] : [0, 0];
     m.person.position.set(m.x + ox + Math.sin(turned) * m.slide, m.sitting ? (HIP * (1 - m.size) + 0.015) * down + 0.03 * (1 - down) : m.h, m.y + oy + Math.cos(turned) * m.slide);
     if (m.prop) m.prop.visible = !m.sitting || kind === 'couple';
-    m.person.animate(time, { ...(together ? { mood: together.mood, talk: together.talk === true, mime: { id: duet!.id, frame: together } } : m.sit > 0 && m.sit < 1 ? { mood: 'smile' as const } : this.pose(m, c, pose, walking, time)), walking, sitting: m.sitting, ...(m.sitting && { sit: down }), headTurn: together ? 0 : m.sitting && at ? [0.35, 0.3, -0.35, 0][facingOf(at)]! : 0, look: walking ? null : (pose.look ?? { x: c.x, y: EYE_HEIGHT, z: c.y }) });
+    m.person.animate(time, { ...(together ? { mood: together.mood, talk: together.talk === true, mime: { id: duet!.id, frame: together } } : m.sit > 0 && m.sit < 1 ? { mood: 'smile' as const } : this.pose(m, c, pose, walking, time)), walking, sitting: m.sitting, ...(m.sitting && { sit: down, posture, flip: at !== undefined && facingOf(at) === 0 }), ...(reading && m.sit >= 1 && { act: undefined, mood: 'smile' as const, mime: { id: 'menu', frame: menuFrame(reading.id, 'read', Math.min(READ_SECONDS, reading.t)) } }), headTurn: together ? 0 : m.sitting && at ? [0.35, 0.3, -0.35, 0][facingOf(at)]! : 0, look: walking ? null : (pose.look ?? { x: c.x, y: EYE_HEIGHT, z: c.y }) });
     if (!walking && time > m.icon && !c.angry) {
       m.icon = time + 6 + Math.random() * 6;
       this.emote(m, (m.sitting ? 1.5 : 1.75) * m.size + 0.35, pick(PAIRS[kind].chat));

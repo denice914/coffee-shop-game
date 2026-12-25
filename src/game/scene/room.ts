@@ -1,5 +1,6 @@
 // 店面場景：把裝潢、吧台上的設備和家具組成一間店。店外的景色在各個地點的檔案（例如 city.ts），裝潢在 decor-*.ts。
 import * as THREE from 'three';
+import { dusky } from './dusk.ts';
 import { COUNTER_HEIGHT, COUNTER_Y, GRID, KITCHEN, type Item, type Layout, type Station } from '../layout.ts';
 import type { DecorId } from '../decors.ts';
 import { KINDS, isBase, type SaleKind } from '../furniture.ts';
@@ -109,7 +110,7 @@ export interface Room {
 /** view 是從店內窗戶看出去的景色，跟著地點換；裝潢另外選。 */
 export function buildRoom(layout: Layout, decorId: DecorId, view: (night: boolean) => Draw): Room {
   const root = new THREE.Group();
-  const glow = stirring(new THREE.MeshStandardMaterial({ color: '#fff0b8', emissive: '#ffc45c', emissiveIntensity: 0.5 }));
+  const glow = dusky(stirring(new THREE.MeshStandardMaterial({ color: '#fff0b8', emissive: '#ffc45c', emissiveIntensity: 2.2 })), 0.27);
   const ember = new THREE.MeshStandardMaterial({ color: '#ff7a1a', emissive: '#ff5a0a', emissiveIntensity: 1.4 });
   const decor = DECORS[decorId];
   const { drink, dessert } = layout.stations;
@@ -146,6 +147,10 @@ export function buildRoom(layout: Layout, decorId: DecorId, view: (night: boolea
   settleTies([...fixed.pieces, ...bulbs.pieces, ...fire.pieces]);
   const windows = (night: boolean) => new THREE.Group().add(...windowsOf(layout).map((x) => windowView(x, decor.window, view(night))));
   const views = { day: windows(false), night: windows(true) };
+  // 夜景疊在白天的窗景上慢慢浮出來
+  views.night.traverse((o) => {
+    if (o instanceof THREE.Mesh) Object.assign(o.material, { transparent: true, depthWrite: false });
+  });
   root.add(
     views.day,
     views.night,
@@ -336,7 +341,10 @@ function drinkTools(s: Shape, { slots, left }: Station): void {
   s.put(machine, { at: [left + 0.75, y, COUNTER_Y - 0.08] });
   s.put(grinder, { at: [left + 1.55, y, COUNTER_Y - 0.15] });
   s.put(teapot, { at: [left + 2.02, y, COUNTER_Y + 0.1] });
-  for (const x of slots) slotTray(s, x, '#ffd23f');
+  for (const x of slots) {
+    slotTray(s, x, '#ffd23f');
+    drinkTap(s, x);
+  }
 }
 
 function dessertTools(s: Shape, { slots, center }: Station): void {
@@ -344,6 +352,18 @@ function dessertTools(s: Shape, { slots, center }: Station): void {
   s.box(1.75, 0.06, 0.7, WOOD_LIGHT, { at: [center, y, COUNTER_Y] }, 0.02);
   s.box(1.6, 0.03, 0.4, '#ffffff', { at: [center, y + 0.36, COUNTER_Y - 0.1] }, 0.01);
   for (const x of slots) slotTray(s, x, '#ff86a8');
+}
+
+/** 飲料格子後面的龍頭：做的時候咖啡、茶和牛奶從這裡流下來 */
+export const TAP_HEIGHT = 0.7;
+function drinkTap(s: Shape, x: number): void {
+  const [y, z] = [COUNTER_HEIGHT, COUNTER_Y - 0.24];
+  s.tube(0.07, 0.085, 0.04, '#394056', { at: [x, y, z] }, 14)
+    .tube(0.026, 0.03, TAP_HEIGHT + 0.06, '#dfe6ee', { at: [x, y + 0.03, z] }, 12)
+    .ball(0.045, 0.045, 0.045, '#ff3f5e', { at: [x, y + TAP_HEIGHT + 0.12, z] }, 12)
+    .tube(0.022, 0.022, 0.34, '#dfe6ee', { at: [x, y + TAP_HEIGHT + 0.06, z], rot: [Math.PI / 2, 0, 0] }, 10)
+    .ball(0.034, 0.034, 0.034, '#dfe6ee', { at: [x, y + TAP_HEIGHT + 0.06, z + 0.34] }, 12)
+    .tube(0.026, 0.036, 0.06, '#394056', { at: [x, y + TAP_HEIGHT, z + 0.34] }, 12);
 }
 
 function slotTray(s: Shape, x: number, color: string): void {

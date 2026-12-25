@@ -32,6 +32,7 @@ import type { Savour } from './savour.ts';
 import type { ChoreId, Frame, Thing } from './chores.ts';
 import { Toolbelt, heldMesh, type Grip } from './toolbelt.ts';
 import type { BagId } from './belongings.ts';
+import { postureArms, postureLegs, type PostureId } from './postures.ts';
 import type { ItemId } from '../menu.ts';
 import { fabricOf } from './fabrics.ts';
 import { CUTOUT, personMaterial, type Fabric, type Finish } from './finish.ts';
@@ -946,6 +947,14 @@ export interface Pose {
   sit?: number;
   /** 走路時手上拿著、扶著的東西（撐傘、滑手機、牽小孩），身體照常動 */
   grip?: Grip | null;
+  /** 坐著的時候怎麼坐（翹腳、托腮、晃腳……） */
+  posture?: PostureId | null;
+  /** 坐姿左右反過來 */
+  flip?: boolean;
+  /** 騎車的時候踏板轉到哪裡 */
+  turned?: number;
+  /** 走路絆了一下：手和身體怎麼晃 */
+  trip?: Frame | null;
 }
 
 /** 叉子和叉起來的那一口；大家共用模型 */
@@ -1464,12 +1473,20 @@ export class Person extends THREE.Group {
     else {
       this.belt?.hide();
       if (this.bundle.what && !gesture) this.kit.embrace(this.bundle.what === 'bag' ? 0.075 : 0.125, 0.6, 0.29);
+      else if (pose.trip && pose.walking) this.kit.trip(pose.trip);
+      else if (pose.posture && pose.sitting && (pose.sit ?? 1) >= 1 && !pose.act && !pose.meal && !gesture) this.kit.repose(postureArms(pose.posture, time + this.phase, pose.flip));
     }
     if (pose.grip && !gesture && !pose.mime && !savour && !(pose.chore && !pose.walking)) this.kit.grip(pose.grip);
     this.settle(time, pose);
     this.hang();
     this.jostle(dt);
     this.waft(dt, this.stood.x - x, this.stood.z - z, pose);
+  }
+
+  /** 店裡的一點換成這個人的身體座標（腳底是 0、站直的樣子） */
+  toBody(world: THREE.Vector3): THREE.Vector3 {
+    this.updateMatrixWorld();
+    return this.body.worldToLocal(world);
   }
 
   /** 手怎麼擺，包包都垂直往下掛，走路時輕輕晃 */
@@ -1542,12 +1559,12 @@ export class Person extends THREE.Group {
   private gait = Math.random() * 6;
 
   /** 換動作的時候，從剛才的姿勢順順地變過去：起步、停下、坐下、站起來都不會一下子跳掉 */
-  private settle(time: number, { walking, sitting, act, chore, gesture, savour, meal, mime, grip }: Pose): void {
+  private settle(time: number, { walking, sitting, act, chore, gesture, savour, meal, mime, grip, posture }: Pose): void {
     const parts = (this.limbs ??= LIMBS.flatMap((name) => this.bones[name] ?? []));
-    const key = `${walking === true}|${sitting === true}|${act}|${chore?.id}|${gesture?.kind}|${mime?.id}|${savour?.item}${savour?.blow}|${meal?.how}|${grip?.id}`;
+    const key = `${walking === true}|${sitting === true}|${act}|${chore?.id}|${gesture?.kind}|${mime?.id}|${savour?.item}${savour?.blow}|${meal?.how}|${grip?.id}|${sitting ? posture : ''}`;
     if (key !== this.stance.key) {
       const seated = sitting === true;
-      this.stance = { key, from: time, seconds: seated !== this.stance.seated ? 0.32 : 0.18, seated, was: this.shown, height: this.level };
+      this.stance = { key, from: time, seconds: seated !== this.stance.seated ? 0.32 : seated && !act && !mime && !meal && !savour ? 0.45 : 0.18, seated, was: this.shown, height: this.level };
     }
     const { from, seconds, was, height } = this.stance;
     const k = ease((time - from) / seconds);
@@ -1609,13 +1626,17 @@ export class Person extends THREE.Group {
     // 轉圈：一秒半轉兩圈，最後正好轉回原來的方向
     this.body.rotation.y = act === 'spin' && !pose.walking ? ease(since / 1.5) * Math.PI * 4 : 0;
 
+    const legs = postureLegs(pose.posture ?? 'neat', pose.turned ?? t, pose.flip);
     for (const [side, sign] of [['left', 1], ['right', -1]] as const) {
       const leg = bones[`${side}UpperLeg`]!;
       const knee = bones[`${side}LowerLeg`]!;
       const arm = bones[`${side}UpperArm`]!;
       const elbow = bones[`${side}LowerArm`]!;
-      leg.rotation.set(sitting ? -1.4 * down : swing * sign * (manner.limp && sign < 0 ? 0.6 : 1), sitting ? 0 : sign * manner.toe, 0);
-      knee.rotation.x = sitting ? (1.15 + Math.sin(t * 1.7 + sign) * 0.08) * down + brace * 0.25 : pose.walking ? Math.max(0, -step * sign) * manner.knee : 0;
+      if (sitting) {
+        const [ax, ay, az] = legs[sign === 1 ? 0 : 2] as readonly [number, number, number];
+        leg.rotation.set(ax * down, ay * down, az * down);
+      } else leg.rotation.set(swing * sign * (manner.limp && sign < 0 ? 0.6 : 1), sign * manner.toe, 0);
+      knee.rotation.x = sitting ? (legs[sign === 1 ? 1 : 3] as number) * down + brace * 0.25 : pose.walking ? Math.max(0, -step * sign) * manner.knee : 0;
       // 抬腿走的，大腿也跟著抬
       if (pose.walking && manner.knee > 1) leg.rotation.x -= Math.max(0, -step * sign) * (manner.knee - 1) * 0.45;
       arm.rotation.set(-swing * sign * 0.8, 0, sign * (0.06 + Math.sin(t * 2) * 0.015));

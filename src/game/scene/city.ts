@@ -1,5 +1,6 @@
 // 地點：城市街角。店外的馬路、商店、路樹和車子都在這裡；之後每個新地點各寫一個這樣的檔案。
 import * as THREE from 'three';
+import { dusky, lightTimes } from './dusk.ts';
 import type { Layout } from '../layout.ts';
 import type { Place, Theme, Walks } from './place.ts';
 import { HAND, Shape, picture, type Draw, type Vec } from './shape.ts';
@@ -45,9 +46,10 @@ export function buildCity(layout: Layout): Place {
 
   const ground = s.mesh();
   ground.castShadow = false;
-  const glassMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, emissive: '#ffc766', emissiveIntensity: 0 });
-  const lampMaterial = new THREE.MeshStandardMaterial({ color: '#fff3cf', emissive: '#ffd27a', emissiveIntensity: 0.2 });
-  root.add(ground, new THREE.Mesh(glass.geometry(), glassMaterial), new THREE.Mesh(lamps.geometry(), lampMaterial));
+  const glassMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, emissive: '#ffc766', emissiveIntensity: 0.85 });
+  dusky(glassMaterial, 0, true);
+  const lampMaterial = dusky(new THREE.MeshStandardMaterial({ color: '#fff3cf', emissive: '#ffd27a', emissiveIntensity: 2.4 }), 0.083);
+  root.add(ground, new THREE.Mesh(lightTimes(glass.pieces, glass.geometry()), glassMaterial), new THREE.Mesh(lamps.geometry(), lampMaterial));
   for (const b of buildings) {
     if (!b.sign) continue;
     const [text, color] = b.sign;
@@ -65,16 +67,16 @@ export function buildCity(layout: Layout): Place {
     night: '#232655',
     theme: THEME,
     window: cityWindow,
-    update(time, night) {
-      glassMaterial.emissiveIntensity = night ? 0.85 : 0;
-      lampMaterial.emissiveIntensity = night ? 2.4 : 0.2;
-      traffic.update(Math.min(0.1, Math.max(0, time - last)), night);
+    update(time, dark) {
+      traffic.update(Math.min(0.1, Math.max(0, time - last)), dark > 0.3);
       last = time;
     },
     walks: walksOf(layout, buildings, traffic),
-    call: (vehicle, truck) => traffic.call(vehicle, truck ? 2.2 : 2.9),
+    call: (vehicle, errand, { door = 0, away = false } = {}) => traffic.call(vehicle, errand === 'truck' ? 2.2 : errand === 'drop' ? 2.75 - door : errand === 'bike' ? 0.4 : 2.9, { slim: errand === 'bike', away }),
   };
 }
+
+const bikeRacks = (outer: number) => [0.62, -0.14].map((z) => ({ x: outer + 0.72, z, turn: Math.PI - 0.22 }));
 
 /** 行人走的路。店的四周繞得到一圈：右邊、前面、左邊的人行道和後面的巷子 */
 function walksOf({ width, outer, depth }: Layout, buildings: Building[], traffic: Traffic): Walks {
@@ -87,6 +89,7 @@ function walksOf({ width, outer, depth }: Layout, buildings: Building[], traffic
   const toyShop = [{ x: left - 0.25, z: 8.3, cross: 'left' }, { x: -6.95, z: 8.3 }, { x: -6.95, z: 5.2 }, { x: -7.35, z: 5.2 }] as const;
   const overHere = [{ x: over, z: depth + 9 }, { x: over, z: back, cross: 'right' }, { x: outer + 2.45, z: back }, { x: right, z: back + 0.5 }] as const;
   const window = { x: outer + 0.55, z: 9.5, stop: 'window' } as const;
+  const toDoor = [{ x: right, z: front }, { x: 1.6, z: front }, { x: -1.3, z: front - 0.25 }, { x: -1.85, z: 10.7 }];
   return {
     floor(x, z) {
       if (x > -0.3 && x < width + 0.25 && z > -0.2 && z < depth + 0.2) return 0.03;
@@ -120,6 +123,13 @@ function walksOf({ width, outer, depth }: Layout, buildings: Building[], traffic
       truck: { x: outer + 2.35, z: 1.05 },
       to: () => [{ x: outer + 0.9, z: 3.1 }, { x: width + 0.32, z: 3.5 }],
       boxes: { x: width + 0.62, z: 2.4 },
+    },
+    arrive: {
+      cabs: ['taxi', 'bus'],
+      walk: [{ x: right, z: 3.6 }, ...toDoor],
+      ride: [{ x: right, z: 0.35 }, ...toDoor],
+      off: [{ x: right, z: back + 0.5 }, { x: outer + 2.45, z: back, cross: 'right' }, { x: over, z: back }, { x: over, z: depth + 9 }],
+      bikes: { curb: { x: outer + 2.3, z: 0.3 }, way: [], off: { x: outer + 2.45, z: 0.75 }, racks: bikeRacks(outer) },
     },
   };
 }
@@ -339,6 +349,11 @@ function street(s: Shape, lamps: Shape, dx: number, dz: number, terrace: boolean
     for (const dx of [-0.75, 0.75]) {
       s.tube(0.2, 0.2, 0.06, color, { at: [x + dx, GROUND + 0.38, z] }, 12).tube(0.03, 0.1, 0.38, '#ffffff', { at: [x + dx, GROUND, z] }, 8);
     }
+  }
+  // 停腳踏車的架子：客人騎來的停在這裡
+  for (const { x, z } of bikeRacks(14 + dx)) for (const side of [-0.09, 0.09]) {
+    s.ring(0.17, 0.018, '#8fa3b8', { at: [x - 0.42, GROUND + 0.24, z + side] }, Math.PI);
+    for (const end of [-0.17, 0.17]) s.tube(0.018, 0.018, 0.24, '#8fa3b8', { at: [x - 0.42 + end, GROUND, z + side] }, 7);
   }
   // 腳踏車
   const bike = new Shape();

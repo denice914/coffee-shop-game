@@ -60,7 +60,7 @@ npm run dev
 | `src/game/garden.ts` | 菜園：作物、成熟天數、收成量、開墾價格 |
 | `src/game/showcase.ts` | 門口甜點車（櫥窗）的格數和吸引路人的算法；模型在 `view.ts` 的 `showcaseCart` |
 | `src/game/reviews.ts` | 客人評論的文字、口碑（平均星數）和對來客的影響 |
-| `src/game/clock.ts` | 營業中的時鐘、午餐和放學時段、早中晚的陽光 |
+| `src/game/clock.ts` | 營業中的時鐘、午餐和放學時段、早中晚的陽光、傍晚天多黑 |
 | `src/game/wishes.ts` | 客人的小願望：種類、多久冒出來、做到的獎勵（規則在 `sim.ts` 的 `stepWish`） |
 | `src/game/incidents.ts` | 突發小事件的文字、時間和獎勵（規則在 `sim.ts` 的 `stepIncident`；模型在 `scene/happenings.ts`，水攤、電箱、獎盃在 `scene/awards.ts`） |
 | `src/game/nooks.ts` | 座位的特色（音樂旁、花草邊……）怎麼算、哪位客人喜歡哪一種 |
@@ -122,6 +122,14 @@ npm run dev
 | `src/game/scene/traffic.ts` | 車子：輪子會轉、等紅綠燈、讓行人過斑馬線、晚上開車燈 |
 | `src/game/scene/deliveries.ts`、`deliverers.ts` | 外送員騎車來拿外送箱、送貨車隔天早上卸貨，和這兩個人的制服 |
 | `src/game/scene/wildlife.ts`、`beach.ts` | 街上的鴿子和麻雀、海邊的海鷗和螃蟹；海邊丟球和潑水的人 |
+| `src/game/scene/arrivals.ts` | 客人搭車來：計程車、雙層公車、海邊的嘟嘟車，和三台外形不同的腳踏車；停車、下車、進門、騎走 |
+| `src/game/scene/postures.ts` | 坐著的時候每個人的坐法：翹腳、托腮、靠椅背、小孩晃腳……，隔一陣子換一個 |
+| `src/game/scene/menus.ts` | 坐下先翻菜單、猶豫、揮手、指著點餐；每款裝潢的菜單外形都不同 |
+| `src/game/scene/mishaps.ts` | 客人偶爾出的小糗：打噴嚏、打嗝、湯匙掉了、絆一下……，自己會處理好 |
+| `src/game/scene/doors.ts` | 十款裝潢各自的店門：推門、拉門、珠簾、彈簧門……，有人經過才開，會自己盪回去 |
+| `src/game/scene/leftovers.ts` | 每一道餐點吃完留下的痕跡：杯印、碎屑、奶油，和揉皺的紙巾 |
+| `src/game/scene/workings.ts` | 機器運轉時的細節：水位、豆子、火苗、膨起來的麵包，和吧台上慢慢倒滿的飲料 |
+| `src/game/scene/dusk.ts` | 天慢慢黑：路燈、窗戶、招牌和店裡的燈一盞一盞亮起來 |
 | `src/game/scene/belongings.ts` | 客人的包包、外套和小東西：坐下時放好，離開時帶走 |
 | `src/game/scene/wisps.ts` | 熱飲和剛出爐的點心冒的煙；布丁抖、飲料晃、冰淇淋變軟寫在 `food.ts` |
 | `src/game/scene/drapes.ts` | 窗簾：每一款裝潢的剪裁都不一樣，會被風吹動 |

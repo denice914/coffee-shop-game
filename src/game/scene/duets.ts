@@ -47,7 +47,7 @@ const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 const REACH = [-0.02, 0.9, 0.42] as const;
 /** 上半身往前傾的時候手也跟著往下掉：把「站直時想要的位置」換成傾斜以後的位置 */
 const SPINE = 0.56;
-const tipped = (x: number, y: number, z: number, lean: number): V => {
+export const tipped = (x: number, y: number, z: number, lean: number): V => {
   const [s, c, h] = [sin(lean), Math.cos(lean), y - SPINE];
   return [x, SPINE + h * c + z * s, z * c - h * s];
 };

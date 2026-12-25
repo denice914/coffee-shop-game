@@ -51,6 +51,13 @@ const SUN: readonly SunKey[] = [
 /** 天光：傍晚慢慢變成暖橘色（0 是平常，1 是最橘） */
 export const duskAt = (progress: number): number => Math.min(1, Math.max(0, (progress - 0.68) / 0.32));
 
+/** 天有多黑：下午六點左右開始變暗，打烊的時候已經快黑了（1 是全黑） */
+export const DARK_AT_CLOSING = 0.6;
+export const darkAt = (progress: number): number => {
+  const t = Math.min(1, Math.max(0, (progress - 0.8) / 0.2));
+  return t * t * (3 - 2 * t) * DARK_AT_CLOSING;
+};
+
 export function sunAt(progress: number): { color: [number, number, number]; intensity: number; height: number; side: number } {
   const p = Math.min(1, Math.max(0, progress));
   let i = 0;

@@ -1,5 +1,6 @@
 // 地點：海邊。店開在沙灘的木棧板上，後面是海。
 import * as THREE from 'three';
+import { dusky, ease } from './dusk.ts';
 import type { Layout } from '../layout.ts';
 import type { Place, Ride, Theme, Walks } from './place.ts';
 import { Shape, solid, type Draw } from './shape.ts';
@@ -32,7 +33,7 @@ export function buildSeaside(layout: Layout): Place {
   const still = s.mesh();
   still.castShadow = false;
 
-  const lampMaterial = new THREE.MeshStandardMaterial({ color: '#fff3cf', emissive: '#ffd27a', emissiveIntensity: 0.2 });
+  const lampMaterial = dusky(new THREE.MeshStandardMaterial({ color: '#fff3cf', emissive: '#ffd27a', emissiveIntensity: 2.4 }), 0.083);
   const foam = moving(new THREE.Mesh(foamLine().geometry(), solid));
   root.add(still, foam, new THREE.Mesh(lamps.geometry(), lampMaterial));
 
@@ -66,8 +67,7 @@ export function buildSeaside(layout: Layout): Place {
     night: '#1d2a55',
     theme: THEME,
     window: seaWindow,
-    update(time, night) {
-      lampMaterial.emissiveIntensity = night ? 2.4 : 0.2;
+    update(time, dark) {
       foam.position.z = Math.sin(time * 0.7) * 0.28;
       boats.forEach(({ mesh, x, z, speed }, i) => {
         mesh.position.set(x + Math.sin(time * speed * 0.4) * 5, GROUND - 0.1 + Math.sin(time * 1.3 + i) * 0.06, z);
@@ -85,12 +85,14 @@ export function buildSeaside(layout: Layout): Place {
         const glide = Math.max(0, Math.sin(time * 0.6 + phase * 2));
         const flap = Math.sin(time * 9 + phase) * 0.5 * (1 - glide) + 0.12;
         for (const one of wings) one.rotation.z = flap * one.scale.x;
-        mesh.visible = !night;
+        // 天黑就飛遠、不見了
+        mesh.visible = dark < 1;
+        mesh.scale.setScalar(1 - ease(0.7, 1, dark));
       }
     },
     walks: walksOf(layout),
-    call(vehicle, truck) {
-      const ride = new Shuttle(vehicle, layout.outer + (truck ? 3.4 : 2.9), layout.outer + 26);
+    call(vehicle, errand, { away = false } = {}) {
+      const ride = new Shuttle(vehicle, layout.outer + (errand === 'truck' ? 3.4 : errand === 'bike' ? 2.6 : 2.9), layout.outer + 26, away);
       root.add(vehicle.root);
       rides.push(ride);
       return ride;
@@ -106,14 +108,19 @@ class Shuttle implements Ride {
   private leaving = 0;
   private speed = 0;
   private x: number;
-  constructor(private readonly vehicle: Vehicle, private readonly goal: number, private readonly far: number) {
+  constructor(private readonly vehicle: Vehicle, private readonly goal: number, private readonly far: number, away: boolean) {
     this.root = vehicle.root;
     this.root.visible = true;
-    this.x = far;
+    this.x = away ? vehicle.root.position.x : far;
+    // 已經朝著外面，不用再掉頭
+    if (away) this.leaving = 1.5;
     this.update(0);
   }
   leave(): void {
     this.leaving = 0.001;
+  }
+  release(): void {
+    this.gone = true;
   }
   update(dt: number): void {
     const { root, vehicle, goal } = this;
@@ -139,9 +146,12 @@ class Shuttle implements Ride {
   }
 }
 
+const bikeRacks = (outer: number) => [0.8, 0].map((z) => ({ x: outer + 0.74, z, turn: Math.PI - 0.2 }));
+
 /** 散步的人走的路：海邊的浪花邊、木棧板和門前的沙灘 */
 function walksOf({ width, outer, depth }: Layout): Walks {
   const front = depth + 2.25;
+  const toDoor = [{ x: outer + 2.3, z: 8.8 }, { x: outer + 2.2, z: front }, { x: 2, z: front }, { x: -1.5, z: front - 0.4 }, { x: -1.9, z: 10.7 }];
   const hut = [{ x: -1.6, z: 9.2 }, { x: -2.6, z: 7.3 }, { x: -7.5, z: 7.4 }];
   return {
     floor(x, z) {
@@ -182,6 +192,13 @@ function walksOf({ width, outer, depth }: Layout): Walks {
       truck: { x: outer + 2.3, z: 4.6 },
       to: () => [{ x: outer + 1.1, z: 4.0 }, { x: width + 0.32, z: 3.5 }],
       boxes: { x: width + 0.62, z: 2.4 },
+    },
+    arrive: {
+      cabs: ['tuktuk'],
+      walk: [{ x: outer + 2.4, z: 7.4 }, ...toDoor],
+      ride: [{ x: outer + 1.2, z: 1.7 }, { x: outer + 1.2, z: 4.4 }, { x: outer + 2.3, z: 6.4 }, ...toDoor],
+      off: [],
+      bikes: { curb: { x: outer + 2.1, z: 4.9 }, way: [{ x: outer + 1.2, z: 4.2 }, { x: outer + 1.2, z: 1.7 }], off: { x: outer + 3, z: 4.95 }, racks: bikeRacks(outer) },
     },
   };
 }
@@ -259,6 +276,12 @@ function beach(s: Shape, lamps: Shape, { outer: width, depth }: Layout): void {
     cart.tube(0.1, 0.02, 0.24, '#e0984f', { at: [x, 1.12, 0.1] }, 10).ball(0.13, 0.13, 0.13, color, { at: [x, 1.42, 0.1] }, 10);
   }
   s.put(cart, { at: [width + 2.6, GROUND, 3.2], rot: [0, -0.5, 0] });
+
+  // 漂流木做的腳踏車架，兩頭綁著繩子
+  const rack = bikeRacks(width);
+  const [first, last] = [rack[0]!, rack.at(-1)!];
+  s.tube(0.045, 0.055, 1.5, '#c9a477', { at: [first.x - 0.42, GROUND + 0.42, last.z - 0.35], rot: [Math.PI / 2, 0, 0] }, 9);
+  for (const z of [last.z - 0.3, first.z + 0.3]) s.tube(0.04, 0.05, 0.5, '#a97f52', { at: [first.x - 0.42, GROUND, z] }, 8).ring(0.055, 0.016, '#fff6e2', { at: [first.x - 0.42, GROUND + 0.42, z] });
 
   // 沙堡、海灘球、海星
   for (const [x, z] of [[6.6, -3.2], [-3.8, 8.6]] as const) {

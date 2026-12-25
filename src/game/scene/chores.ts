@@ -5,6 +5,7 @@ import type { GoodsId } from '../goods.ts';
 import { MENU, type ItemId } from '../menu.ts';
 import { smooth } from './meal.ts';
 import type { OwnId } from './belongings.ts';
+import type { MenuId } from './menus.ts';
 import type { TidbitId } from './savour.ts';
 import { Shape } from './shape.ts';
 
@@ -12,8 +13,8 @@ import { Shape } from './shape.ts';
 type V = readonly [number, number, number];
 
 export interface Thing {
-  /** goods: 開頭是貨架上的商品，food: 開頭是餐點，own: 開頭是客人自己帶的東西 */
-  id: ToolId | TidbitId | `goods:${GoodsId}` | `food:${ItemId}` | `own:${OwnId}`;
+  /** goods: 開頭是貨架上的商品，food: 開頭是餐點，own: 開頭是客人自己帶的東西，menu: 開頭是菜單 */
+  id: ToolId | TidbitId | `goods:${GoodsId}` | `food:${ItemId}` | `own:${OwnId}` | MenuId;
   at: V;
   rot?: V;
   scale?: number | V;

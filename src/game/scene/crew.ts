@@ -2,7 +2,7 @@
 // 只影響畫面，不影響規則，所以用一般的亂數就好。
 import type * as THREE from 'three';
 import { EYE_HEIGHT, KINDS, SHOP_SCALE } from '../furniture.ts';
-import { COUNTER_Y, DOOR, KITCHEN, START, atMachine, boxOf, chair, spotOn, type Item, type Layout, type Point } from '../layout.ts';
+import { COUNTER_Y, DOOR, KITCHEN, SOFA_OFFSET, START, atMachine, boxOf, chair, spotOn, type Item, type Layout, type Point } from '../layout.ts';
 import { machineAt, machinesFor, machinesOn, recipesOn, type MachineId } from '../kitchen.ts';
 import type { StationId } from '../menu.ts';
 import { findPath, reachableCells } from '../nav.ts';
@@ -53,7 +53,28 @@ interface Staff extends Body {
   trip: { at: Point; chore: ChoreId; work: number; back: boolean } | null;
 }
 
+/** 客人摸寵物的方式：摸頭、搔下巴、抱在腿上、揉肚子 */
+export type PetWay = 'head' | 'chin' | 'lap' | 'belly';
+interface Cuddle {
+  /** 哪一位客人 */
+  key: string;
+  way: PetWay;
+  /** 從走得到的格子 from 跳到客人旁邊或腿上的 at，h 是高度 */
+  from: Point;
+  at: Point;
+  h: number;
+  angle: number;
+  /** 跳過去跳了多少（0 到 1）；什麼時候坐好的（0 是還沒到）；要走了 */
+  hop: number;
+  since: number;
+  over: boolean;
+}
+/** 太大隻的不上腿 */
+const LAPS: ReadonlySet<string> = new Set(['hedgehog', 'duck', 'bunny']);
+
 interface PetBody extends Body {
+  /** 正在陪哪位客人 */
+  cuddle?: Cuddle | undefined;
   id: PetId;
   pet: Pet;
   /** 身上穿的，換了就重做一隻 */
@@ -74,6 +95,8 @@ interface PetBody extends Body {
 
 /** 客人牽來的寵物：跟在主人後面，主人坐下就趴在桌邊 */
 interface GuestPet extends Point {
+  cuddle?: Cuddle | undefined;
+  path: Point[];
   pet: Pet;
   /** 腳踩的地方多高；主人不見了幾秒 */
   h: number;
@@ -116,6 +139,9 @@ const CAMERA_ANGLE = 0.42;
 const STROLL = 2.2;
 const HURRY = 6;
 
+/** 坐著的人腿上多高 */
+const LAP_HEIGHT = 0.42;
+
 const HELLO: Record<StaffId, string[]> = {
   drink: ['咖啡現煮中！', '今天也加油！', '要來一杯嗎？'],
   dessert: ['蛋糕出爐囉！', '歡迎光臨！', '好想偷吃一口…'],
@@ -128,7 +154,7 @@ const toward = (from: Point, to: Point) => Math.atan2(to.x - from.x, to.y - from
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** 沿著路線走；回傳有沒有在走。 */
-function advance(body: Body, distance: number): boolean {
+function advance(body: Pick<Body, 'x' | 'y' | 'path' | 'angle'>, distance: number): boolean {
   const next = body.path[0];
   if (!next) return false;
   const left = far(body, next);
@@ -333,6 +359,98 @@ export class Crew {
     return this.pets.some((p) => p.path.length === 0 && far(p, at) < 1.5);
   }
 
+  // ---------- 客人摸寵物 ----------
+
+  /** 客人想摸寵物：自己帶的，或閒著又離得近的那一隻，請牠過去。table 是客人坐的那桌，排隊的是 null。回傳有沒有找到 */
+  invite(key: string, guest: Point, table: Item | null): boolean {
+    if (!this.layout) return false;
+    const own = this.guestPets.get(key.slice(1));
+    const body = own ?? this.pets.filter((p) => !p.cuddle && p.love <= 0 && !p.back && far(p, guest) < 4.5).sort((a, b) => far(a, guest) - far(b, guest))[0];
+    if (!body || body.cuddle) return false;
+    const { pet } = body;
+    const cosy = table !== null && (pet.kind === 'cat' || LAPS.has(pet.breed));
+    const way: PetWay = cosy && Math.random() < 0.65 ? 'lap' : pet.kind === 'dog' && Math.random() < 0.5 ? 'belly' : pick(['head', 'chin', 'head'] as const);
+    let at: Point;
+    if (way === 'lap') at = spotOn(table!, SOFA_OFFSET + 0.27, 0);
+    else if (table) {
+      // 椅子兩邊挑走得到的那邊，靠鏡頭的優先
+      const sides = [0.56, -0.56].map((dy) => spotOn(table, SOFA_OFFSET + 0.57, dy)).sort((a, b) => b.y - a.y);
+      at = sides.find((s) => far(this.nearest(s), s) < 0.6) ?? sides[0]!;
+    } else at = { x: guest.x + 0.5, y: guest.y + 0.2 };
+    const from = this.nearest(way === 'lap' ? spotOn(table!, SOFA_OFFSET + 0.52, 0.9) : at);
+    if (far(from, at) > (table ? 1.3 : 0.45)) return false;
+    const path = own ? [from] : far(body, from) > 0.2 ? findPath(this.layout.nav, body, [from]) : [];
+    if (!own) {
+      this.hopDown(body as PetBody);
+      (body as PetBody).deed = null;
+    }
+    body.path = path;
+    // 趴在腿上的時候側著，臉朝鏡頭；坐在旁邊的看著客人
+    const angle = way === 'lap' ? (Math.abs(at.x - guest.x) > Math.abs(at.y - guest.y) ? 0.25 : toward(guest, at) + 1.35) : way === 'belly' ? toward(at, guest) + 1.4 : toward(at, guest);
+    body.cuddle = { key, way, from, at, h: way === 'lap' ? LAP_HEIGHT : 0, angle, hop: 0, since: 0, over: false };
+    return true;
+  }
+
+  /** 正在陪這位客人的寵物；since 是坐好的時間，還沒到就是 0 */
+  cuddling(key: string): { pet: Pet; way: PetWay; since: number } | null {
+    for (const list of [this.pets, this.guestPets.values()]) for (const { cuddle, pet } of list) if (cuddle?.key === key && !cuddle.over) return { pet, way: cuddle.way, since: cuddle.since };
+    return null;
+  }
+
+  /** 摸完了：跳下來，走開 */
+  part(key: string): void {
+    for (const list of [this.pets, this.guestPets.values()]) for (const { cuddle } of list) if (cuddle?.key === key) cuddle.over = true;
+  }
+
+  /** 客人走了，陪他的寵物也散場 */
+  partGone(here: ReadonlyMap<string, unknown>): void {
+    for (const list of [this.pets, this.guestPets.values()]) for (const { cuddle } of list) if (cuddle && !here.has(cuddle.key)) cuddle.over = true;
+  }
+
+  get cuddles(): number {
+    return [...this.pets, ...this.guestPets.values()].filter((p) => p.cuddle).length;
+  }
+
+  /** 陪客人的這一段：走過去、跳上去、被摸、跳下來。回傳是不是正在陪 */
+  private stepCuddle(p: Pick<PetBody, 'x' | 'y' | 'angle' | 'path' | 'pet' | 'mood' | 'icon' | 'cuddle'>, dt: number, time: number): boolean {
+    const { cuddle: c, pet } = p;
+    if (!c) return false;
+    let deed: { id: AnticId; t: number } | null = null;
+    if (c.over && c.hop <= 0) {
+      p.cuddle = undefined;
+      p.path = [];
+      pet.bliss = 0;
+      return false;
+    }
+    if (!c.over && advance(p, 2.7 * dt)) p.mood = 'walk';
+    else {
+      c.hop = Math.max(0, Math.min(1, c.hop + (c.over ? -dt : dt) / 0.4));
+      const k = c.hop * c.hop * (3 - 2 * c.hop);
+      p.x = c.from.x + (c.at.x - c.from.x) * k;
+      p.y = c.from.y + (c.at.y - c.from.y) * k;
+      if (c.hop >= 1 && !c.since) {
+        c.since = time;
+        p.icon = 0.3;
+      }
+      const sat = c.since ? time - c.since : 0;
+      p.mood = c.hop < 1 ? 'walk' : c.way === 'lap' && sat > 0.9 ? 'sleep' : 'sit';
+      p.angle = c.hop < 1 && !c.over ? toward(c.from, c.at) : c.angle;
+      if (c.way === 'belly' && c.hop >= 1) deed = { id: 'roll', t: sat % 4 };
+      p.icon -= dt;
+      if (c.since && !c.over && p.icon <= 0) {
+        p.icon = 1.5;
+        this.events.emote(p, 0.75 + c.h, pick(['💗', '💕', '✨']));
+      }
+    }
+    pet.bliss += ((c.since && !c.over && c.way !== 'lap' ? 1 : 0) - pet.bliss) * Math.min(1, dt * 6);
+    pet.position.set(p.x, 0.02 + c.h * c.hop + Math.sin(c.hop * Math.PI) * (c.h > 0 ? 0.22 : 0.06), p.y);
+    const turn = Math.atan2(Math.sin(p.angle - pet.rotation.y), Math.cos(p.angle - pet.rotation.y));
+    pet.rotation.y += turn * Math.min(1, dt * 10);
+    pet.watch(null, dt);
+    pet.animate(time, p.mood, deed);
+    return true;
+  }
+
   // ---------- 每一格 ----------
 
   update(state: GameState, dt: number, time: number): void {
@@ -434,13 +552,14 @@ export class Crew {
       const key = `${state.day}-${c.id}`;
       let g = this.guestPets.get(key);
       if (!g) {
-        g = { pet: new Pet(c.pet as GuestPetId), x: this.events.whereIs(c).x - 0.5, y: this.events.whereIs(c).y + 0.3, h: this.events.floor(c.x, c.y), lost: 0, angle: CAMERA_ANGLE, mood: 'walk', seen: true, icon: random(2, 5), deed: null, bored: random(2, 6), did: null };
+        g = { path: [], pet: new Pet(c.pet as GuestPetId), x: this.events.whereIs(c).x - 0.5, y: this.events.whereIs(c).y + 0.3, h: this.events.floor(c.x, c.y), lost: 0, angle: CAMERA_ANGLE, mood: 'walk', seen: true, icon: random(2, 5), deed: null, bored: random(2, 6), did: null };
         g.pet.scale.setScalar(0.9 * SHOP_SCALE);
         this.scene.add(g.pet);
         this.guestPets.set(key, g);
       }
       g.seen = true;
       g.lost = 0;
+      if (this.stepCuddle(g, dt, time)) continue;
       const owner = this.events.whereIs(c);
       const sitting = c.seat !== null && c.path.length === 0 && c.state !== 'leaving' && c.state !== 'shopping' && !owner.late;
       // 走路時跟在主人斜後方；主人坐下就去桌邊趴著。
@@ -768,6 +887,7 @@ export class Crew {
   // ---------- 寵物 ----------
 
   private stepPet(p: PetBody, state: GameState, dt: number, time: number): void {
+    if (this.stepCuddle(p, dt, time)) return;
     const loved = p.love > 0;
     if (advance(p, (loved || p.back ? 4.6 : 1.5) * dt)) {
       p.mood = 'walk';
@@ -840,6 +960,8 @@ export class Crew {
 
   /** 從寵物用品上跳下來，回到旁邊走得到的格子 */
   private hopDown(p: PetBody): void {
+    if (p.cuddle && p.cuddle.hop > 0) Object.assign(p, p.cuddle.from);
+    p.cuddle = undefined;
     if (p.bed?.on) Object.assign(p, p.bed.from);
     p.bed = undefined;
   }

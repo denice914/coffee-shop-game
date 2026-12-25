@@ -1,5 +1,6 @@
 // 家具和貨架商品的圖：用同一個 3D 模型拍一張，拍過就留著。
 import * as THREE from 'three';
+import { inDaylight } from './dusk.ts';
 import { KINDS, SHOP_SCALE, type ItemKind } from '../furniture.ts';
 import type { GoodsId } from '../goods.ts';
 import { goodsShape } from './goods.ts';
@@ -60,7 +61,7 @@ function shoot(object: THREE.Object3D, [cx, cy, cz]: Vec, radius: number, angle:
   camera.lookAt(new THREE.Vector3(cx, cy, cz));
   scene.add(object);
   const restore = hardEdges(object);
-  renderer.render(scene, camera);
+  inDaylight(() => renderer.render(scene, camera));
   restore();
   const photo = renderer.domElement.toDataURL();
   scene.remove(object);

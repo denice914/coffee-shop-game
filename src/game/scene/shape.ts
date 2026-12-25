@@ -294,13 +294,15 @@ function matrix(at: Vec, rot: Vec, scale: Vec): THREE.Matrix4 {
 }
 
 export const solid = solidMaterial();
+/** 一次畫很多個一樣的東西用的；和 solid 分開，兩種畫法輪流用同一份的話，顯示卡每一格都要重新準備 */
+export const many = solidMaterial();
 /** 餐點和寵物的眼睛；寵物的毛 */
 export const glaze = solidMaterial('glaze');
 export const fur = solidMaterial('fur');
 /** 家具上看得透的玻璃 */
 export const glass = solidMaterial('glass');
 /** 大家共用的材質，丟掉模型時不能一起丟 */
-export const SHARED: ReadonlySet<unknown> = new Set([solid, glaze, fur, glass]);
+export const SHARED: ReadonlySet<unknown> = new Set([solid, many, glaze, fur, glass]);
 
 export function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');

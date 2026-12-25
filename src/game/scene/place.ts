@@ -8,6 +8,7 @@ import { buildSeaside } from './seaside.ts';
 import type { BaseSeat } from './seats.ts';
 import type { Draw, Shape } from './shape.ts';
 import type { Crossing, Vehicle } from './traffic.ts';
+import type { CabId } from './arrivals.ts';
 
 export interface Theme {
   /** 店裡原本就有的座位，輪流用；每一種外形都不同 */
@@ -23,6 +24,16 @@ export interface Ride {
   parked: boolean;
   gone: boolean;
   leave(): void;
+  /** 人下來牽著走了：不用再開這台 */
+  release(): void;
+}
+/** 叫車來做什麼：外送機車、送貨車、載客人來的車、客人騎的腳踏車 */
+export type Errand = 'scooter' | 'truck' | 'drop' | 'bike';
+export interface Call {
+  /** 車門在車身的哪裡（往車頭多遠），停的時候對準下車的地方 */
+  door?: number;
+  /** 從車子現在的位置出發，直接離開 */
+  away?: boolean;
 }
 
 /** 走路經過的一個點 */
@@ -55,6 +66,17 @@ export interface Walks {
   perches: { kind: 'pigeon' | 'sparrow' | 'gull' | 'crab'; x: number; z: number; h: number }[];
   /** 外送機車停哪裡、走哪裡拿餐；送貨車的箱子放哪裡 */
   delivery: { curb: Step; truck: Step; to(ship: { x: number; z: number }): Step[]; boxes: Step };
+  /** 搭車來的客人 */
+  arrive: {
+    cabs: readonly CabId[];
+    /** 從下車的地方、從停腳踏車的地方走到店門外 */
+    walk: Step[];
+    ride: Step[];
+    /** 一起下車的路人往哪裡去 */
+    off: Step[];
+    /** 腳踏車騎到 curb 下來，沿著 way 牽到車架；離開時牽回 off 再騎 */
+    bikes: { curb: Step; way: Step[]; off: Step; racks: { x: number; z: number; turn: number }[] };
+  };
 }
 
 export interface Place {
@@ -65,10 +87,11 @@ export interface Place {
   theme: Theme;
   /** 店內窗戶看出去的景色 */
   window(night: boolean): Draw;
-  update(time: number, night: boolean): void;
+  /** dark 是天有多黑：0 白天、1 全黑 */
+  update(time: number, dark: number): void;
   walks: Walks;
   /** 叫一台車過來，停在店旁邊 */
-  call(vehicle: Vehicle, truck: boolean): Ride;
+  call(vehicle: Vehicle, errand: Errand, how?: Call): Ride;
 }
 
 export const PLACE_BUILDERS: Record<PlaceId, (layout: Layout) => Place> = { city: buildCity, seaside: buildSeaside };

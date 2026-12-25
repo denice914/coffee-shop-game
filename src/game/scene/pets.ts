@@ -514,7 +514,8 @@ export class Pet extends THREE.Group {
   private readonly closed: THREE.Object3D;
   private readonly phase = Math.random() * 10;
   private readonly cat: boolean;
-  private readonly kind: 'cat' | 'dog' | 'critter';
+  readonly kind: 'cat' | 'dog' | 'critter';
+  readonly breed: AnyPetId;
   private readonly tall: number;
   private readonly two: boolean;
 
@@ -522,6 +523,7 @@ export class Pet extends THREE.Group {
   constructor(id: AnyPetId, outfit: PetOutfit = {}) {
     super();
     const model = modelOf(id);
+    this.breed = id;
     this.kind = kindOf(id);
     this.cat = this.kind !== 'dog';
     const mold = moldOf(id, outfit);
@@ -545,6 +547,15 @@ export class Pet extends THREE.Group {
     this.body.add(again(mold.body), this.head, this.tail, ...this.legs);
     this.add(this.body);
     this.animate(0, 'stand');
+  }
+
+  /** 被摸得很舒服：眼睛瞇起來，頭往手那邊靠（0 到 1） */
+  bliss = 0;
+
+  /** 摸哪裡：頭頂、下巴、翻過來的肚子，店裡的座標 */
+  spot(way: 'head' | 'chin' | 'belly', out: THREE.Vector3): THREE.Vector3 {
+    if (way === 'belly') return this.localToWorld(out.set(0, 0.4, 0.04));
+    return this.head.localToWorld(way === 'head' ? out.set(0, 0.2, 0.02) : out.set(0, -0.04, 0.2));
   }
 
   private looking = 0;
@@ -580,7 +591,7 @@ export class Pet extends THREE.Group {
     if (dt > 0) this.bend += (Math.max(-0.6, Math.min(0.6, (turned / dt) * 0.13)) - this.bend) * Math.min(1, dt * 9);
     const { body, head, tail, legs } = this;
     const step = Math.sin(t * 13);
-    const shut = doing ? doing.shut !== undefined && deed!.t > doing.shut[0] && deed!.t < doing.shut[1] : mood === 'sleep' || mood === 'happy' || t % 4.1 < 0.12;
+    const shut = this.bliss > 0.5 && !doing ? true : doing ? doing.shut !== undefined && deed!.t > doing.shut[0] && deed!.t < doing.shut[1] : mood === 'sleep' || mood === 'happy' || t % 4.1 < 0.12;
     this.open.visible = !shut;
     this.closed.visible = shut;
     body.rotation.set(0, 0, 0);
@@ -608,6 +619,10 @@ export class Pet extends THREE.Group {
       body.rotation.x = -0.42;
       body.position.set(0, -0.015 - Math.max(0, this.tall - 0.18) * 0.3, 0);
       head.rotation.x = 0.42;
+      if (this.bliss > 0) {
+        head.rotation.x -= this.bliss * 0.3;
+        head.rotation.z += Math.sin(t * 2.4) * 0.16 * this.bliss;
+      }
     } else if (mood === 'sleep') {
       // 趴下來，肚子貼到地
       body.position.y = 0.06 - this.tall + Math.sin(t * 1.6) * 0.006;

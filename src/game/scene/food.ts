@@ -391,6 +391,11 @@ export const eatenSample = (): THREE.Material => bitten().material;
 
 const between = (from: number, to: number, x: number): number => Math.max(0, Math.min(1, (x - from) / (to - from)));
 
+const tierOf = (item: ItemId): Tier => tiers[item] || 1;
+const keyOf = (item: ItemId): string => `${item}-${tierOf(item)}-${currentWare()}`;
+/** 精緻款的飲料沒有分開標記，整杯都當作裝著的飲料 */
+const makeFood = (item: ItemId): Food => bake(modelOf(item, tierOf(item)), MENU[item].station === 'drink' && tierOf(item) > 1 ? 2 : 1);
+
 /** 一個可以放餐點的位置；內容改變時只換網格。 */
 export class FoodSpot extends THREE.Group implements Steaming {
   private shown = '';
@@ -410,6 +415,13 @@ export class FoodSpot extends THREE.Group implements Steaming {
   private readonly lean = [0, 0];
   private readonly speed = [0, 0];
 
+  /** 先把今天菜單上的餐點做好，一次一道；回傳還有沒有沒做的 */
+  static warm(menu: readonly ItemId[]): boolean {
+    const cold = menu.find((item) => !cache.has(keyOf(item)));
+    if (cold) cache.set(keyOf(cold), makeFood(cold));
+    return cold !== undefined;
+  }
+
   show(item: ItemId | null): void {
     if (item !== this.item) {
       [this.item, this.age, this.gone] = [item, 0, 0];
@@ -419,8 +431,7 @@ export class FoodSpot extends THREE.Group implements Steaming {
     const tier = (item && tiers[item]) || 1;
     this.drink = item !== null && MENU[item].station === 'drink';
     this.plain = tier === 1;
-    // 精緻款的飲料沒有分開標記，整杯都當作裝著的飲料
-    this.swap(item && `${item}-${tier}-${currentWare()}`, () => bake(modelOf(item!, tier), this.drink && tier > 1 ? 2 : 1));
+    this.swap(item && keyOf(item), () => makeFood(item!));
   }
 
   /** 杯子被端起來喝，桌上的先藏起來 */
@@ -438,6 +449,8 @@ export class FoodSpot extends THREE.Group implements Steaming {
     this.gone = amount;
     if (amount <= 0 || !food) return;
     const { how, from } = (this.eaten ??= bitten());
+    // 吃完的空盤不用再算影子
+    if (this.mesh) this.mesh.castShadow = amount < 1;
     // 精緻款的杯子有很多裝飾，褪色淡一點，不然整個變白
     how.value.set(amount, !this.drink ? 0 : this.plain ? 0.8 : 0.5, food.top, food.low);
     // 從客人那邊、稍微偏向鏡頭的方向咬進去，畫面上才看得出來

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { GearId, Gears } from '../gear.ts';
 import type { MachineId } from '../kitchen.ts';
-import { MACHINE_HEIGHT, cabinet, machinePart, machineShape, ovenGlow, stove, type MachinePart } from './machines.ts';
+import { MACHINE_HEIGHT, cabinet, machinePart, machineShape, ovenGlow, stove, teaGlass, type MachinePart } from './machines.ts';
 import { Shape, type Vec } from './shape.ts';
 
 const STEEL = '#d9e2ea';
@@ -237,7 +237,7 @@ const MODELS: Record<GearId, MachineModel> = {
       for (let i = 0; i <= 12; i++) { const k = (i / 12) * 5; s.ball(0.12 - k * 0.014, 0.1 - k * 0.012, 0.1 - k * 0.012, blue, { at: [0.28 + k * 0.03, 0.9 + k * k * 0.012, 0] }, 10); }
       for (const side of [-1, 1]) s.ball(0.07, 0.03, 0.13, blue, { at: [0.45, 1.24, side * 0.1], rot: [side * 0.35, side * 0.5, 0] }, 10).ball(0.12, 0.03, 0.07, '#3a86c4', { at: [0.0, 0.74, side * 0.25], rot: [side * 0.5, side * -0.4, 0] }, 9);
       s.ball(0.034, 0.042, 0.02, INK, { at: [-0.19, 0.9, 0.215], rot: [0, -0.6, 0] }, 10).ball(0.012, 0.012, 0.01, WHITE, { at: [-0.205, 0.918, 0.232] }, 6).ball(0.034, 0.02, 0.01, '#ff9fae', { at: [-0.12, 0.84, 0.245] }, 8);
-      return s.tube(0.05, 0.06, 0.04, '#3a86c4', { at: [-0.04, 1.1, 0] }, 14);
+      return teaGlass(s, -0.36, 0.63, 0.27).tube(0.05, 0.06, 0.04, '#3a86c4', { at: [-0.04, 1.1, 0] }, 14);
     },
     part() {
       const s = new Shape().tube(0.022, 0.03, 0.14, '#9fdcff', {}, 9);
@@ -251,7 +251,7 @@ const MODELS: Record<GearId, MachineModel> = {
       const s = new Shape();
       stove(s, 0.92);
       const gray = '#a9b8d6';
-      s.ball(0.27, 0.23, 0.25, gray, { at: [0.08, 0.89, -0.04] }, 20);
+      teaGlass(s, -0.36, 0.63, 0.28).ball(0.27, 0.23, 0.25, gray, { at: [0.08, 0.89, -0.04] }, 20);
       for (const [x, z] of [[-0.06, 0.12], [0.2, 0.12], [-0.06, -0.18], [0.2, -0.18]] as const) s.tube(0.07, 0.075, 0.12, gray, { at: [x, 0.65, z] }, 12).ball(0.05, 0.02, 0.02, WHITE, { at: [x, 0.67, z + 0.068] }, 7);
       s.ball(0.19, 0.18, 0.18, gray, { at: [-0.2, 0.98, 0.04] }, 18);
       // 往上翹的長鼻子就是壺嘴

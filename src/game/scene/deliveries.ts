@@ -148,7 +148,13 @@ export class Deliveries {
     return person;
   }
 
-  update(time: number, dt: number): void {
+  /** 有車要來或停在路邊 */
+  get busy(): boolean {
+    return this.job !== null || this.stock > 0 || this.food;
+  }
+
+  /** hold：路邊正停著別的車，晚一點再叫 */
+  update(time: number, dt: number, hold = false): void {
     if (dt <= 0) return;
     const { place, crates } = this;
     for (const c of crates) {
@@ -160,10 +166,11 @@ export class Deliveries {
       if (k <= 0) [c.since, c.mesh.visible] = [-1, false];
     }
     if (!this.job) {
+      if (hold) return;
       const kind = this.stock > 0 ? 'stock' : this.food ? 'food' : null;
       if (!kind) return;
       const body = kind === 'food' ? this.bike : this.truck;
-      const ride = place.call(body, kind === 'stock');
+      const ride = place.call(body, kind === 'stock' ? 'truck' : 'scooter');
       this.job = { kind, ride, body, who: null, step: 'coming', t: 0, left: this.stock };
       if (kind === 'food') {
         this.food = false;

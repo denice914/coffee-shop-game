@@ -38,7 +38,7 @@ export const smooth = (from: number, to: number, x: number): number => {
   return k * k * (3 - 2 * k);
 };
 
-const howTo = (item: ItemId): Bite['how'] => (MENU[item].station === 'dessert' ? 'eat' : isMug(item) ? 'lift' : 'sip');
+export const howTo = (item: ItemId): Bite['how'] => (MENU[item].station === 'dessert' ? 'eat' : isMug(item) ? 'lift' : 'sip');
 
 /** 一個人照順序吃 lines 這幾道；later 是這一口晚多少開始（兩人分一份時輪流） */
 function dine(order: Customer['order'], lines: number[], time: number, seconds: number, eaten: number[], share: number, later = 0): { bite: Bite | null; savour: Savour | null } {

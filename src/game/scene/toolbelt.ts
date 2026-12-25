@@ -5,6 +5,8 @@ import { isTidbit, savourFrame, tidbitShape, type Savour } from './savour.ts';
 import { foodShape } from './food.ts';
 import { ownShape, type OwnId } from './belongings.ts';
 import { goodsShape } from './goods.ts';
+import { menuShape } from './menus.ts';
+import type { DecorId } from '../decors.ts';
 import type { GoodsId } from '../goods.ts';
 import type { ItemId } from '../menu.ts';
 import { glaze, solid, type Shape } from './shape.ts';
@@ -21,6 +23,7 @@ function heldShape(id: Held): Shape {
   if (id.startsWith('goods:')) return goodsShape(id.slice(6) as GoodsId);
   if (id.startsWith('food:')) return foodShape(id.slice(5) as ItemId);
   if (id.startsWith('own:')) return ownShape(id.slice(4) as OwnId);
+  if (id.startsWith('menu:')) return menuShape(id.slice(5) as DecorId | 'page');
   return isTidbit(id) ? tidbitShape(id) : toolShape(id as Parameters<typeof toolShape>[0]);
 }
 /** 做一個可以拿、可以放的小東西；同一種大家共用模型 */
@@ -112,6 +115,28 @@ export class Toolbelt {
     if (right) this.reach(this.arms[1]!, right);
     if (things) this.hold(things);
     else this.hide();
+  }
+
+  /** 坐著休息的樣子：只動上半身和手，頭照原來看的方向再加一點 */
+  repose({ left, right, lean = 0, nod = 0, roll = 0, tilt = 0 }: Pick<Frame, 'left' | 'right' | 'lean' | 'nod' | 'roll' | 'tilt'>): void {
+    const { spine, head } = this.bones;
+    spine!.rotation.x += lean;
+    spine!.rotation.z += tilt;
+    head!.rotation.x += nod - lean * 0.5;
+    head!.rotation.z += roll;
+    this.reach(this.arms[0]!, left);
+    this.reach(this.arms[1]!, right);
+  }
+
+  /** 走路絆到：手亂揮、身體往前栽 */
+  trip({ left, right, lean = 0, nod = 0, tilt = 0 }: Frame): void {
+    const { spine, head } = this.bones;
+    spine!.rotation.x += lean;
+    spine!.rotation.z += tilt;
+    head!.rotation.x += nod;
+    if (lean < 0.02) return;
+    this.reach(this.arms[0]!, left);
+    this.reach(this.arms[1]!, right);
   }
 
   /** 兩手從兩邊扶著東西走（紙袋、一疊盤子）；wide 是東西的一半寬 */

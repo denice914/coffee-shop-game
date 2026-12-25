@@ -5,6 +5,7 @@ declare module 'three' {
     x: number; y: number; z: number;
     set(x: number, y: number, z: number): this;
     copy(v: Vector3): this;
+    applyQuaternion(q: Quaternion): this;
     clone(): Vector3;
     lerpVectors(a: Vector3, b: Vector3, t: number): this;
     lerp(v: Vector3, t: number): this;
@@ -25,8 +26,8 @@ declare module 'three' {
   }
   export class Vector2 { constructor(x?: number, y?: number); x: number; y: number; set(x: number, y: number): this }
   export class Euler { constructor(x?: number, y?: number, z?: number); order: string; setFromQuaternion(q: Quaternion): this; x: number; y: number; z: number; set(x: number, y: number, z: number): this }
-  export class Quaternion { copy(q: Quaternion): this; slerp(q: Quaternion, t: number): this; setFromEuler(e: Euler): this; setFromAxisAngle(axis: Vector3, angle: number): this; setFromUnitVectors(from: Vector3, to: Vector3): this; premultiply(q: Quaternion): this }
-  export class Matrix4 { elements: number[]; copy(m: Matrix4): this; invert(): this; multiplyMatrices(a: Matrix4, b: Matrix4): this; makeTranslation(x: number, y: number, z: number): this; compose(p: Vector3, q: Quaternion, s: Vector3): this; scale(s: Vector3): this }
+  export class Quaternion { invert(): this; copy(q: Quaternion): this; slerp(q: Quaternion, t: number): this; setFromEuler(e: Euler): this; setFromAxisAngle(axis: Vector3, angle: number): this; setFromUnitVectors(from: Vector3, to: Vector3): this; premultiply(q: Quaternion): this }
+  export class Matrix4 { elements: number[]; copy(m: Matrix4): this; invert(): this; multiplyMatrices(a: Matrix4, b: Matrix4): this; premultiply(m: Matrix4): this; makeTranslation(x: number, y: number, z: number): this; compose(p: Vector3, q: Quaternion, s: Vector3): this; scale(s: Vector3): this }
   export class Color { getHexString(): string; constructor(c?: string | number); r: number; g: number; b: number; set(c: string | number): this; lerp(c: Color, t: number): this; getHex(): number }
   export class Box3 { constructor(min?: Vector3, max?: Vector3); min: Vector3; max: Vector3 }
   export class Ray { intersectBox(box: Box3, target: Vector3): Vector3 | null; origin: Vector3; direction: Vector3 }
@@ -126,7 +127,7 @@ declare module 'three' {
   export class MeshDepthMaterial extends Material { constructor() }
   export const RGBAFormat: unique symbol;
   export const FloatType: unique symbol;
-  export class InstancedMesh extends Mesh { constructor(g: BufferGeometry, m: Material, count: number); count: number; instanceMatrix: BufferAttribute; setMatrixAt(i: number, m: Matrix4): void; setColorAt(i: number, c: Color): void; dispose(): void }
+  export class InstancedMesh extends Mesh { constructor(g: BufferGeometry, m: Material, count: number); count: number; instanceMatrix: BufferAttribute; instanceColor: BufferAttribute | null; setMatrixAt(i: number, m: Matrix4): void; setColorAt(i: number, c: Color): void; dispose(): void }
   export class Bone extends Object3D {}
   export class Skeleton { constructor(bones: Bone[], inverses?: Matrix4[]); bones: Bone[]; boneMatrices: Float32Array; dispose(): void }
   export class SkinnedMesh extends Mesh { skeleton: Skeleton; morphTargetInfluences?: number[]; boundingSphere: Sphere | null; bind(s: Skeleton, m?: Matrix4): void }

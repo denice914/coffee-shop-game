@@ -55,6 +55,16 @@ export function stove(s: Shape, w: number): void {
   for (const x of [-0.2, 0, 0.2]) s.ball(0.035, 0.035, 0.02, '#ff5c5c', { at: [x, 0.42, 0.45] }, 8);
 }
 
+/** 等著接茶的玻璃杯：金色的杯架，裡面的茶在煮的時候才畫 */
+export function teaGlass(s: Shape, x: number, y: number, z: number): Shape {
+  s.tube(0.075, 0.06, 0.015, '#fffaf0', { at: [x, y, z] }, 16).tube(0.05, 0.05, 0.012, '#ffb52e', { at: [x, y + 0.013, z] }, 14);
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) s.box(0.009, 0.16, 0.009, '#ffb52e', { at: [x + dx * 0.036, y + 0.015, z + dz * 0.036] }, 0);
+  return s
+    .ring(0.052, 0.007, '#ffb52e', { at: [x, y + 0.175, z], rot: [Math.PI / 2, 0, 0] })
+    .ring(0.052, 0.006, '#ffb52e', { at: [x, y + 0.09, z], rot: [Math.PI / 2, 0, 0] })
+    .ring(0.035, 0.008, '#ffb52e', { at: [x + 0.082, y + 0.1, z] });
+}
+
 function kettle(): Shape {
   const s = new Shape();
   stove(s, 0.9);
@@ -63,6 +73,7 @@ function kettle(): Shape {
     .tube(0.04, 0.07, 0.3, '#f6f0e6', { at: [0.2, 0.82, -0.02], rot: [0, 0, -0.95] }, 10)
     .ring(0.14, 0.025, '#ffb52e', { at: [-0.05, 1.1, -0.02], rot: [0, 0, 0] }, Math.PI)
     .ring(0.26, 0.018, '#ff7fa5', { at: [-0.05, 0.86, -0.02], rot: [Math.PI / 2, 0, 0] });
+  teaGlass(s, 0.4, 0.63, 0.06);
   for (const [x, c] of [[0.32, '#3fae6a'], [0.42, '#ff7fa5']] as const) s.tube(0.06, 0.06, 0.2, c, { at: [x, 0.62, -0.28] }, 12).tube(0.065, 0.065, 0.04, '#ffd23f', { at: [x, 0.82, -0.28] }, 12);
   return s;
 }
@@ -168,7 +179,7 @@ const PARTS: Record<MachineId, () => MachinePart> = {
     shape: new Shape()
       .tube(0.2, 0.08, 0.34, '#e7f7ff', {}, 18)
       .tube(0.205, 0.205, 0.04, '#2fb7a5', { at: [0, 0.34, 0] }, 18)
-      .tube(0.15, 0.08, 0.15, '#6b3a1e', { at: [0, 0.04, 0] }, 14),
+      .tube(0.12, 0.06, 0.15, '#6b3a1e', { at: [0, 0.04, 0] }, 14),
     pivot: [-0.12, 1.08, -0.05],
     motion: 'shake',
   }),
