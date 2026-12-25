@@ -1283,7 +1283,7 @@ export class Person extends THREE.Group {
   /** 換動作的時候，從剛才的姿勢順順地變過去：起步、停下、坐下、站起來都不會一下子跳掉 */
   private settle(time: number, { walking, sitting, act, chore, gesture, savour, meal }: Pose): void {
     const parts = (this.limbs ??= LIMBS.flatMap((name) => this.bones[name] ?? []));
-    const key = `${walking === true}|${sitting === true}|${act}|${chore?.id}|${gesture?.kind}|${savour?.item}|${meal?.how}`;
+    const key = `${walking === true}|${sitting === true}|${act}|${chore?.id}|${gesture?.kind}|${savour?.item}${savour?.blow}|${meal?.how}`;
     if (key !== this.stance.key) {
       const seated = sitting === true;
       this.stance = { key, from: time, seconds: seated !== this.stance.seated ? 0.32 : 0.18, seated, was: this.shown, height: this.level };

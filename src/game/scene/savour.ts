@@ -256,8 +256,18 @@ export interface Savour {
   item: ItemId;
   t: number;
   seconds: number;
+  /** 還沒喝，正在把熱飲吹涼 */
+  blow?: true;
 }
-export const savourFrame = ({ item, t, seconds }: Savour): SavourFrame => TASTES[item].frame(t, min(1, t / seconds));
-export const savourMood = ({ item, t, seconds }: Savour): Mood => (t > seconds * 0.6 ? (TASTES[item].then ?? TASTES[item].mood) : TASTES[item].mood);
-export const savourChews = ({ item }: Savour): boolean => TASTES[item].chew === true;
+/** 兩手圍著杯子、湊過去吹兩口氣 */
+function blowing(t: number, k: number): SavourFrame {
+  const breath = max(0, sin(t * 8));
+  return {
+    ...both(0.1, 0.6, 0.3), ...none, lean: pop(k, 0.25) * 0.16, nod: pop(k, 0.25) * 0.14 - breath * 0.04,
+    face: stream('breath', 4, t, 1.9, (n, i) => [sin(i * 2.3) * 0.05 * n, -0.12 - n * 0.09, 0.05 + n * 0.24], (n) => sin(n * PI) * 1.25 * breath),
+  };
+}
+export const savourFrame = ({ item, t, seconds, blow }: Savour): SavourFrame => (blow ? blowing(t, min(1, t / seconds)) : TASTES[item].frame(t, min(1, t / seconds)));
+export const savourMood = ({ item, t, seconds, blow }: Savour): Mood => (blow ? 'wow' : t > seconds * 0.6 ? (TASTES[item].then ?? TASTES[item].mood) : TASTES[item].mood);
+export const savourChews = ({ item, blow }: Savour): boolean => !blow && TASTES[item].chew === true;
 export const savourWords = (item: ItemId): { icon: string; say: string } => TASTES[item];

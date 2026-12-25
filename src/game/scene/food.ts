@@ -322,6 +322,8 @@ export function setCupStyle(cup: CupId, color: string): void {
 }
 
 /** 現在這道飲料是用有把手的杯子裝的，可以端起來喝；其他的用吸管 */
+/** 會燙的，喝之前先吹一吹 */
+export const isHot = (item: ItemId): boolean => HOT.includes(item);
 export const isMug = (item: ItemId): boolean => HOT.includes(item) && (tiers[item] ?? 1) === 1;
 
 /** 換餐具組 */

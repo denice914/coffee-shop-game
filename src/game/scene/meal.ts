@@ -2,7 +2,7 @@
 // 全部從「還要吃幾秒」算出來，不影響規則，兩支手機看到的也一樣。
 import { MENU, type ItemId } from '../menu.ts';
 import { eatingTime, type Customer } from '../sim.ts';
-import { isMug } from './food.ts';
+import { isHot, isMug } from './food.ts';
 import type { Savour } from './savour.ts';
 
 /** eat：用叉子吃；lift：端起杯子喝；sip：低頭用吸管喝 */
@@ -25,6 +25,8 @@ export interface Meal {
 
 /** 東西剛送來先驚喜一下才開動；最後留一點時間回味 */
 const START = 0.8;
+/** 熱飲要先吹涼，多花一點時間 */
+const BLOW = 1.25;
 const REST = 0.35;
 /** 一口大約幾秒 */
 const BITE_SECONDS = 1.1;
@@ -67,10 +69,13 @@ function dine(order: Customer['order'], lines: number[], time: number, seconds: 
 export function mealOf(c: Customer): Meal {
   const eaten = c.order.map(() => 0);
   const none = { me: null, mate: null, mine: null, theirs: null };
-  if (c.state !== 'eating') return { eaten, ...none };
+  if (c.state !== 'eating' || c.order.length === 0) return { eaten, ...none };
   const total = eatingTime(c);
-  const time = total - c.eating - START;
-  const seconds = total - START - REST;
+  const first = c.order[0]!.item;
+  const start = isHot(first) ? BLOW : START;
+  const time = total - c.eating - start;
+  const seconds = total - start - REST;
+  if (time < 0 && start === BLOW) return { eaten, ...none, mine: { item: first, t: time + start, seconds: start, blow: true } };
   if (time >= seconds) return { eaten: eaten.map(() => 1), ...none };
   const all = c.order.map((_, i) => i);
   // 雙胞胎做一樣的事，不用另外算；一杯熱飲沒辦法兩個人一起端

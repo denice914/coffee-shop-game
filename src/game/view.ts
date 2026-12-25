@@ -1905,7 +1905,7 @@ export class View {
       if (savour) {
         // 第一口的反應：冒一個小圖示，有時候說一句
         const key = `${savour.item}`;
-        if (actor.tasted !== key) {
+        if (!savour.blow && actor.tasted !== key) {
           actor.tasted = key;
           actor.chat = Math.max(actor.chat, time + 3);
           const { icon, say } = savourWords(savour.item);
