@@ -1,7 +1,7 @@
 // 地板上配合布局的大圖案：紅毯、星環、花徑、小路……照每個場景的預設座位來畫，只是畫在地上，不擋路。
 import type { DecorId } from '../decors.ts';
 import { KINDS } from '../furniture.ts';
-import { DOOR, KITCHEN, boxOf, roomOf, type Room } from '../layout.ts';
+import { CLOSER, DOOR, KITCHEN, boxOf, roomOf, type Room } from '../layout.ts';
 import { dot, noise } from './decor.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -153,7 +153,7 @@ const MARKS: Record<DecorId, (ctx: Ctx, room: Room, seats: Seat[]) => void> = {
   // 星球繞著中間的舞台轉
   stars(ctx, { axis, depth, level }, seats) {
     const big = level > 1;
-    const cy = big ? average(seats.map((s) => s.y)) : 9.7;
+    const cy = big ? average(seats.map((s) => s.y)) : 9.7 - CLOSER;
     const rx = Math.max(...seats.map((s) => Math.abs(s.x - axis)));
     const ry = big ? (Math.max(...seats.map((s) => s.y)) - Math.min(...seats.map((s) => s.y))) / 2 : cy - Math.min(...seats.map((s) => s.y));
     ctx.fillStyle = 'rgba(58, 60, 150, .5)';

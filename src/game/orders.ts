@@ -1,5 +1,5 @@
 // 每日外送訂單和每週任務。
-// 外送：做好指定的餐點，放進垃圾桶旁的外送箱，湊齊就拿到報酬。
+// 外送：外送員騎車來，停在店外右邊等，做好指定的餐點拿過去，湊齊就拿到報酬。一天最多三張，一張一張來，等多久都沒關係。
 // 每週任務：一週換一次，三個目標，各有獎勵，全部完成再多一筆。
 import { dayRandom } from './calendar.ts';
 import { MENU, menuOf, type ItemId } from './menu.ts';
@@ -12,6 +12,8 @@ export interface DeliveryOrder {
   count: number;
   /** 湊齊後拿到的金幣 */
   reward: number;
+  /** 開店後第幾秒來 */
+  at: number;
 }
 
 const CLIENTS = [
@@ -27,14 +29,27 @@ const CLIENTS = [
 export const ORDERS_FROM = 3;
 const ORDER_PAY = 1.6;
 
-/** 這一天的外送單；同一天永遠一樣 */
-export function orderOf(day: number): DeliveryOrder | null {
-  if (day < ORDERS_FROM) return null;
-  const menu = menuOf(day);
-  const client = CLIENTS[Math.floor(dayRandom(day, 7) * CLIENTS.length)]!;
-  const item = menu[Math.floor(dayRandom(day, 8) * menu.length)]!;
-  const count = 3 + Math.floor(dayRandom(day, 9) * Math.min(4, 1 + day / 6));
-  return { ...client, item, count, reward: Math.round((MENU[item].price * count * ORDER_PAY) / 10) * 10 };
+/** 一天最多幾張，和從第幾天開始才有那麼多 */
+const MOST_FROM = [ORDERS_FROM, 6, 12];
+/** 每一張大約開店後第幾秒來 */
+const ORDER_TIMES = [18, 92, 160];
+
+/** 這一天的外送單，照來的順序；同一天永遠一樣 */
+export function ordersOf(day: number): DeliveryOrder[] {
+  const most = MOST_FROM.filter((from) => day >= from).length;
+  if (most === 0) return [];
+  // 有時候少一張，不會每天都一樣
+  const total = Math.max(1, most - Number(dayRandom(day, 10) < 0.4));
+  const menu = [...menuOf(day)];
+  const clients = [...CLIENTS];
+  const take = <T>(list: T[], salt: number): T => list.splice(Math.floor(dayRandom(day, salt) * list.length), 1)[0]!;
+  return Array.from({ length: total }, (_, i) => {
+    const client = take(clients, 7 + i * 20);
+    const item = take(menu, 8 + i * 20);
+    // 張數多的日子每張少一點，一整天要做的份數和以前差不多
+    const count = (total === 1 ? 2 : 1) + Math.floor(dayRandom(day, 9 + i * 20) * (total === 3 ? 2 : 3));
+    return { ...client, item, count, reward: Math.round((MENU[item].price * count * ORDER_PAY) / 10) * 10, at: ORDER_TIMES[i]! + Math.round(dayRandom(day, 11 + i * 20) * 16) };
+  });
 }
 
 // ---------- 每週任務 ----------
@@ -77,7 +92,7 @@ export const TASKS = {
   sell: { icon: '🛍️', text: (n) => `賣出 ${n} 件貨架商品`, measure: 'sold', base: 8, grow: 4, most: 40, pay: 20 },
   regular: { icon: '💕', text: (n) => `招待熟客 ${n} 次`, measure: 'regulars', base: 4, grow: 2, most: 15, pay: 40 },
   prep: { icon: '🫘', text: (n) => `備料 ${n} 批`, measure: 'prepped', base: 12, grow: 4, most: 50, pay: 10 },
-  deliver: { icon: '🛵', text: (n) => `完成 ${n} 張外送單`, measure: 'orders', base: 2, grow: 1, most: 6, pay: 80 },
+  deliver: { icon: '🛵', text: (n) => `完成 ${n} 張外送單`, measure: 'orders', base: 4, grow: 2, most: 12, pay: 40 },
   calm: { icon: '💯', text: (n) => `${n} 天沒有客人生氣離開`, measure: 'calm', base: 2, grow: 1, most: 5, pay: 80 },
   income: { icon: '💰', text: (n) => `一週營收 ${n} 金幣`, measure: 'income', base: 5000, grow: 1500, most: 30000, pay: 0.06 },
 } satisfies Record<string, Task>;

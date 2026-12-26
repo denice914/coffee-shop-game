@@ -281,7 +281,7 @@ const themeProps = (id: ThemeId, layout: Layout, glowMaterial: THREE.Material, t
 
 /** 右邊人行道放大擺設的位置（z）：最多兩座，避開 taken（旅行商人和現場演奏用掉的位置） */
 const standSpots = (depth: number, taken: readonly number[]): number[] =>
-  (depth > 12 ? [7.1, 10.3, 4.6] : [7.1, 4.5]).filter((z) => taken.every((t) => Math.abs(t - z) > 1.9)).slice(0, 2);
+  (depth > 12 ? [7.1, 10.3, 4.9] : [7.1, 4.9]).filter((z) => taken.every((t) => Math.abs(t - z) > 1.9)).slice(0, 2);
 
 /** 後牆和兩個櫃台掛上吊飾，右邊人行道放兩座大擺設；solid 和 lit 是本來就有的零件 */
 function dressUp({ hang, rope }: { hang: Hang; rope: string }, stand: (s: Shape, glow: Shape, x: number, z: number, index: number) => void, solid: Shape, lit: Shape, layout: Layout, glowMaterial: THREE.Material, taken: readonly number[]): THREE.Group {
@@ -317,10 +317,10 @@ function festivalProps(festival: FestivalId, layout: Layout, glowMaterial: THREE
   const spots: [number, number][] = [[-0.8, DOOR.y - 1.55], [-0.8, DOOR.y + 1.4]];
   if (Object.hasOwn(FESTIVAL_STANDS, festival)) {
     const id = festival as NewFestival;
-    // 兩個小攤也擺到人行道上，擠在大擺設之間；放在門外會被牆擋住
+    // 兩個小攤也擺到人行道上，擠在大擺設之間；放在門外會被牆擋住。店後面那一段留給外送機車
     const { outer, depth } = layout;
     const used = [...taken, ...standSpots(depth, taken)];
-    const free = (depth > 12 ? [12.3, 8.7, 5.4] : [9, 2.8]).filter((z) => used.every((u) => Math.abs(u - z) > 1.5));
+    const free = (depth > 12 ? [12.3, 8.7, 5.4] : [9]).filter((z) => used.every((u) => Math.abs(u - z) > 1.5));
     const street: [Shape, Shape] = [new Shape(), new Shape()];
     free.slice(0, 2).forEach((z, i) => FESTIVAL_DOORS[id](...street, outer + 0.95, z, i));
     outside.put(street[0], { at: [0, -0.3, 0] });

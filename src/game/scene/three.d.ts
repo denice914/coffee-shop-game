@@ -108,6 +108,7 @@ declare module 'three' {
     matrixAutoUpdate: boolean; matrixWorldNeedsUpdate: boolean; updateMatrix(): void; layers: { mask: number };
     removeFromParent(): this;
     clear(): this;
+    clone(recursive?: boolean): this;
     position: Vector3; rotation: Euler; quaternion: Quaternion; scale: Vector3; visible: boolean; matrix: Matrix4; matrixWorld: Matrix4; children: Object3D[];
     castShadow: boolean; receiveShadow: boolean; frustumCulled: boolean; renderOrder: number;
     add(...o: Object3D[]): this;

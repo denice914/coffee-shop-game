@@ -14,7 +14,7 @@ import { SHOWCASE_SLOTS, showcaseText } from './game/showcase.ts';
 import { seatThoughts } from './game/seat.ts';
 import { FESTIVALS, SEASONS, WEATHERS, dayInfo, nextFestival } from './game/calendar.ts';
 import { GUEST_IDS, REGULARS, SPECIALS, SPECIAL_IDS, FAVOURITE_POINTS, VISIT_POINTS, favouriteOf, heartGift, heartsOf, type GuestId } from './game/guests.ts';
-import { TASKS, WEEK_BONUS, WEEK_KEYS, orderOf, tasksOf, weekOf, type WeekTally } from './game/orders.ts';
+import { TASKS, WEEK_BONUS, WEEK_KEYS, ordersOf, tasksOf, weekOf, type WeekTally } from './game/orders.ts';
 import { CREW_ROLES, CREW_ROLE_NAMES, LESSON_XP, MOST_STAFF_LEVEL, STAFF, STAFF_IDS, STAFF_XP, grownTraits, isWorking, lessonPrice, ratings, staffLevel, workXp, type CrewRole, type StaffId } from './game/staff.ts';
 import {
   MACHINES,
@@ -54,6 +54,7 @@ import { Coop } from './coop.ts';
 import { Help } from './help.ts';
 import { dressPage, lookReady } from './game/icons.ts';
 import { ask, askText, choose, dismiss, notice } from './dialog.ts';
+import { type Note, openNotes, showNotes } from './notes.ts';
 import { emptyPurse, flyCoins, rolling } from './purse.ts';
 import { lastReceipt, playReceipt, readReceipt, writeReceipt, type Line } from './receipt.ts';
 import type { Message } from './net/protocol.ts';
@@ -87,7 +88,7 @@ import {
   type SaleKind,
   type StyleId,
 } from './game/furniture.ts';
-import { COUNTER_BACK, isShelfBlocked, problem, resetItems, seatLimit, snapped, turned, type Item } from './game/layout.ts';
+import { CLOSER, COUNTER_BACK, isShelfBlocked, problem, resetItems, seatLimit, snapped, turned, type Item } from './game/layout.ts';
 import {
   DAY_SECONDS,
   LAST_ENTRY_SECONDS,
@@ -325,20 +326,18 @@ function go(next: Screen): void {
   $('sit-nap').hidden = COOP === 'guest' || !canDream(save.dream, save.day);
   $('to-diary').hidden = state.dream !== null;
   $('to-evening').textContent = state.dream ? '伸個懶腰' : '打烊收店';
-  $('hud').hidden = next === 'title' || next === 'sit' || next === 'scene' || next === 'arrange' || next === 'wardrobe' || next === 'cake' || next === 'backup';
+  $('hud').hidden = next === 'title' || next === 'sit' || next === 'scene' || next === 'result' || next === 'arrange' || next === 'wardrobe' || next === 'cake' || next === 'backup';
   if (next !== 'cake') view.bake(null);
-  $('cake-pill').hidden = next !== 'evening' || !save.cake;
-  $('cake-pill').textContent = save.cake?.design ? '🎂 明天來拿' : '🎂 做蛋糕';
-  $('cake-pill').classList.toggle('done', !!save.cake?.design);
-  $('clock').classList.toggle('shut', next === 'evening');
-  $('routine').hidden = next !== 'evening' || routinePlan() === null;
-  $('contest-pill').hidden = next !== 'evening' || !contestOpen();
-  $('trader-pill').hidden = next !== 'evening' || !stallOpen();
   if (next !== 'contest') contestArt.cancel();
   view.setAwards(shownAwards(save.awards).map((a) => a.place));
   view.setMinis(save.capsules.got);
-  // 商店的說明會用到左上角的位置。
-  $('day').hidden = $('clock').hidden = next === 'store' || next === 'trader' || next === 'goods' || next === 'pantry' || next === 'trophies' || next === 'book' || next === 'garden';
+  // 商店的說明會用到左上角的位置，只留金幣，換到右上角。
+  const shopping = next === 'store' || next === 'trader' || next === 'goods' || next === 'pantry' || next === 'trophies' || next === 'book' || next === 'garden';
+  $('day').hidden = $('clock').hidden = shopping;
+  $('hud').classList.toggle('shopping', shopping);
+  $('bell').hidden = next !== 'playing' && next !== 'evening';
+  openNotes(false);
+  notesAt = 0;
   // 背景音樂：首頁和暫停時停下來。
   setMusic(next === 'title' || next === 'paused' ? null : save.track);
   $('trophy').hidden = $('book-pill').hidden = next !== 'evening';
@@ -358,11 +357,34 @@ function go(next: Screen): void {
   openMenu(false);
   coopScreen(next);
   $('dock').hidden = next !== 'playing';
+  showFold();
   closePicker();
   if (next === 'result') playReceipt();
   if (next === 'title') showTitle();
   else view.welcome(null);
 }
+
+// ---------- 左下角：收起或打開下面那一排按鈕 ----------
+
+/** 營業中和打烊後各記各的 */
+const foldKey = () => `coffee-fold-${screen}`;
+const folded = () => looking() && localStorage.getItem(foldKey()) === '1';
+
+function showFold(): void {
+  const off = folded();
+  $('fold').hidden = !looking();
+  $('fold').classList.toggle('off', off);
+  $('fold').setAttribute('aria-label', off ? '打開下面的按鈕' : '收起下面的按鈕');
+  $('fold').setAttribute('aria-expanded', String(!off));
+  $('dock').classList.toggle('folded', off);
+  $('evening').classList.toggle('folded', off);
+}
+
+$('fold').addEventListener('click', () => {
+  localStorage.setItem(foldKey(), folded() ? '0' : '1');
+  closePicker();
+  showFold();
+});
 
 // ---------- 右上角收起來的按鈕 ----------
 
@@ -973,7 +995,7 @@ function finishDay(): void {
     ['money', '餐點收入', `🪙 ${sales}`],
     ...money(requests > 0 ? `小費（含點歌 ${requests} 首）` : '小費', tips),
     ...money(`貨架商品 ${sold} 件`, goodsSales),
-    ...money(`🛵 外送單${shipped > 0 ? `（${state.order!.from}）` : ''}`, orders),
+    ...money(`🛵 外送單（${shipped} 張）`, orders),
     ...money('📝 評論家的好評獎金', bonus),
     ...money(state.party?.name ?? '', partyIncome),
     ...money(state.cake ? `${state.cake.order.icon} ${cakeTitle(state.cake.order)}（願望 ${wishesMet(state.cake.order, state.cake.design)}/${state.cake.order.wishes.length}）` : '', cakeIncome),
@@ -1007,7 +1029,7 @@ function finishDay(): void {
   const heartNote = hearts.length > 0 ? '💕 熟客說了新的小故事，到「📒 手帳」看看' : '';
   const gardenNote = ripe ? '🌱 菜園有東西成熟了' : '';
   const upgradeNote = upgraded.length > 0 ? '🌟 有餐點升級了，到「📒 手帳」的圖鑑看新的樣子' : '';
-  const contestNote = contestOpen() ? `🏅 今晚有${CONTESTS[contestKind(state.day)].name}！收店後點上面的「🏅 比賽」報名` : '';
+  const contestNote = contestOpen() ? `🏅 今晚有${CONTESTS[contestKind(state.day)].name}！收店後點左上角的 🔔 報名` : '';
   const rankNote = canRise(save) ? `🌟 店可以升上 ${rankOf(save.shop) + 1} 星了！到「📒 手帳」的星等看看` : '';
   const stamp = income > r.best && state.day > 1 ? '新紀錄' : lost === 0 && served >= 8 ? '完美的一天' : '謝謝光臨';
   writeReceipt({
@@ -1190,7 +1212,6 @@ async function doRoutine(): Promise<void> {
   showEvening();
   tell('🧹 都打理好了，明天可以安心開店！');
 }
-$('routine').addEventListener('click', () => void doRoutine());
 
 /** 看明天有沒有人想包場；同一天只問一次 */
 function ensureParty(): void {
@@ -1232,7 +1253,6 @@ function openBench(): void {
   go('cake');
   bench.open();
 }
-$('cake-pill').addEventListener('click', openBench);
 $('leave-cake').addEventListener('click', () => showEvening());
 $('close-cake').addEventListener('click', () => {
   if (!bench.done()) return;
@@ -1967,11 +1987,11 @@ function placeBought(): void {
   if (index >= 0) bringOut(index);
 }
 
-$('trader-pill').addEventListener('click', () => {
+function visitTrader(): void {
   bought = null;
   playEffect('hello');
   showTrader();
-});
+}
 $('close-trader').addEventListener('click', showEvening);
 $('trader-place').addEventListener('click', placeBought);
 
@@ -2434,7 +2454,7 @@ function tonightCards(): HTMLElement[] {
     [contest !== null, contest?.icon ?? '', contest?.name ?? '', '今晚就能參加，挑一道拿手的', '去參加', showContest],
     [!!save.cake && !save.cake.design, '🎂', '訂製蛋糕', save.cake ? `${save.cake.order.host}在等蛋糕` : '', '做蛋糕', openBench],
     [routinePlan() !== null, '🧹', '一鍵打理', [out.length > 0 ? `${out.length} 種食材用完了` : '', ripe > 0 ? '菜園可以收成' : '', empty ? '貨架要補貨' : ''].filter(Boolean).join('、') || '菜園、食材和貨架一次整理好', '一次做完', () => void doRoutine()],
-    [stallOpen(), '🐫', '旅行商人', '還在店外擺攤，今晚過後就走了', '去逛逛', press('trader-pill')],
+    [stallOpen(), '🐫', '旅行商人', '還在店外擺攤，今晚過後就走了', '去逛逛', visitTrader],
     [gifts > 0, '🎁', '免費的家具', `有 ${gifts} 件紀念品可以領`, '去領取', () => {
       [style, category, bought] = ['gifts', 'seat', null];
       storeTop();
@@ -2464,11 +2484,11 @@ function taskCards(): HTMLElement[] {
       festival.days === 0 ? '今天就是節日！' : `再 ${festival.days} 天是${FESTIVALS[festival.id].icon}${FESTIVALS[festival.id].name}`,
     ], { className: 'info' }),
   );
-  const order = orderOf(save.day);
+  const orders = ordersOf(save.day);
   cards.push(
-    order
-      ? bookCard('🛵', '明天的外送單', [`${order.icon} ${order.from}`, `要 ${MENU[order.item].icon}${MENU[order.item].name} × ${order.count}`, `湊齊給 🪙 ${order.reward}`], { className: 'info' })
-      : bookCard('🛵', '外送單', ['開店第 3 天起，偶爾會有人訂外送', '做好放進垃圾桶旁的外送箱'], { className: 'info' }),
+    orders.length > 0
+      ? bookCard('🛵', `明天的外送單（${orders.length} 張）`, [...orders.map((o) => `${o.icon} ${o.from}：${MENU[o.item].icon}${MENU[o.item].name} × ${o.count}，🪙 ${o.reward}`), '外送員會停在店外右邊等，等多久都沒關係'], { className: 'info' })
+      : bookCard('🛵', '外送單', ['開店第 3 天起，每天會有人訂外送', '外送員停在店外右邊，做好拿過去'], { className: 'info' }),
   );
   const fresh = weekOf(save.day) !== save.week.index;
   weekTasks().forEach((task, i) => {
@@ -2824,7 +2844,7 @@ function partyCards(): HTMLElement[] {
     return [
       bookCard('🎉', '目前沒有預約', [party?.declined ? '這次的預約婉拒了' : '還沒有人來預約', `第 ${later} 天會有新的預約`], { className: 'info' }),
       ...cakeOrderCards(),
-      bookCard('💡', '包場是什麼', ['有人想借店裡辦派對', '接下來，隔天把派對餐點放進垃圾桶旁的箱子', '照要求擺出家具，報酬更多'], { className: 'info' }),
+      bookCard('💡', '包場是什麼', ['有人想借店裡辦派對', '接下來，隔天把派對餐點放進店外右邊的箱子', '照要求擺出家具，報酬更多'], { className: 'info' }),
     ];
   }
   const { offer, booked } = party;
@@ -2837,7 +2857,7 @@ function partyCards(): HTMLElement[] {
     }),
     bookCard('🛋️', '布置要求', [`擺出 ${offer.need} 種「${STYLES[offer.style].name}」家具`, `現在擺了 ${placed} 種`, ready ? `達標！報酬 ×${DECOR_BONUS}` : `沒達標只拿 ${DECOR_SHORT * 10} 成，去「布置店面」擺出來`], { className: ready ? 'got' : '', meter: placed / offer.need }),
     ...cakeOrderCards(),
-    bookCard('🎈', '派對當天', ['餐點放進垃圾桶旁的箱子', `客人比較有耐心，消費 +${Math.round((PARTY_SPENDING - 1) * 100)}%`, '沒送齊會拿到壞評論'], { className: 'info' }),
+    bookCard('🎈', '派對當天', ['餐點放進店外右邊的箱子', `客人比較有耐心，消費 +${Math.round((PARTY_SPENDING - 1) * 100)}%`, '沒送齊會拿到壞評論'], { className: 'info' }),
   ];
 }
 
@@ -3468,8 +3488,7 @@ function openMachine(machine: MachineId): void {
 
 /** 放在下方按鈕的上面，不管從按鈕或店裡打開，位置都固定。 */
 function placePicker(): void {
-  const bar = screen === 'evening' ? $('evening') : $('dock');
-  $('picker').style.bottom = `${innerHeight - bar.getBoundingClientRect().top + 8}px`;
+  $('picker').style.bottom = `${innerHeight - $('fold').getBoundingClientRect().top + 8}px`;
 }
 
 function openPicker(station: StationId): void {
@@ -3535,6 +3554,8 @@ function showEvents(events: GameEvent[]): void {
     if (screen === 'playing') collect(e);
     if (e.kind === 'rush' || (e.kind === 'incident' && e.phase === 'start')) alertFor(e.text);
     if (e.kind === 'incident' && e.phase === 'start') playEffect('boing');
+    // 有人叫外送：左上角的鈴鐺亮紅點，店外聽到機車來
+    if (e.kind === 'courier') playEffect('hello');
     if ((e.kind === 'incident' && e.phase === 'fixed') || (e.kind === 'wish' && e.done)) playEffect('sparkle');
     if (e.kind === 'wish' && !e.done) playEffect('hello');
     if (e.kind === 'prepped') playEffect('sparkle');
@@ -3612,8 +3633,9 @@ function showLock(): void {
 /** 上次鎖住的視角，重新打開網頁也一樣 */
 function recallView(): void {
   try {
-    const spot = JSON.parse(localStorage.getItem(VIEW_KEY) ?? 'null') as ViewSpot | null;
-    if (spot && [spot.x, spot.y, spot.z, spot.distance].every(Number.isFinite)) view.lock(spot);
+    const spot = JSON.parse(localStorage.getItem(VIEW_KEY) ?? 'null') as (ViewSpot & { near?: boolean }) | null;
+    // 廚房縮小以前鎖的視角，跟著店面往後移
+    if (spot && [spot.x, spot.y, spot.z, spot.distance].every(Number.isFinite)) view.lock({ x: spot.x, y: spot.y, z: spot.z - (spot.near ? 0 : CLOSER), distance: spot.distance });
   } catch {
     // 記錄壞掉就當作沒鎖
   }
@@ -3631,7 +3653,7 @@ $('lock-view').addEventListener('click', () => {
   if (view.locked) {
     view.unlock();
     localStorage.removeItem(VIEW_KEY);
-  } else localStorage.setItem(VIEW_KEY, JSON.stringify(view.lock()));
+  } else localStorage.setItem(VIEW_KEY, JSON.stringify({ ...view.lock(), near: true }));
   showLock();
 });
 
@@ -4014,7 +4036,6 @@ $('photo-pill').addEventListener('click', () => {
   }
   takePhoto();
 });
-$('contest-pill').addEventListener('click', showContest);
 $('contest-later').addEventListener('click', showEvening);
 $('contest-claim').addEventListener('click', showEvening);
 $('open-backup').addEventListener('click', () => void showBackup());
@@ -4204,10 +4225,13 @@ function updateHud(dt: number): void {
   $('dark').hidden = !(open && screen === 'playing' && isBlackout(state));
   $('clock-fill').style.transform = `scaleX(${state.timeLeft / (state.dream ? DREAM_SECONDS : DAY_SECONDS)})`;
 
-  const news = newsText();
+  if (performance.now() > notesAt && !$('hud').hidden && looking()) {
+    notesAt = performance.now() + 500;
+    showNotes(screen === 'evening' ? eveningNotes() : dayNotes());
+  }
   const alerting = open && screen === 'playing' && performance.now() < alertUntil;
   const fixing = open && needsFix(state) ? `${INCIDENTS[state.incident!.id].icon} 點「${INCIDENTS[state.incident!.id].marker}」去處理` : '';
-  const hint = screen === 'evening' ? eveningText() : screen !== 'playing' ? '' : alerting ? alertText : fixing || (state.day === 1 ? hintText() : (news ?? shipText()));
+  const hint = screen === 'evening' ? eveningText() : screen !== 'playing' ? '' : alerting ? alertText : fixing || (state.dream ? dreamText() : state.day === 1 ? hintText() : state.day <= SHIP_LESSONS ? shipText() : '');
   $('hint').hidden = !hint;
   setText('hint', hint);
 }
@@ -4221,13 +4245,38 @@ function alertFor(text: string): void {
   alertUntil = performance.now() + 4000;
 }
 
-/** 打烊後的提示：前幾天教怎麼備料 */
+/** 第一天打烊後的提示：教怎麼備料。其他的事都收在左上角的鈴鐺裡 */
 function eveningText(): string {
-  if (me().tasks.length > 0) return '';
+  if (me().tasks.length > 0 || save.day > 2) return '';
+  if (rawsOn(save.day).some((id) => have(state.pantry, id) === 0)) return '有原料用完了，到「食材進貨」補貨';
+  return '打烊後可以點後面廚房的機器慢慢備料，明天就不用急';
+}
+
+/** 下次什麼時候重新整理左上角的通知 */
+let notesAt = 0;
+/** 「🐫 旅行商人…」→ 圖示和字分開 */
+const split = (text: string): Pick<Note, 'icon' | 'title'> => {
+  const [, icon, title] = /^([^\p{L}\p{N}「]+)\s*(.*)$/u.exec(text) ?? [];
+  return icon && title ? { icon: icon.trim(), title } : { icon: '🔔', title: text };
+};
+
+/** 打烊後的通知：可以馬上做的在前面，小提醒在後面 */
+function eveningNotes(): Note[] {
+  const { day, cake } = save;
+  const plan = routinePlan();
+  const contest = contestOpen() ? CONTESTS[contestKind(day - 1)] : null;
+  const notes: Note[] = [];
+  if (plan) notes.push({ id: `routine@${day}`, icon: '🧹', title: '一鍵打理', line: '進貨、收成、補貨架，一次做完', go: { label: '打理', run: () => void doRoutine() } });
+  if (cake) notes.push({ id: `cake@${day}${cake.design ? '-done' : ''}`, icon: '🎂', title: cake.design ? '蛋糕做好了' : '有人訂做蛋糕', line: cake.design ? `明天${cake.order.host}會來拿` : `${cake.order.host}在等蛋糕`, quiet: !!cake.design, go: { label: cake.design ? '再改改' : '做蛋糕', run: openBench } });
+  if (stallOpen()) notes.push({ id: `trader@${day}`, icon: '🐫', title: '旅行商人還在店外', line: '今晚過後就走了', go: { label: '去逛逛', run: visitTrader } });
+  if (contest) notes.push({ id: `contest@${day}`, icon: contest.icon, title: contest.name, line: '今晚就能參加，挑一道拿手的', go: { label: '去參加', run: showContest } });
+  return [...notes, ...eveningHints().map((text, i): Note => ({ id: `hint@${day}-${i}`, ...split(text), quiet: day > 4 }))];
+}
+
+function eveningHints(): string[] {
   const show = showTomorrow();
-  // 有好幾則時每隔幾秒換一則
   const hints = [
-    ...(stallOpen() ? ['🐫 旅行商人還在店外，點上面的「🐫 商人」去逛逛'] : isTraderDay(save.day) ? ['🐫 聽說明天旅行商人會來'] : []),
+    ...(isTraderDay(save.day) ? ['🐫 聽說明天旅行商人會來'] : []),
     ...(show ? [`${PERFORMERS[show].icon} 明天有現場演奏：${fullName(show)}的${PERFORMERS[show].instrument}`] : []),
     // 第一次坐下來之前，提醒一下可以坐
     ...(save.day > 4 && !sat ? ['🪑 點一張椅子，可以坐下來看看自己的店'] : []),
@@ -4236,27 +4285,36 @@ function eveningText(): string {
     ...(COOP !== 'guest' && save.day > 5 && !save.pace && save.day % 4 === 2 ? ['⏱️ 想慢慢來或想熱鬧一點？右上角 ☰ 可以換步調'] : []),
     ...(save.day > 4 && !save.theme ? ['🎭 手帳的「變裝日」可以選主題，讓大家一起打扮'] : []),
   ];
-  if (hints.length > 0) return hints[Math.floor(performance.now() / 6000) % hints.length]!;
-  if (save.day > 4) return '';
-  if (rawsOn(save.day).some((id) => have(state.pantry, id) === 0)) return '有原料用完了，到「食材進貨」補貨';
-  return '打烊後可以點後面廚房的機器慢慢備料，明天就不用急';
+  // 第一個晚上的提示直接寫在畫面上，不用再放一次
+  if (save.day > 2 && save.day <= 4) hints.push('🫙 打烊後可以點後面廚房的機器慢慢備料，明天就不用急');
+  return hints;
 }
 
-/** 開店後，每則消息輪流顯示幾秒 */
-const NEWS_SECONDS = 4;
+/** 夢裡的旁白每則隔幾秒 */
+const DREAM_LINE_SECONDS = 6;
+const dreamText = (): string => (state.dream && state.phase === 'open' ? (dream(state.dream).news[Math.floor((DREAM_SECONDS - state.timeLeft) / DREAM_LINE_SECONDS)] ?? '') : '');
+/** 前幾天手上拿著外送的餐點時，提醒拿去哪裡；之後看機車上面的單子就知道 */
+const SHIP_LESSONS = 8;
 
-/** 今天的天氣或節日、外送單和新菜單，一則一則輪流出現；播完回傳 null */
-function newsText(): string | null {
+/** 營業中的通知：外送單在最前面，再來是今天的天氣、節日、活動和新菜單 */
+function dayNotes(): Note[] {
+  if (state.dream || state.phase !== 'open') return [];
+  const { order, day } = state;
+  const now: Note[] = order ? [{ id: `order@${day}-${order.at}`, icon: '🛵', title: `${order.from}叫了外送：${MENU[order.item].icon}${MENU[order.item].name}×${order.count}`, line: order.eta > 0 ? '外送員在路上' : `外送員在店外右邊等，已經給了 ${order.done} 份` }] : [];
+  return [...now, ...dayNews().map((text, i): Note => ({ id: `news@${day}-${i}`, ...split(text) }))];
+}
+
+function dayNews(): string[] {
   const fresh = newItems(state.day).map((id) => `${MENU[id].icon} ${MENU[id].name}`);
-  if (state.dream) return state.phase === 'open' ? (dream(state.dream).news[Math.floor((DREAM_SECONDS - state.timeLeft) / (NEWS_SECONDS * 1.5))] ?? null) : null;
-  const { order, party, showcase } = state;
-  const news = [
+  const { party, showcase } = state;
+  const orders = ordersOf(state.day);
+  return [
     dayInfo(state.day).news,
     ...(isTraderDay(state.day) ? ['🐫 旅行商人牽著羊駝來了！打烊後可以去逛攤子'] : []),
     ...(state.theme ? [`${theme(state.theme).icon} 今天是${theme(state.theme).name}！${theme(state.theme).text}`] : []),
     ...(state.show ? [`${PERFORMERS[state.show].icon} 今天有現場演奏！${fullName(state.show)}帶著${PERFORMERS[state.show].instrument}來了，${PERFORMERS[state.show].about}`] : []),
-    ...(party ? [`${party.name}包場！把 ${linesText(party.lines)} 放進垃圾桶旁的箱子`] : []),
-    ...(order ? [`🛵 今天有外送單：${order.from}要 ${MENU[order.item].icon}${MENU[order.item].name}×${order.count}，做好放進垃圾桶旁的外送箱`] : []),
+    ...(party ? [`🎉 ${party.name}包場！把 ${linesText(party.lines)} 放進店外右邊的箱子`] : []),
+    ...(orders.length > 0 ? [`🛵 今天有 ${orders.length} 張外送單：${orders.map((o) => `${MENU[o.item].icon}${MENU[o.item].name}×${o.count}`).join('、')}。外送員會停在店外右邊等`] : []),
     ...(state.cake ? [`${state.cake.order.icon} ${state.cake.order.host}今天會來拿蛋糕，就擺在甜點櫃上`] : []),
     ...(showcase.length > 0 ? [`🍰 門口櫥窗擺了 ${showcase.map((id) => MENU[id].icon).join('')}，路過的人會被吸引進來`] : []),
     ...(state.finale ? [`${STORIES[state.finale.story].finale.icon} 今天是大日子：${STORIES[state.finale.story].finale.notice}，兩人來了要好好招待`] : []),
@@ -4265,19 +4323,18 @@ function newsText(): string | null {
     ...(isContestDay(state.day) ? [`🏅 今晚打烊後有${CONTESTS[contestKind(state.day)].name}，主題是「${FLAVOURS[themeOf(state.day, entriesOf(state.day))].name}」`] : []),
     ...(fresh.length > 0 ? [`🎉 今天開始賣 ${fresh.join('、')}`] : []),
   ];
-  const index = Math.floor((DAY_SECONDS - state.timeLeft) / NEWS_SECONDS);
-  return state.phase === 'open' ? (news[index] ?? null) : null;
 }
 
-/** 手上的餐點沒有客人要、但外送單要，就提醒放進外送箱 */
+/** 手上的餐點沒有客人要、但外送單要，就提醒拿去給外送員 */
 function shipText(): string {
   const { order } = state;
-  const shipping = order && order.done < order.count ? [order.item] : [];
+  const shipping = order?.eta === 0 ? [order.item] : [];
   const boxed = [...shipping, ...partyNeeds(state.party)];
   if (boxed.length === 0 || state.phase !== 'open') return '';
   const wanted = state.customers.filter((c) => c.state === 'waiting').flatMap((c) => c.order.filter((line) => !line.served).map((line) => line.item));
   const item = me().hands.find((id) => boxed.includes(id) && !wanted.includes(id));
-  return item ? `${shipping.includes(item) ? '🛵' : '🎉'} 點垃圾桶旁的箱子，把 ${MENU[item].name} 放進去` : '';
+  if (!item) return '';
+  return shipping.includes(item) ? `🛵 點店外的外送機車，把 ${MENU[item].name} 交給外送員` : `🎉 點店外右邊的箱子，把 ${MENU[item].name} 放進去`;
 }
 
 /** 新手教學要指的機器：做好的先拿，再來是缺料的下一步。 */
@@ -4420,6 +4477,7 @@ function frame(now: number): void {
     if ((screen === 'playing' || screen === 'evening' || screen === 'sit') && !portrait.matches && coop?.connected) for (pending += dt; pending >= STEP; pending -= STEP) step(state, STEP);
   } else if (screen === 'playing' && !portrait.matches && !help.isOpen && !pacing) {
     pending += dt;
+    if (state.order && view.courierHere) state.order.eta = 0;
     while (pending >= STEP && state.phase === 'open') {
       pending -= STEP;
       showEvents(step(state, STEP));
@@ -4452,10 +4510,10 @@ function frame(now: number): void {
   view.draw(trial ? { ...state, shop: trial.shop } : state, dt, screen !== 'paused' && screen !== 'photo' && !(screen === 'scene' && portrait.matches));
   // 按鈕要不要讓位，和螢幕大小、桌子位置有關；有變才重算。
   const bar = screen === 'playing' ? 'dock' : screen === 'evening' ? 'evening' : '';
-  const size = bar && `${bar} ${innerWidth}x${innerHeight}`;
+  const size = bar && `${bar} ${folded()} ${innerWidth}x${innerHeight}`;
   if (bar && (dockFor !== size || dockShop !== state.shop)) {
     dockShop = state.shop;
-    view.clearOf($(bar).getBoundingClientRect());
+    view.clearOf($(folded() ? 'fold' : bar).getBoundingClientRect());
   }
   dockFor = size;
   updateLive();

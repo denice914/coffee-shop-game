@@ -1,6 +1,6 @@
 // 裝潢：城市咖啡廳（城市原本的樣子）。鑲板牆、棋盤格地板、花台方窗、抽屜吧台和磚窯。
 import { COUNTER_HEIGHT, COUNTER_Y, DOOR, WALL } from '../layout.ts';
-import { DOOR_FROM, DOOR_TO, along, boardFrame, counterBody, cups, dot, noise, shell, sideRuns, type Decor } from './decor.ts';
+import { DOOR_FROM, DOOR_TO, NOOK, along, boardFrame, counterBody, cups, dot, noise, shell, sideRuns, type Decor } from './decor.ts';
 import { leafPot } from './greens.ts';
 import { GOLD, WHITE } from './parts.ts';
 import { Shape } from './shape.ts';
@@ -105,9 +105,9 @@ export const CITY_DECOR: Decor = {
     // 左牆層架和瓶罐
     const jars = ['#ff5f7e', '#2fc4b2', '#ffc629', '#7a6cff', '#ff8a3d'];
     [1.35, 1.95].forEach((y, row) => {
-      s.box(0.34, 0.06, 1.3, WOOD, { at: [0.2, y, 3.55] }, 0.02);
+      s.box(0.34, 0.06, 1.3, WOOD, { at: [0.2, y, NOOK] }, 0.02);
       for (let i = 0; i < 5; i++) {
-        const z = 3.05 + i * 0.25;
+        const z = NOOK - 0.5 + i * 0.25;
         s.tube(0.085, 0.085, 0.2, jars[(i + row * 2) % 5]!, { at: [0.2, y + 0.06, z] }, 12).tube(0.07, 0.09, 0.05, WHITE, { at: [0.2, y + 0.26, z] }, 12);
       }
     });

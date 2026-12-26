@@ -48,8 +48,10 @@ export interface Room {
   axis: number;
   stations: Record<StationId, Station>;
   trash: Point;
-  /** 外送箱，在垃圾桶右邊：離排隊的客人和點單泡泡遠一點，比較好點 */
+  /** 外送機車停在哪裡：店外右邊的人行道 */
   ship: Point;
+  /** 店裡的人站在哪裡把餐點交給外送員 */
+  hand: Point;
   /** 預設的擺法 */
   items: Item[];
 }
@@ -78,8 +80,12 @@ export interface Layout extends Room {
 }
 
 export const WALL = 3;
+/** 廚房縮小以前有多深；舊存檔和 floorplans.ts 裡的座標是照這個寫的 */
+const OLD_KITCHEN = 3.2;
 /** 吧台後面的廚房有多深；機器靠後牆排一排 */
-export const KITCHEN = 3.2;
+export const KITCHEN = 1.95;
+/** 廚房縮小以後，前面的東西都往後牆靠近這麼多 */
+export const CLOSER = OLD_KITCHEN - KITCHEN;
 export const COUNTER_Y = KITCHEN + 1.3;
 export const COUNTER_HEIGHT = COUNTER_TOP;
 /** 沙發在桌子左邊（翻轉後在右邊）；這是模型的尺寸，店裡的還要乘上 SHOP_SCALE */
@@ -105,7 +111,7 @@ const SIZES = [
   { width: 20.6, depth: KITCHEN + 11, slots: 4, planters: 3, plants: 3 },
 ];
 
-/** 露台多寬、從哪裡開始（後面留給外送箱），以及左邊留給人走的寬度 */
+/** 露台多寬、從哪裡開始（後面留給外送機車），以及左邊留給人走的寬度 */
 export const TERRACE_WIDTH = 3.5;
 export const TERRACE_FROM = KITCHEN + 2;
 export const TERRACE_LANE = 0.8;
@@ -132,7 +138,7 @@ function room(level: number, style: DecorId, open: boolean): Room {
   const { width, depth, slots, planters, plants } = SIZES[level]!;
   const plan = PLANS[style];
   const long = 2.3 + slots;
-  // 兩座吧台、垃圾桶和外送箱排完以後，多出來的寬度
+  // 兩座吧台和垃圾桶排完以後，多出來的寬度
   const spare = width - 0.45 - (2.4 + long * 2 + 0.6 + 1.75);
   const first = station(cm(2.4 + spare * plan.left), slots);
   const second = station(cm(first.right + 0.6 + spare * plan.middle), slots);
@@ -140,8 +146,10 @@ function room(level: number, style: DecorId, open: boolean): Room {
   // 離吧台遠一點，客人的泡泡才不會蓋到吧台上的餐點
   const back = KITCHEN + 2.65 + 1.25;
   const front = depth - 0.9;
-  const spots = plan.spots({ width, depth, level, axis, back, front, middle: (back + front) / 2 });
+  const spots = plan.spots({ width, depth: depth + CLOSER, level, axis, back: back + CLOSER, front: front + CLOSER, middle: (back + front) / 2 + CLOSER });
   const item = (kind: ItemKind, [x, y, flip = false]: Spot): Item => ({ kind, x: cm(x), y: cm(y), flip });
+  /** 布局表寫的是廚房縮小以前的位置 */
+  const planned = ([x, y, flip]: Spot): Spot => [x, y - CLOSER, flip];
   /** 座位寫的是整組的中心，換成桌子的位置 */
   const outer = open ? cm(width + TERRACE_WIDTH) : width;
   const seat = ([x, y, flip = false]: SeatSpot, kind: 'table' | 'patio' = 'table'): Item => {
@@ -162,15 +170,16 @@ function room(level: number, style: DecorId, open: boolean): Room {
     axis,
     stations: plan.swap ? { drink: second, dessert: first } : { drink: first, dessert: second },
     trash: { x: second.right + 0.9, y: COUNTER_Y },
-    ship: { x: Math.min(second.right + 1.75, width - 0.45), y: COUNTER_Y },
+    ship: { x: width + 1.42, y: shipY(open) },
+    hand: { x: width - 0.42, y: open ? 2.2 : 3 },
     items: [
-      ...spots.seats.map((s) => seat(s)),
+      ...spots.seats.map((s) => seat(planned(s) as SeatSpot)),
       ...outside.map((s) => seat(s, 'patio')),
-      ...spots.planters.slice(0, planters).map((s) => item('planter', s)),
-      ...spots.plants.slice(0, plants).map((s) => item('plant', s)),
-      item('piano', spots.piano),
-      item('easel', spots.easel),
-      item('mascot', spots.mascot),
+      ...spots.planters.slice(0, planters).map((s) => item('planter', planned(s))),
+      ...spots.plants.slice(0, plants).map((s) => item('plant', planned(s))),
+      item('piano', planned(spots.piano)),
+      item('easel', planned(spots.easel)),
+      item('mascot', planned(spots.mascot)),
     ],
   };
 }
@@ -197,6 +206,12 @@ const SMALLER: Pick<Room, 'width' | 'depth'>[] = [
 
 /** 機器佔的深度（從後牆算起） */
 export const MACHINE_DEPTH = 1.1;
+/** 外送機車停在店外右邊的人行道，離後牆多遠；有露台的話停後面一點，才不會被露台的拱門擋住 */
+const shipY = (terrace: boolean): number => (terrace ? 0.75 : 2.75);
+/** 派對的箱子放在外送機車旁邊：從店的右邊、從機車的位置算 */
+export const PARTY_BOX = { x: 0.6, y: -0.7 } as const;
+/** 左後角的大擺設縮多小 */
+export const CORNER = 0.85;
 /** 廚房裡第一台和最後一台機器的範圍：左後角留給大擺設，右邊留一點走道 */
 const KITCHEN_FROM = 2.05;
 const KITCHEN_RIGHT = 1.1;
@@ -247,15 +262,14 @@ function shelvesOf(items: Item[], nav: Nav): Shelf[] {
 /** 這張桌子在不在露台上 */
 export const isOutside = (base: Pick<Room, 'terrace' | 'width'>, table: Pick<Item, 'x'>): boolean => base.terrace !== null && table.x > base.width;
 
-function navFor({ width, depth, outer, terrace, stations, trash, ship }: Room, items: Item[]): Nav {
+function navFor({ width, depth, outer, terrace, stations, trash }: Room, items: Item[]): Nav {
   return buildNav(outer, depth, [
     // 露台後面是人行道，不能走
     ...(terrace ? [[width, -9, outer + 9, terrace[1]] as Box] : []),
-    [0, 0, 1.7, 2],
+    [0, 0, 1.7 * CORNER, 2 * CORNER],
     [KITCHEN_FROM, 0, width - KITCHEN_RIGHT, MACHINE_DEPTH],
     ...Object.values(stations).map(({ left, right }): Box => [left, COUNTER_Y - 0.5, right, COUNTER_Y + 0.5]),
     [trash.x - 0.3, trash.y - 0.3, trash.x + 0.3, trash.y + 0.3],
-    [ship.x - 0.3, ship.y - 0.3, ship.x + 0.3, ship.y + 0.3],
     ...items.filter((i) => !i.away).flatMap((i) => KINDS[i.kind].solids.map((box) => placed(box, i))),
   ]);
 }
@@ -315,7 +329,7 @@ const overlaps = (a: Box, b: Box) => a[0] < b[2] - 0.01 && b[0] < a[2] - 0.01 &&
 // ---------- 牆面和吧台 ----------
 
 /** 吧台小物放在檯面後半邊這一條線上 */
-export const COUNTER_BACK = COUNTER_Y - 0.28;
+export const COUNTER_BACK = Math.round((COUNTER_Y - 0.28) * 100) / 100;
 /** 左牆的燈 */
 const WALL_LAMP = KITCHEN + 4.6;
 

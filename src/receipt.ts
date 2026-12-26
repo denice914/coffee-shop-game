@@ -55,13 +55,16 @@ export function writeReceipt(receipt: Receipt): void {
   const of = (...kinds: LineKind[]) => lines.filter(([kind]) => kinds.includes(kind));
   $('result-shop').textContent = shop;
   $('result-title').textContent = title;
-  $('result-table').replaceChildren(
-    ...of('money', 'total').map(([kind, label, value]) => {
+  const rows = (kind: LineKind) =>
+    of(kind).map(([, label, value]) => {
       const row = make('tr', kind);
       row.append(make('td', '', label), make('td', '', value));
       return row;
-    }),
-  );
+    });
+  // 合計固定在收據下面；上面的明細太多時，只有明細會捲動
+  $('result-table').replaceChildren(...rows('money'));
+  $('result-total').replaceChildren(...rows('total'));
+  for (const id of ['result-lines', 'result-more']) $(id).scrollTop = 0;
   $('result-stamp').textContent = stamp ?? '';
   $('result-stamp').hidden = !stamp;
   $('result-stats').replaceChildren(...of('stat').map(([, label, value]) => make('div', 'stat', make('b', '', value), make('small', '', label))));
@@ -78,7 +81,7 @@ export function playReceipt(): void {
   cancelAnimationFrame(timer);
   const box = $('result-box');
   box.classList.remove('done');
-  const rows = [...$('result-table').querySelectorAll<HTMLElement>('tr')];
+  const rows = [...$('result-box').querySelectorAll<HTMLElement>('tr')];
   const rest = [...$('result-stats').children, ...$('result-news').children, ...$('result-note').children] as HTMLElement[];
   rows.forEach((row, i) => row.style.setProperty('--wait', `${250 + i * EACH_MS}ms`));
   const printed = 250 + rows.length * EACH_MS;
@@ -89,7 +92,7 @@ export function playReceipt(): void {
   void box.offsetWidth;
   box.classList.add('play');
 
-  const total = $('result-table').querySelector<HTMLElement>('tr.total td:last-child');
+  const total = $('result-total').querySelector<HTMLElement>('td:last-child');
   const text = current?.lines.find(([kind]) => kind === 'total')?.[2] ?? '';
   const amount = Number(/\d+/.exec(text)?.[0] ?? 0);
   if (!total || amount === 0) return;

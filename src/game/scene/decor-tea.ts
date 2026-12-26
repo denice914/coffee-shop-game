@@ -1,6 +1,6 @@
 // 裝潢：和風茶屋。榻榻米地板、白牆黑木柱、瓦片屋簷、吊鐘窗、海鼠壁吧台和小庭院。
 import { COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
-import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, counterBody, cups, shell, sideRuns, type Decor } from './decor.ts';
+import { DOOR_FROM, DOOR_TO, NOOK, FRONT, along, boardFrame, counterBody, cups, shell, sideRuns, type Decor } from './decor.ts';
 import { GOLD, WHITE, disc, ring, star } from './parts.ts';
 import { Shape } from './shape.ts';
 import { windowFrame } from './windows.ts';
@@ -82,9 +82,9 @@ export const TEA_DECOR: Decor = {
     // 門口的踏腳石
     for (const [x, z, r] of [[0.35, -0.3, 0.24], [0.7, 0.15, 0.28], [1.05, -0.2, 0.22]] as const) s.tube(r, r * 1.05, 0.05, STONE, { at: [x, 0, DOOR.y + z] }, 7);
     // 左牆掛的書法卷軸和小花瓶
-    s.box(0.03, 1.0, 0.5, '#f8f2e4', { at: [0.06, 1.2, 3.6] }, 0.005).box(0.04, 0.04, 0.58, TIMBER, { at: [0.07, 2.2, 3.6] }, 0.01).box(0.04, 0.04, 0.58, TIMBER, { at: [0.07, 1.18, 3.6] }, 0.01);
-    for (let k = 0; k < 4; k++) s.box(0.035, 0.12 - k * 0.02, 0.06, '#2e2622', { at: [0.075, 1.85 - k * 0.17, 3.6 + (k % 2) * 0.05] }, 0.01);
-    s.ball(0.05, 0.05, 0.035, RED, { at: [0.08, 1.4, 3.75] }, 10);
+    s.box(0.03, 1.0, 0.5, '#f8f2e4', { at: [0.06, 1.2, NOOK] }, 0.005).box(0.04, 0.04, 0.58, TIMBER, { at: [0.07, 2.2, NOOK] }, 0.01).box(0.04, 0.04, 0.58, TIMBER, { at: [0.07, 1.18, NOOK] }, 0.01);
+    for (let k = 0; k < 4; k++) s.box(0.035, 0.12 - k * 0.02, 0.06, '#2e2622', { at: [0.075, 1.85 - k * 0.17, NOOK + (k % 2) * 0.05] }, 0.01);
+    s.ball(0.05, 0.05, 0.035, RED, { at: [0.08, 1.4, NOOK + 0.15] }, 10);
   },
 
   frame(s, _glow, x) {

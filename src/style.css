@@ -30,28 +30,52 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .link, a { color: #8a5a3b; text-decoration: underline; font-size: 14px; padding: 8px; }
 .links { margin: 10px 0 0; }
 
-#hud {
-  position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left));
-  right: max(12px, env(safe-area-inset-right)); display: flex; gap: 10px; align-items: center; pointer-events: none;
+#hud { position: absolute; inset: 0 0 auto; display: flex; gap: 10px; align-items: flex-start; pointer-events: none; }
+/* 天數、時間、金幣連成一條，和下面那一條一樣高，貼齊左上角 */
+#bar {
+  display: flex; align-items: stretch; height: var(--bar); flex: none; overflow: hidden; border-radius: 0 0 18px 0;
+  background: rgba(48, 30, 52, .84); color: #fff; box-shadow: 0 3px 10px rgba(40, 20, 10, .3); font-weight: 700; -webkit-text-stroke: var(--bold); font-size: clamp(12px, 1.75vw, 15px); white-space: nowrap;
 }
-#clock { position: relative; width: 150px; overflow: hidden; text-align: center; }
-/* 打烊後不用倒數，縮短一點，把位置讓給上面的按鈕 */
-#clock.shut { width: auto; }
-@media (max-width: 760px) { #clock.shut { display: none; } }
+#bar > * { display: flex; align-items: center; justify-content: center; padding: 0 clamp(7px, 1.3vw, 13px); border-left: 1px solid rgba(255, 255, 255, .25); }
+#bar > :first-child { border-left: 0; padding-left: max(10px, env(safe-area-inset-left)); }
+#bar > :last-child { padding-right: clamp(12px, 1.8vw, 18px); }
+#bell { pointer-events: auto; position: relative; min-width: 46px; font-size: 17px; background: #ffd23f; }
+#bell.on { background: #ff86ab; }
+#bell.ready::after { content: ''; position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; border-radius: 50%; background: #ff3b5c; border: 2px solid #fff; animation: bob 1.2s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-2px); } }
+/* 商店畫面只留金幣，換到右上角 */
+#hud.shopping #bar { margin-left: auto; border-radius: 0 0 0 18px; }
+#hud.shopping #coins { border-left: 0; padding: 0 max(14px, env(safe-area-inset-right)) 0 16px; }
+/* 鈴鐺打開的通知 */
+#notes {
+  position: absolute; top: calc(var(--bar) + 6px); left: max(6px, env(safe-area-inset-left)); width: min(350px, 62vw); max-height: calc(100vh - var(--bar) * 2 - 24px); overflow-y: auto; overscroll-behavior: contain;
+  pointer-events: auto; z-index: 6; padding: 5px; border-radius: 16px; background: #fffaf3; border: 2px solid #ffc9a3; box-shadow: 0 5px 16px rgba(60, 25, 10, .4); animation: drop .18s ease-out;
+}
+@keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
+#notes-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+#notes-list li { display: flex; align-items: center; gap: 8px; padding: 5px 9px; border-radius: 11px; background: #fbf0e2; font-size: 13px; line-height: 1.35; }
+#notes-list li.todo { background: #fff0b8; }
+#notes-list li.none { justify-content: center; padding: 10px; color: #8a5a3b; }
+#notes-list i { flex: none; font-style: normal; font-size: 19px; line-height: 1; }
+#notes-list div { flex: 1; min-width: 0; }
+#notes-list li:not(.todo) b { font-weight: 400; -webkit-text-stroke: 0; }
+#notes-list small { display: block; font-size: 11.5px; line-height: 1.3; color: #8a5a3b; }
+#notes-list button { flex: none; min-height: 34px; padding: 4px 14px; border-radius: 99px; background: #2fa893; color: #fff; font-size: 13.5px; font-weight: 700; -webkit-text-stroke: var(--bold); }
+#notes-list button:active { filter: brightness(.88); }
+#clock { position: relative; min-width: clamp(96px, 14vw, 128px); overflow: hidden; }
 #clock-fill { position: absolute; inset: 0; background: linear-gradient(#ff9d5c, #ff6b6b); transform-origin: left; }
 #clock.last #clock-fill { background: #ff2f4f; }
 #clock-text { position: relative; text-shadow: 0 1px 3px rgba(48, 20, 40, .8); }
-#coins { margin-left: auto; }
-/* 提示很長時只會擠提示自己，旁邊的天數和金幣不換行 */
-#hud > .pill, #hud > #menu { flex-shrink: 0; white-space: nowrap; }
 #pause, #sound, #trophy, #book-pill, #photo-pill, #emote-pill, #help-pill, #pace-pill { pointer-events: auto; min-width: 44px; min-height: 36px; }
 #emote-pill.on { background: #ff86ab; }
-#menu { position: relative; pointer-events: auto; }
-#menu-pill { min-width: 44px; min-height: 36px; font-size: 18px; position: relative; }
+#menu { position: relative; flex: none; margin-left: auto; white-space: nowrap; pointer-events: auto; }
+#hud.shopping #menu { display: none; }
+/* 貼齊右上角，和左上角那一條一樣高 */
+#menu-pill { display: block; min-width: 48px; height: var(--bar); padding: 0 max(12px, env(safe-area-inset-right)) 0 18px; font-size: 18px; position: relative; border: 0; border-radius: 0 0 0 16px; background: rgba(48, 30, 52, .84); }
 #menu-pill.on { background: #ff86ab; }
 /* 收起來時，裡面有可以領的獎勵就亮一個小紅點 */
-#menu-pill.ready::after { content: ''; position: absolute; top: -3px; right: -3px; width: 12px; height: 12px; border-radius: 50%; background: #ff3b5c; border: 2px solid #fff; }
-#menu-pills { position: absolute; top: calc(100% + 6px); right: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; z-index: 6; }
+#menu-pill.ready::after { content: ''; position: absolute; top: 3px; left: 4px; width: 12px; height: 12px; border-radius: 50%; background: #ff3b5c; border: 2px solid #fff; }
+#menu-pills { position: absolute; top: calc(100% + 6px); right: max(6px, env(safe-area-inset-right)); display: flex; flex-direction: column; gap: 6px; align-items: flex-end; z-index: 6; }
 /* 螢幕矮的手機放不下一整排：多的排到左邊第二排，不要蓋到右下角的鎖定視角 */
 @media (max-height: 430px) { #menu-pills { flex-wrap: wrap-reverse; align-items: flex-start; align-content: flex-start; max-height: calc(100vh - 112px); } }
 #menu-pills[hidden] { display: none; }
@@ -59,7 +83,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 /* 表情動作：右上角下面的一排小按鈕 */
 #emotes {
-  position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 46px); right: calc(max(12px, env(safe-area-inset-right)) + 54px);
+  position: absolute; top: calc(var(--bar) + 8px); right: calc(max(12px, env(safe-area-inset-right)) + 54px);
   display: grid; grid-template-columns: repeat(8, 40px); gap: 3px; padding: 4px; border-radius: 14px;
   background: rgba(255, 246, 250, .93); border: 2px solid #ff86ab; box-shadow: 0 3px 10px rgba(70, 20, 50, .35); z-index: 5;
 }
@@ -70,7 +94,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @media (max-height: 350px) { #emotes button { height: 36px; } #emotes i { font-size: 15px; } }
 
 #hint {
-  flex: 0 1 auto; min-width: 0; margin: 0 auto; max-width: max-content;
+  flex: 0 1 auto; min-width: 0; margin: 3px auto 0; max-width: max-content;
   background: rgba(91, 58, 38, .85); color: #fff; border-radius: 12px; padding: 3px 12px; font-size: clamp(11px, 1.55vw, 12.5px); line-height: 1.3; text-align: center; pointer-events: none;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
@@ -100,7 +124,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #recenter { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: calc(var(--edge) + var(--bar) + 6px); min-height: 34px; font-size: 13px; z-index: 2; }
 
 /* 最下面的按鈕多高、離畫面底邊多遠。每支手機都貼著底邊：iPhone 的手勢橫條很細，不會壓到字 */
-:root { --bar: 36px; --edge: 3px; }
+:root { --bar: 36px; --edge: 3px; --fold: calc(36px + env(safe-area-inset-left)); }
 
 /* 右下角：鎖定視角 */
 #lock-view {
@@ -112,9 +136,22 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #lock-view i { font-style: normal; font-size: 14px; line-height: 1.15; }
 #lock-view b { font-size: 10px; line-height: 1.15; white-space: nowrap; }
 
-/* 營業中的兩顆按鈕連在一起，貼在畫面正下方 */
-#dock { position: absolute; left: 50%; transform: translateX(-50%); bottom: var(--edge); display: flex; gap: 0; border: 2px solid #ff86ab; border-radius: 14px; overflow: hidden; box-shadow: 0 2px 6px rgba(70, 20, 50, .4); }
-#dock button { display: flex; align-items: center; gap: 4px; height: var(--bar); padding: 0 14px 0 10px; border-radius: 0; background: linear-gradient(135deg, #fff, #ffd9e6); white-space: nowrap; }
+/* 營業中的兩顆按鈕連在一起，接在收放按鈕的右邊 */
+/* 左下角的小按鈕：收起或打開下面那一排 */
+#fold {
+  position: absolute; z-index: 2; left: 0; bottom: var(--edge); height: var(--bar); width: var(--fold); padding: 0 0 0 env(safe-area-inset-left); display: flex; align-items: center; justify-content: center; gap: 6px;
+  background: #17695c; color: #fff; font-size: 14px; font-weight: 700; -webkit-text-stroke: var(--bold); border-right: 1px solid rgba(255, 255, 255, .45);
+}
+#fold i { width: 10px; height: 10px; border: solid #fff; border-width: 0 0 3px 3px; border-radius: 1px; transform: translateX(2px) rotate(45deg); }
+#fold b { display: none; }
+#fold.off { width: calc(var(--fold) + 42px); border: 0; border-radius: 0 99px 99px 0; box-shadow: 0 3px 10px rgba(40, 20, 10, .3); }
+#fold.off i { transform: translateX(-2px) rotate(225deg); }
+#fold.off b { display: block; }
+#fold:active { filter: brightness(.88); }
+:is(#dock, #evening) { transition: transform .22s ease-out, visibility .22s; }
+:is(#dock, #evening).folded { transform: translateX(calc(-100% - var(--fold))); visibility: hidden; }
+#dock { position: absolute; left: var(--fold); bottom: var(--edge); display: flex; border: solid #ff86ab; border-width: 2px 2px 2px 0; height: var(--bar); border-radius: 0 99px 99px 0; overflow: hidden; box-shadow: 0 2px 6px rgba(70, 20, 50, .4); }
+#dock button { display: flex; align-items: center; gap: 4px; padding: 0 14px 0 10px; border-radius: 0; background: linear-gradient(135deg, #fff, #ffd9e6); white-space: nowrap; }
 #dock button + button { border-left: 1.5px solid #ff86ab; }
 #dock button:active { filter: brightness(.92); }
 #dock i { font-style: normal; font-size: 19px; line-height: 1; }
@@ -133,12 +170,12 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #picker .count.stock { background: #4d9a6a; }
 #picker .count { position: absolute; top: -6px; right: -4px; min-width: 24px; background: #e07a5f; color: #fff; border-radius: 99px; font-weight: 700; -webkit-text-stroke: var(--bold); padding: 2px 6px; }
 
-.overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(91, 58, 38, .45); }
+.overlay { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; background: rgba(91, 58, 38, .45); }
 .card { background: #fffaf3; border-radius: 24px; padding: 16px 32px; text-align: center; max-height: 96%; overflow: auto; min-width: 300px; }
 /* 打烊結算：左邊一張收據一行一行印出來，右邊是今天的客人和小事 */
-#result-box { display: flex; align-items: center; justify-content: center; gap: 14px; max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)); height: 96%; }
+#result-box { display: flex; align-items: center; justify-content: center; gap: 14px; width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)); height: 96%; }
 #result .paper {
-  position: relative; flex: 0 1 300px; min-width: 230px; max-height: 100%; overflow-y: auto; scrollbar-width: none; padding: 16px 16px 18px; color: #4a3a30; text-align: center;
+  position: relative; flex: 0 1 300px; min-width: 230px; max-height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: 16px 16px 18px; color: #4a3a30; text-align: center;
   background: linear-gradient(#fff, #fffdf7); filter: drop-shadow(0 4px 10px rgba(60, 30, 20, .4));
   /* 上下是收據撕下來的鋸齒邊 */
   --zig: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg); --zag: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg);
@@ -146,23 +183,28 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   mask: var(--zag) 50% 0 / 12px 6px repeat-x, var(--zig) 50% 100% / 12px 6px repeat-x, linear-gradient(#000 0 0) 0 50% / 100% calc(100% - 11.5px) no-repeat;
 }
 #result-shop { margin: 0; font-size: 18px; font-weight: 700; -webkit-text-stroke: var(--bold); }
-#result h2 { margin: 0 0 6px; padding-bottom: 6px; font-size: 13px; color: #a07a5f; border-bottom: 2px dashed #dcc9b4; }
-#result-table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.3; }
-#result-table td { padding: 2px 0; text-align: left; }
-#result-table td:last-child { text-align: right; white-space: nowrap; padding-left: 10px; font-weight: 700; -webkit-text-stroke: var(--bold); }
-#result-table .total td { padding-top: 7px; border-top: 2px dashed #dcc9b4; font-weight: 700; -webkit-text-stroke: var(--bold); font-size: 16px; }
-#result-table .total td:last-child { font-size: 22px; color: #d9542f; }
-#result-table tr:nth-last-child(2) td { padding-bottom: 7px; }
+#result h2 { margin: 0; padding-bottom: 6px; font-size: 13px; color: #a07a5f; border-bottom: 2px dashed #dcc9b4; }
+/* 明細太多時只捲這一段，合計和印章固定在下面 */
+#result .paper > :not(#result-lines, #result-stamp) { flex: none; }
+#result-lines { flex: 0 1 auto; min-height: 0; margin-bottom: -5px; }
+/* 會捲動的兩段：上下緣慢慢淡掉，不會切到一半的字 */
+:is(#result-lines, #result-more) { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 6px 0 12px; -webkit-mask: linear-gradient(#0000, #000 6px calc(100% - 13px), #0000); mask: linear-gradient(#0000, #000 6px calc(100% - 13px), #0000); }
+#result-more { flex: 0 1 auto; min-height: 0; margin: 2px 0 0; }
+:is(#result-table, #result-total) { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.3; }
+:is(#result-table, #result-total) td { padding: 2px 0; text-align: left; }
+:is(#result-table, #result-total) td:last-child { text-align: right; white-space: nowrap; padding-left: 10px; font-weight: 700; -webkit-text-stroke: var(--bold); }
+#result-total .total td { padding-top: 7px; border-top: 2px dashed #dcc9b4; font-weight: 700; -webkit-text-stroke: var(--bold); font-size: 16px; }
+#result-total .total td:last-child { font-size: 22px; color: #d9542f; }
 #result .thanks { margin: 8px 0 0; text-align: left; font-size: 12px; color: #b59a83; letter-spacing: 1px; }
 #result-stamp {
-  position: absolute; right: 14px; bottom: 6px; padding: 3px 10px; border: 3px double #e0476a; border-radius: 10px; color: #e0476a; font-size: 17px; letter-spacing: 2px; transform: rotate(-12deg); opacity: .85; background: rgba(255, 255, 255, .55);
+  position: absolute; right: 12px; bottom: 7px; padding: 1px 8px; border: 3px double #e0476a; border-radius: 9px; color: #e0476a; font-size: 14px; letter-spacing: 1px; transform: rotate(-8deg); opacity: .85; background: rgba(255, 255, 255, .55);
 }
 #result .card { flex: 1 1 auto; max-width: 440px; min-width: 0; max-height: 100%; display: flex; flex-direction: column; padding: 12px 16px; text-align: left; overflow: hidden; }
 #result-stats { display: flex; gap: 8px; flex: none; }
 #result-stats .stat { flex: 1; background: #fff1dc; border-radius: 14px; padding: 5px 4px; text-align: center; }
 #result-stats b { display: block; font-size: 21px; line-height: 1.2; color: #c2562f; white-space: nowrap; }
 #result-stats small { display: block; font-size: 11px; line-height: 1.25; color: #8a5a3b; }
-#result-news { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 8px 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.35; }
+#result-news { margin: 0 0 6px; padding: 0; list-style: none; font-size: 13px; line-height: 1.35; }
 #result-news li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 8px; border-radius: 9px; }
 #result-news li:nth-child(odd) { background: #fbf0e2; }
 #result-news li > b { flex: none; max-width: 55%; text-align: right; }
@@ -172,7 +214,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #result-news .said.bad { background: #fdeaea !important; }
 #result-news .said span { flex: none; font-weight: 700; -webkit-text-stroke: var(--bold); }
 #result-news q { quotes: '「' '」'; }
-#result-note { flex: none; max-height: 34%; overflow-y: auto; margin: 0 0 8px; font-size: 13px; line-height: 1.35; color: #8c2346; }
+#result-note { margin: 0; font-size: 13px; line-height: 1.35; color: #8c2346; }
 #result-note span { display: block; padding: 3px 9px; margin-top: 3px; border-radius: 9px; background: #ffe9f0; }
 #result .row { flex: none; margin-top: auto; display: flex; gap: 10px; justify-content: center; }
 #result .row .big { padding: 8px 20px; font-size: 17px; white-space: nowrap; }
@@ -180,9 +222,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #result-box.play #result-stamp { animation: stamp .32s cubic-bezier(.3, 1.6, .6, 1) var(--wait, 0s) backwards; }
 #result-box.done :is(tr, .stat, li, #result-note span, #result-stamp) { animation: none !important; }
 @keyframes print { from { opacity: 0; transform: translateY(-7px); } }
-@keyframes stamp { from { opacity: 0; transform: rotate(-12deg) scale(2.4); } }
+@keyframes stamp { from { opacity: 0; transform: rotate(-8deg) scale(2.4); } }
 @media (max-width: 700px) { #result .row .big { padding: 7px 13px; font-size: 15px; } #result-stats b { font-size: 18px; } }
-@media (max-height: 360px) { #result .paper { padding: 11px 14px 13px; } #result-table { font-size: 13px; } #result .card { padding: 8px 12px; } }
+@media (max-height: 360px) { #result .paper { padding: 11px 14px 13px; } :is(#result-table, #result-total) { font-size: 13px; } #result h2 { padding-bottom: 4px; } #result .thanks { margin-top: 5px; } #result .card { padding: 8px 12px; } }
 
 /* 飛進錢包的金幣 */
 .coin { position: fixed; left: 0; top: 0; z-index: 7; font-size: 21px; pointer-events: none; will-change: transform; }
@@ -237,12 +279,12 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 /* 打烊後的按鈕連成一條，從畫面左邊開始；瀏海的位置只鋪底色，不放字 */
 #evening {
-  position: absolute; left: 0; max-width: calc(100vw - max(6px, env(safe-area-inset-right)) - 58px); bottom: var(--edge);
+  position: absolute; left: var(--fold); max-width: calc(100vw - var(--fold) - max(6px, env(safe-area-inset-right)) - 58px); bottom: var(--edge);
   display: flex; align-items: stretch; height: var(--bar);
   border-radius: 0 99px 99px 0; overflow: hidden; box-shadow: 0 3px 0 #1f7c6c, 0 3px 10px rgba(40, 20, 10, .3);
 }
 #evening .big { font-size: clamp(11px, 1.6vw, 15px); line-height: 1.15; padding: 0 clamp(4px, 1.1vw, 13px); white-space: nowrap; border-radius: 0; box-shadow: none; border-left: 1px solid rgba(255, 255, 255, .45); }
-#evening .big:first-child { border-left: 0; padding-left: max(10px, env(safe-area-inset-left)); }
+#evening .big:first-child { border-left: 0; }
 #evening .big:last-child { padding-right: clamp(9px, 1.5vw, 16px); }
 /* 等朋友準備時字比較長，排成兩行 */
 #evening #next-day { white-space: normal; text-wrap: balance; min-width: 5.6em; }
@@ -518,11 +560,6 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @keyframes egg-open { from { opacity: 0; transform: scale(.3); } }
 
 /* 每週比賽 */
-:is(#contest-pill, #cake-pill, #trader-pill, #routine) { pointer-events: auto; white-space: nowrap; min-height: 36px; background: #ffd23f; color: #6b3a00; font-weight: 700; -webkit-text-stroke: var(--bold); animation: bob 1.2s ease-in-out infinite; }
-#cake-pill.done { background: #ffe3ec; animation: none; }
-@media (max-width: 760px) { #routine span { display: none; } }
-#routine { background: #d8f5e6; color: #14614f; animation: none; }
-@keyframes bob { 50% { transform: translateY(-3px); } }
 #contest .card { max-width: 94vw; padding: 12px 18px; }
 #contest-info { font-size: 14px; }
 #contest-entries { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 4px 0 8px; }

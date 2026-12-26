@@ -1,7 +1,7 @@
 // 裝潢：海邊小屋（海邊原本的樣子）。橫條木板牆、條紋遮陽窗、浪花造型牆、衝浪板吧台。
 import * as THREE from 'three';
 import { COUNTER_Y, COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
-import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, coin, counterBody, cups, noise, shell, sideRuns, type Decor } from './decor.ts';
+import { DOOR_FROM, DOOR_TO, NOOK, FRONT, along, boardFrame, coin, counterBody, cups, noise, shell, sideRuns, type Decor } from './decor.ts';
 import { GOLD, WHITE, ring, star } from './parts.ts';
 import { Shape } from './shape.ts';
 import { woodGrain } from './ground.ts';
@@ -93,10 +93,10 @@ export const SEASIDE_DECOR: Decor = {
     for (let i = 0; i < 5; i++) s.box(0.17, 0.03, 1.15, i % 2 ? WHITE : CORAL, { at: [0.24 + i * 0.17, 0, DOOR.y] }, 0.005);
     // 左牆：漁網和貝殼
     for (let i = 0; i < 6; i++) {
-      s.box(0.015, 1.15, 0.012, ROPE, { at: [0.12, 1.35, 3 + i * 0.22], rot: [0.28, 0, 0] }, 0).box(0.015, 1.15, 0.012, ROPE, { at: [0.12, 1.35, 3 + i * 0.22], rot: [-0.28, 0, 0] }, 0);
+      s.box(0.015, 1.15, 0.012, ROPE, { at: [0.12, 1.35, NOOK - 0.55 + i * 0.22], rot: [0.28, 0, 0] }, 0).box(0.015, 1.15, 0.012, ROPE, { at: [0.12, 1.35, NOOK - 0.55 + i * 0.22], rot: [-0.28, 0, 0] }, 0);
     }
-    s.box(0.07, 0.07, 1.5, WOOD, { at: [0.1, 2.44, 3.55] }, 0.02);
-    for (const [z, y, c] of [[3.15, 1.7, CORAL], [3.6, 2.02, YELLOW], [3.95, 1.6, '#ff9fb5']] as const) s.put(star(0.15, 0.05, c), { at: [0.16, y, z], rot: [0, Math.PI / 2, 0.2] });
+    s.box(0.07, 0.07, 1.36, WOOD, { at: [0.1, 2.44, NOOK] }, 0.02);
+    for (const [z, y, c] of [[-0.4, 1.7, CORAL], [0.05, 2.02, YELLOW], [0.4, 1.6, '#ff9fb5']] as const) s.put(star(0.15, 0.05, c), { at: [0.16, y, NOOK + z], rot: [0, Math.PI / 2, 0.2] });
   },
 
   frame(s, _glow, x) {

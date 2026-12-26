@@ -1,6 +1,6 @@
 // 裝潢：冬日小屋。紅格子地毯地板、紅木板牆、積雪屋簷和冰柱、菱形窗、大石頭壁爐和聖誕燈串。
 import { COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
-import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, counterBody, cups, noise, shell, sideRuns, type Decor } from './decor.ts';
+import { DOOR_FROM, DOOR_TO, NOOK, FRONT, along, boardFrame, counterBody, cups, noise, shell, sideRuns, type Decor } from './decor.ts';
 import { GOLD, WHITE, ring, star } from './parts.ts';
 import { Shape } from './shape.ts';
 import { windowFrame } from './windows.ts';
@@ -67,8 +67,8 @@ export const WINTER_DECOR: Decor = {
       for (let i = 0; i < 3; i++) s.tube(0.03, 0.26 - i * 0.07, 0.3, PINE[i]!, { at: [0.3, 0.24 + i * 0.2, z] }, 9).tube(0.02, 0.18 - i * 0.05, 0.08, SNOW, { at: [0.3, 0.46 + i * 0.2, z] }, 9);
     }
     // 左牆掛著交叉的滑雪板和雪鞋
-    for (const side of [-1, 1]) s.box(0.03, 1.4, 0.1, side < 0 ? '#4dabf7' : '#ffd447', { at: [0.08, 0.9, 3.4], rot: [side * 0.3, 0, 0] }, 0.02);
-    s.ball(0.03, 0.22, 0.12, DARK, { at: [0.08, 1.5, 4.2] }, 10).ball(0.03, 0.22, 0.12, DARK, { at: [0.08, 1.5, 4.5] }, 10);
+    for (const side of [-1, 1]) s.box(0.03, 1.4, 0.1, side < 0 ? '#4dabf7' : '#ffd447', { at: [0.08, 0.9, NOOK - 0.2], rot: [side * 0.3, 0, 0] }, 0.02);
+    s.ball(0.03, 0.22, 0.12, DARK, { at: [0.08, 1.5, NOOK + 0.35] }, 10).ball(0.03, 0.22, 0.12, DARK, { at: [0.08, 1.5, NOOK + 0.6] }, 10);
   },
 
   frame(s, _glow, x) {

@@ -1,7 +1,7 @@
 // 2D 資訊層：訂單泡泡、耐心條、待辦順序、金額。畫在 3D 畫面上面，文字永遠清楚。
 import { KINDS } from '../furniture.ts';
 import { GOODS } from '../goods.ts';
-import { COUNTER_HEIGHT, COUNTER_Y, MACHINE_DEPTH, boxOf, chair, type Layout, type Point } from '../layout.ts';
+import { PARTY_BOX, COUNTER_HEIGHT, COUNTER_Y, MACHINE_DEPTH, boxOf, chair, type Layout, type Point } from '../layout.ts';
 import { MACHINE_HEIGHT, MACHINE_SCALE } from './machines.ts';
 import { MACHINES, have, machineAt, machinesOn, recipeOf, recipesOn, stuffInfo, type MachineId } from '../kitchen.ts';
 import { MENU, type StationId } from '../menu.ts';
@@ -87,8 +87,6 @@ export class Overlay {
   /** 布置時：現在的擺法，桌子上面標出座位的特色 */
   plot: Layout | null = null;
   /** 每台機器多高；換造型後會變 */
-  /** 今天的外送已經被外送員拿走了 */
-  shipped = false;
   heights: Record<MachineId, number> = MACHINE_HEIGHT;
 
   constructor(canvas: HTMLCanvasElement, project: Project) {
@@ -227,15 +225,15 @@ export class Overlay {
       const queue = state.customers.filter((c) => c.state === 'queue');
       state.customers.forEach((c) => this.customer(c, layout, c === queue[0], queue.length));
       const { order, party } = state;
-      // 外送員拿走以後就不用再標了
-      if (order && !this.shipped) {
-        const done = order.done >= order.count;
-        // 貼在外送箱上，不會跟最右邊那桌的泡泡疊在一起。
-        this.tag(done ? '🛵 ✓' : `🛵${MENU[order.item].icon}${order.done}/${order.count}`, this.project({ x: layout.ship.x, y: layout.ship.y + 0.4 }, 0.6), done ? 'rgba(29, 143, 90, .9)' : 'rgba(224, 98, 13, .9)');
-      }
+      // 標在店外的外送機車上面
+      const at = this.project({ x: layout.ship.x - 0.25, y: layout.ship.y }, 1.55);
+      if (order) this.tag(`🛵${MENU[order.item].icon}${order.done}/${order.count}`, at, order.eta === 0 ? 'rgba(224, 98, 13, .95)' : 'rgba(120, 104, 128, .85)');
       if (party) {
         const text = party.finished ? '🎉 ✓' : `🎉${party.lines.map((l) => `${MENU[l.item].icon}${l.done}/${l.count}`).join(' ')}`;
-        this.tag(text, this.project({ x: layout.ship.x, y: layout.ship.y + 0.4 }, order && !this.shipped ? 1.45 : 0.6), party.finished ? 'rgba(29, 143, 90, .9)' : 'rgba(214, 51, 108, .9)');
+        const box = this.project({ x: layout.width + PARTY_BOX.x, y: layout.ship.y + PARTY_BOX.y }, 0.75);
+        // 兩張單子同時在：派對的往上排，不要疊在一起
+        if (order) box.y = Math.min(box.y, at.y - 21);
+        this.tag(text, box, party.finished ? 'rgba(29, 143, 90, .9)' : 'rgba(214, 51, 108, .9)');
       }
       if (needsFix(state)) {
         const p = incidentPoint(this.project, state);

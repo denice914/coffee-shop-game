@@ -1,6 +1,6 @@
 // 裝潢：天空雲朵。藍天白雲地板、雲朵窗、彩虹門、熱氣球角落和雲朵屋頂。
 import { COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
-import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, counterBody, cups, dot, noise, shell, sideRuns, type Decor } from './decor.ts';
+import { DOOR_FROM, DOOR_TO, NOOK, FRONT, along, boardFrame, counterBody, cups, dot, noise, shell, sideRuns, type Decor } from './decor.ts';
 import { WHITE, ring } from './parts.ts';
 import { Shape } from './shape.ts';
 import { windowFrame } from './windows.ts';
@@ -66,7 +66,7 @@ export const SKY_DECOR: Decor = {
     RAINBOW.forEach((c, i) => s.ring(0.95 - i * 0.06, 0.035, c, { at: [0.08, 2.05, DOOR.y], rot: [0, Math.PI / 2, 0] }, Math.PI));
     for (const z of [DOOR_FROM - 0.1, DOOR_TO + 0.1]) for (const [dy, r] of [[0.1, 0.22], [0.4, 0.18], [0.7, 0.14]] as const) s.ball(r, r * 0.8, r, WHITE, { at: [0.15, dy, z] }, 12);
     // 左牆的紙飛機
-    for (const [z, y, a] of [[3.2, 1.6, 0.3], [4.1, 1.9, -0.2]] as const) {
+    for (const [z, y, a] of [[NOOK - 0.4, 1.6, 0.3], [NOOK + 0.35, 1.95, -0.2]] as const) {
       if (z > DOOR_FROM - 0.3) continue;
       s.box(0.02, 0.1, 0.36, WHITE, { at: [0.08, y, z], rot: [a, 0, 0] }, 0.005).box(0.02, 0.18, 0.3, '#e8f2ff', { at: [0.07, y - 0.06, z], rot: [a, 0, 0] }, 0.005);
     }

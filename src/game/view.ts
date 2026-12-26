@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { fillLight } from './scene/finish.ts';
 import { Grounding } from './scene/grounding.ts';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { COUNTER_HEIGHT, COUNTER_Y, DOOR, QUEUE, WALL, MACHINE_DEPTH, atMachine, boxOf, chair, facingOf, keepClear, spotOn, type Item, type Layout, type Point } from './layout.ts';
+import { COUNTER_HEIGHT, COUNTER_Y, DOOR, PARTY_BOX, QUEUE, WALL, MACHINE_DEPTH, atMachine, boxOf, chair, facingOf, keepClear, spotOn, type Item, type Layout, type Point } from './layout.ts';
 import { MACHINE_IDS, RAW_IDS, machineAt, machinesOn, recipeOf, type MachineId, type PrepId } from './kitchen.ts';
 import type { PairId } from './pairs.ts';
 import { MACHINE_SCALE, STEAMY, type Motion } from './scene/machines.ts';
@@ -36,6 +36,7 @@ import { Wisps } from './scene/wisps.ts';
 import { heldMesh, type Grip } from './scene/toolbelt.ts';
 import { Belongings, kitOf, type Kit } from './scene/belongings.ts';
 import { Arrivals } from './scene/arrivals.ts';
+import { Courier } from './scene/courier.ts';
 import { Deliveries } from './scene/deliveries.ts';
 import { Beach } from './scene/beach.ts';
 import { Street, type Cast } from './scene/street.ts';
@@ -89,6 +90,7 @@ import type { Brand, CupId } from './brand.ts';
 import { VISITING_PET_IDS, type GuestPetId } from './pets.ts';
 import type { DecorId } from './decors.ts';
 import { Horizon } from './scene/horizon.ts';
+import { Indoors } from './scene/indoors.ts';
 import { crewLook, themeLook, themeStyles, wearing, type ThemeId } from './themes.ts';
 import { dream, type DreamId } from './dreams.ts';
 import { buildDreamland, type Dreamland } from './scene/dreamland.ts';
@@ -266,6 +268,7 @@ interface Shell {
   /** 街上的小鳥和螃蟹、外送員和送貨車 */
   wild: Wildlife;
   deliveries: Deliveries;
+  courier: Courier;
   arrivals: Arrivals;
   /** 店門 */
   door: Door;
@@ -278,7 +281,7 @@ function buildShell(shop: Shop, layout: Layout): Shell {
   const room = buildRoom(layout, decorOf(shop), place.window);
   const door = new Door(decorOf(shop));
   room.root.add(door.root);
-  return { key: shellKey(shop), place, room, door, terrace: buildTerrace(layout, decorOf(shop), room.glow), wild: new Wildlife(place.root, place.walks.perches), arrivals: new Arrivals(place), deliveries: new Deliveries(place, layout) };
+  return { key: shellKey(shop), place, room, door, terrace: buildTerrace(layout, decorOf(shop), room.glow), wild: new Wildlife(place.root, place.walks.perches), arrivals: new Arrivals(place), deliveries: new Deliveries(place), courier: new Courier(place, layout) };
 }
 
 /** 跟著店型和地點走的東西；擴建或搬家時整組重做。 */
@@ -324,7 +327,7 @@ interface Stage {
   display: FoodSpot[];
   /** 機器上會動的零件 */
   parts: Record<MachineId, { object: THREE.Object3D; motion: Motion; base: THREE.Vector3 }>;
-  /** 外送箱，有外送單時才出現 */
+  /** 派對的箱子，有人包場那天才出現 */
   ship: THREE.Group;
   /** 門口的甜點櫥窗車，擺了甜點才出現 */
   showcase: { group: THREE.Group; spots: FoodSpot[] };
@@ -374,20 +377,20 @@ function showcaseCart(): { group: THREE.Group; spots: FoodSpot[] } {
 
 /** 紙箱和插著的小招牌 */
 function shipBox(): THREE.Group {
-  const s = new Shape().box(0.56, 0.42, 0.46, '#c9935e', {}, 0.03).box(0.57, 0.06, 0.47, '#e8c06a', { at: [0, 0.2, 0] }, 0.01);
+  const s = new Shape().box(0.56, 0.42, 0.46, '#d9849f', {}, 0.03).box(0.57, 0.06, 0.47, '#e8c06a', { at: [0, 0.2, 0] }, 0.01);
   for (const side of [-1, 1]) s.box(0.3, 0.02, 0.46, '#d9a86e', { at: [side * 0.17, 0.42, 0], rot: [0, 0, side * 0.5] }, 0.01);
   s.tube(0.015, 0.015, 0.75, '#6e4630', { at: [0.2, 0.4, -0.15] }, 5);
   const group = new THREE.Group().add(s.mesh());
   group.add(
     picture(0.5, 0.32, [0.2, 0.95, -0.13], 160, 100, (ctx, w, h) => {
-      ctx.fillStyle = '#ff7a3c';
+      ctx.fillStyle = '#d6336c';
       ctx.beginPath();
       ctx.roundRect(4, 4, w - 8, h - 8, 18);
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.font = `bold 34px ${HAND}`;
       ctx.textBaseline = 'middle';
-      drawRich(ctx, '🛵外送', w / 2, h / 2 + 2, 34);
+      drawRich(ctx, '🎉派對', w / 2, h / 2 + 2, 34);
     }),
   );
   return group;
@@ -687,6 +690,7 @@ export class View {
     const { root, shell, batch } = this.stage;
     this.scene.remove(root);
     shell.deliveries.clear();
+    shell.courier.clear();
     shell.arrivals.clear();
     root.remove(batch.root);
     batch.dispose();
@@ -719,7 +723,7 @@ export class View {
     const shell = old ?? buildShell(shop, layout);
     const { place, room, terrace } = shell;
     root.add(place.root, room.root, terrace);
-    this.scene.add(shell.deliveries.people, shell.arrivals.people);
+    this.scene.add(shell.deliveries.people, shell.courier.people, shell.arrivals.people);
     this.street.setWalks(place.walks, shell.key);
     this.beach.setWalks(place.walks, shell.key);
     const belongings = new Belongings(root);
@@ -812,8 +816,8 @@ export class View {
       }),
     ) as Stage['parts'];
     const ship = shipBox();
-    ship.position.set(layout.ship.x, 0, layout.ship.y);
-    ship.scale.setScalar(1.45);
+    ship.position.set(layout.width + PARTY_BOX.x, shell.place.walks.floor(layout.width + PARTY_BOX.x, layout.ship.y), layout.ship.y + PARTY_BOX.y);
+    ship.scale.setScalar(1.15);
     ship.visible = false;
     root.add(ship);
     const showcase = showcaseCart();
@@ -834,7 +838,7 @@ export class View {
     root.add(honours.root);
     const [tx0, ty0, tx1, ty1] = layout.terrace ?? [0, 0, width, depth];
     const floor = [Math.min(0, tx0) - 0.4, Math.min(0, ty0) - 0.2, Math.max(outer, tx1) + 0.4, Math.max(depth, ty1) + 0.4] as const;
-    const grounding = new Grounding(floor, [room.root, terrace, ...Object.values(machines)], furniture.map((f) => f.root));
+    const grounding = new Grounding(floor, [room.root, terrace], [...Object.values(machines), ...furniture.map((f) => f.root)]);
     root.add(grounding.mesh);
     const leafy = furniture.flatMap(({ root: item }, i) => {
       if (layout.tables.includes(layout.items[i]!) || !hasLeaves(item)) return [];
@@ -1211,7 +1215,7 @@ export class View {
   /** 右邊人行道哪些位置（z）今天有小舞台或旅行商人；商人排在最後 */
   private outside(state: GameState): number[] {
     const show = state.phase === 'open' && state.show !== null && !this.stage.layout.terrace;
-    return [...(show ? [PAVEMENT] : []), ...(isTraderDay(state.day) ? [show ? PAVEMENT - 2.7 : PAVEMENT] : [])];
+    return [...(show ? [PAVEMENT] : []), ...(isTraderDay(state.day) ? [show ? PAVEMENT - 2.3 : PAVEMENT] : [])];
   }
 
   /** 旅行商人的攤車：每週來一天，打烊後還在 */
@@ -1269,7 +1273,7 @@ export class View {
     return GREETINGS[Math.floor(Math.random() * GREETINGS.length)]!;
   }
 
-  /** 打烊時先把開店會用到的畫面程式（客人、水攤、外送箱）準備好，開店那一下才不會卡 */
+  /** 打烊時先把開店會用到的畫面程式（客人、水攤）準備好，開店那一下才不會卡 */
   warm(): void {
     this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
     if (this.sample) return;
@@ -1330,9 +1334,7 @@ export class View {
     if (theatre) this.lighting('sunny', theatre.light === 'day' ? 0.2 : null, theatre.light === 'dark');
     else this.lighting(calm ? 'sunny' : today.weather, this.dreamland ? 0.35 : closed ? 1 : progress, open && isBlackout(state));
     if (this.dreamland) this.dreamLight(this.dreamland);
-    const { deliveries } = this.stage.shell;
-    this.overlay.shipped = deliveries.taken;
-    this.stage.ship.visible = state.phase === 'open' && (state.order !== null || state.party !== null) && !this.arranging && !deliveries.taken;
+    this.stage.ship.visible = state.phase === 'open' && state.party !== null && !this.arranging;
     if (live && !this.arranging) {
       this.crew.update(state, dt, this.time);
       this.updateShows(dt);
@@ -1358,6 +1360,7 @@ export class View {
     this.updateThings(state, live ? dt : 0);
     if (theatre) this.runScene(theatre, state, live ? dt : 0);
     if (this.seat) this.aimSeat(live ? dt : 0);
+    else if (closed && live && !theatre && (this.indoorsIn -= dt) <= 0) this.indoorsIn = this.inside().prepare() ? 5 : 0.35;
     // 正在轉、正在跳的家具不重算
     if (this.shows.length === 0) this.stage.grounding.update();
     this.shadowTurn = !this.shadowTurn;
@@ -1523,6 +1526,11 @@ export class View {
   private seat: { index: number; who: string; treat: ItemId; yaw: number; pitch: number; k: number; bob: number } | null = null;
 
   private horizon: { sea: boolean; view: Horizon } | null = null;
+  /** 坐下來才有的牆和天花板；換裝潢、擴建後重做 */
+  private indoors: Indoors | null = null;
+  private indoorsKey = '';
+  /** 打烊後再過幾秒，趁空檔做下一塊 */
+  private indoorsIn = 3;
 
   /** 坐到這一桌的椅子上，用客人的眼睛看店 */
   sitDown(index: number, who: string, treat: ItemId): void {
@@ -1535,8 +1543,21 @@ export class View {
     if (this.horizon?.sea !== sea) this.horizon = { sea, view: new Horizon(sea) };
     this.horizon.view.root.position.set(width / 2, 0, depth / 2);
     this.scene.add(this.horizon.view.root);
+    this.inside();
     this.crew.sitWith(table);
     this.overlay.stage(false);
+  }
+
+  /** 這間店的前牆、右牆和天花板 */
+  private inside(): Indoors {
+    const { shell, layout, shop } = this.stage;
+    if (!this.indoors || this.indoorsKey !== shell.key) {
+      this.indoors?.dispose();
+      this.indoors = new Indoors(layout, decorOf(shop), shell.room);
+      this.indoorsKey = shell.key;
+      this.scene.add(this.indoors.root);
+    }
+    return this.indoors;
   }
 
   /** 站起來，鏡頭回到原來的地方 */
@@ -1546,6 +1567,8 @@ export class View {
     if (me) me.person.visible = true;
     this.seat = null;
     if (this.horizon) this.scene.remove(this.horizon.view.root);
+    this.indoors?.hide();
+    this.stage.place.root.visible = true;
     this.crew.sitWith(null);
     this.camera.fov = FOV;
     this.placeCamera();
@@ -1596,6 +1619,9 @@ export class View {
     this.camera.position.copy(eye);
     this.camera.lookAt(look);
     this.camera.updateMatrixWorld(true);
+    this.indoors?.update(dt, eye.y < WALL - 0.15 && eye.x > 0 && eye.z < this.stage.layout.depth);
+    // 牆都立好了，外面的街道就不用畫
+    this.stage.place.root.visible = !this.indoors?.closed;
     const me = this.people.get(`p-${seat.who}`);
     if (me) me.person.visible = false;
   }
@@ -1608,6 +1634,11 @@ export class View {
   }
 
   /** 玩家有沒有拖過或縮放過鏡頭 */
+  /** 外送員已經停好車在店外等了 */
+  get courierHere(): boolean {
+    return this.stage.shell.courier.waiting;
+  }
+
   get cameraMoved(): boolean {
     return Math.abs(this.zoom - 1) > 0.02 || Math.hypot(this.pan.x, this.pan.z) > 0.3;
   }
@@ -1899,8 +1930,8 @@ export class View {
   private today = 0;
   private readonly street: Street;
   private readonly beach: Beach;
-  /** 昨晚進了多少貨、今天的外送叫人來拿了沒 */
-  private readonly errands = { day: -1, raws: 0, bought: 0, open: false, called: false };
+  /** 昨晚進了多少貨；外送單送出幾張、現在這張交了幾份 */
+  private readonly errands = { day: -1, raws: 0, bought: 0, open: false, shipped: 0, order: '', done: 0 };
 
   /** 地上這一點現在在鏡頭裡嗎 */
   private readonly onScreen = ({ x, z }: { x: number; z: number }): boolean => {
@@ -1916,12 +1947,31 @@ export class View {
     return { lead, mate, size, gait: gait.lead, mateGait: gait.mate };
   }
 
+  /** 外送：把餐點交到外送員手上，拿齊了就騎走 */
+  private passOrder(state: GameState, open: boolean): void {
+    const { errands } = this;
+    const { courier } = this.stage.shell;
+    const { order, stats } = state;
+    const key = open && !state.dream && order ? `${state.day}|${order.at}` : '';
+    const done = key === errands.order && order ? order.done : key === '' && stats.shipped > errands.shipped ? errands.done + 1 : 0;
+    if (errands.order !== '' && done > errands.done) {
+      const to = courier.take(this.time);
+      const { hand } = this.stage.layout;
+      const host = [...this.people].filter(([id]) => id.startsWith('p-')).map(([, a]) => a).sort((a, b) => Math.hypot(a.x - hand.x, a.y - hand.y) - Math.hypot(b.x - hand.x, b.y - hand.y))[0];
+      if (to && host && this.handed) this.handoffs.toss(`food:${this.handed}`, host.person.palm(), to, { seconds: 0.45, arc: 0.25, size: SHOP_SCALE });
+    }
+    courier.want(key || null, stats.shipped > errands.shipped);
+    this.handed = order?.item ?? null;
+    Object.assign(errands, { shipped: stats.shipped, order: key, done: key === '' ? 0 : done });
+  }
+  private handed: ItemId | null = null;
+
   /** 行人、外送員、送貨車、小鳥：只有畫面，布置、作夢、看劇情的時候都收起來 */
   private updateStreet(state: GameState, dt: number, rain: boolean): void {
     const { street, errands } = this;
-    const { wild, deliveries, arrivals } = this.stage.shell;
+    const { wild, deliveries, courier, arrivals } = this.stage.shell;
     const hidden = this.arranging || this.dreaming !== null || this.theatre !== null;
-    street.root.visible = this.beach.root.visible = deliveries.people.visible = arrivals.people.visible = !hidden;
+    street.root.visible = this.beach.root.visible = deliveries.people.visible = courier.people.visible = arrivals.people.visible = !hidden;
     const open = state.phase === 'open';
     // 打烊後買的原料，隔天早上送貨車載來
     const raws = RAW_IDS.reduce((sum, id) => sum + (state.pantry[id] ?? 0), 0);
@@ -1931,21 +1981,15 @@ export class View {
       deliveries.bring(1 + Number(errands.bought > 12) + Number(errands.bought > 30));
       errands.bought = 0;
     }
-    if (state.day !== errands.day || (open && !errands.open)) {
-      errands.called = false;
-      deliveries.fresh();
-    }
     Object.assign(errands, { raws, day: state.day, open });
-    if (open && !errands.called && !state.dream && state.order && state.order.done >= state.order.count && (!state.party || state.party.finished)) {
-      errands.called = true;
-      deliveries.collect();
-    }
+    this.passOrder(state, open);
     if (hidden || dt <= 0) return;
     const night = !open;
     const how = { rain, night, strain: this.sharp.strain };
     street.update(state.day, how, this.beach.count + arrivals.count, this.time, dt, this.onScreen);
     this.beach.update(this.stage.place.walks, how, this.time, dt, this.onScreen);
-    deliveries.update(this.time, dt, arrivals.busy);
+    deliveries.update(this.time, dt, arrivals.busy || courier.busy);
+    courier.update(this.time, dt, arrivals.busy || deliveries.busy);
     const clock = DAY_SECONDS - state.timeLeft;
     // 快打烊就不再有人來；衣服還沒準備好也先等一下
     const ready = open && !state.dream && state.timeLeft > LAST_ENTRY_SECONDS + 28 && this.styles.day !== '' && this.styles.todo.length === 0;
@@ -1953,8 +1997,8 @@ export class View {
       const { lead, gait } = this.passerbyLook(seed, null);
       return { person: shopPerson(lead).walkLike(gait), gait, kit: kitOf(state.day, seed, lead.back !== undefined || lead.prop !== undefined || lead.costume !== undefined) };
     };
-    arrivals.update(this.time, dt, street, { open: ready, rain, strain: how.strain, day: state.day, clock, fare: someone, passer: (seed) => someone(seed).person }, deliveries.busy);
-    wild.update(dt, [...street.spots(), ...deliveries.spots(), ...arrivals.spots()], this.dark > 0.45 || rain);
+    arrivals.update(this.time, dt, street, { open: ready, rain, strain: how.strain, day: state.day, clock, fare: someone, passer: (seed) => someone(seed).person }, deliveries.busy || courier.busy);
+    wild.update(dt, [...street.spots(), ...deliveries.spots(), ...courier.spots(), ...arrivals.spots()], this.dark > 0.45 || rain);
   }
 
   // ---------- 人物與餐點 ----------
@@ -3273,8 +3317,8 @@ export class View {
       });
     }
     test({ kind: 'trash' }, trash.x - 0.45, trash.x + 0.5, trash.y - 0.45, trash.y + 0.5, 1.1);
-    const { ship } = this.stage.layout;
-    if (state.order || state.party) test({ kind: 'ship' }, ship.x - 0.6, ship.x + 0.6, ship.y - 0.55, ship.y + 0.7, 1.6);
+    const { ship, hand } = this.stage.layout;
+    if (state.order || state.party) test({ kind: 'ship' }, ship.x - 1.15, ship.x + 0.8, ship.y - (state.party ? 1.05 : 0.5), Math.max(ship.y, hand.y) + 0.6, 2);
     const machine = this.machineTest(state, clientX, clientY);
     if (machine) found.push(machine);
     found.sort((a, b) => a.distance - b.distance);
@@ -3382,7 +3426,7 @@ const PAVEMENT = 7.1;
 
 /** 店裡的人和家具一樣縮小一點；試衣間和演故事時維持原來的大小 */
 /** 演奏的小舞台放哪裡，每種手機都看得到：平常在右邊人行道；有露台的店放在露台後面那塊空地 */
-const bandAt = ({ width, outer, terrace }: Layout): [number, number, number] => (terrace ? [width + 2.3, -0.3, 2.2] : [outer + 0.86, -0.3, PAVEMENT]);
+const bandAt = ({ width, outer, terrace }: Layout): [number, number, number] => (terrace ? [width + 2.9, -0.3, 0.3] : [outer + 0.86, -0.3, PAVEMENT]);
 const BULBS = new THREE.MeshBasicMaterial({ vertexColors: true });
 const within = (parent: THREE.Object3D, o: THREE.Object3D): boolean => o === parent || (o.parent !== null && within(parent, o.parent));
 

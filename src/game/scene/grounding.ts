@@ -94,7 +94,7 @@ export class Grounding {
   /** 上次每件家具在哪裡：x、z、有沒有左右翻、轉多少、有沒有擺出來 */
   private readonly seen: Float32Array;
 
-  /** box 是地板的範圍；fixed 是不會搬的（牆、櫃台、機器），movable 是家具 */
+  /** box 是地板的範圍；fixed 是不會搬的（牆、櫃台）；movable 是家具和機器，還沒解鎖、看不到的就沒有影子 */
   constructor(private readonly box: readonly [number, number, number, number], fixed: readonly THREE.Object3D[], private readonly movable: readonly THREE.Object3D[]) {
     const [x0, z0, x1, z1] = box;
     const [w, h] = [Math.ceil((x1 - x0) / CELL), Math.ceil((z1 - z0) / CELL)];

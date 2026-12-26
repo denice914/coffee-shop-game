@@ -31,6 +31,9 @@ export interface Decor {
   extras(s: Shape, glow: Shape, layout: Layout): void;
 }
 
+/** 左牆在廚房角落和用餐區中間的那一小段，掛東西的中心；各款的東西大約 1.3 公尺寬 */
+export const NOOK = 2.56;
+
 export const DOOR_FROM = DOOR.y - 0.75;
 export const DOOR_TO = DOOR.y + 0.75;
 

@@ -18,15 +18,16 @@
     <canvas id="overlay"></canvas>
 
     <div id="hud" hidden>
-      <span id="day" class="pill"></span>
-      <span id="clock" class="pill"><i id="clock-fill"></i><b id="clock-text"></b></span>
-      <!-- 提示放在上方資訊列的空位，不會蓋到店裡的客人 -->
+      <!-- 天數、時間、金幣連成一條，貼齊左上角；最左邊的鈴鐺收著所有通知 -->
+      <div id="bar">
+        <button id="bell" aria-label="通知" aria-expanded="false">🔔</button>
+        <span id="day"></span>
+        <span id="clock"><i id="clock-fill"></i><b id="clock-text"></b></span>
+        <span id="coins"></span>
+      </div>
+      <!-- 要馬上處理的事才會出現在上方中間的空位 -->
       <p id="hint" hidden></p>
-      <span id="coins" class="pill"></span>
-      <button id="contest-pill" class="pill" hidden>🏅<span> 比賽</span></button>
-      <button id="routine" class="pill" hidden>🧹 <span>一鍵</span>打理</button>
-      <button id="cake-pill" class="pill" hidden></button>
-      <button id="trader-pill" class="pill" hidden>🐫<span> 商人</span></button>
+      <div id="notes" hidden><ul id="notes-list"></ul></div>
       <!-- 右上角的按鈕收成一顆，按了才往下展開 -->
       <div id="menu">
         <button id="menu-pill" class="pill" aria-label="更多按鈕" aria-expanded="false">☰</button>
@@ -52,6 +53,8 @@
     </div>
     <div id="fade"></div>
     <div id="emotes" hidden></div>
+    <!-- 左下角：把下面那一排按鈕收起來或打開 -->
+    <button id="fold" hidden><i></i><b>操作</b></button>
     <div id="dock" hidden>
       <button data-station="drink"><i id="dock-drink"></i><b>飲品製作</b></button>
       <button data-station="dessert"><i id="dock-dessert"></i><b>甜點製作</b></button>
@@ -201,14 +204,17 @@
         <div class="paper">
           <p id="result-shop"></p>
           <h2 id="result-title"></h2>
-          <table id="result-table"></table>
+          <div id="result-lines"><table id="result-table"></table></div>
+          <table id="result-total"></table>
           <p class="thanks">謝謝光臨，明天見</p>
           <b id="result-stamp"></b>
         </div>
         <div class="card">
           <div id="result-stats"></div>
-          <ul id="result-news"></ul>
-          <p id="result-note"></p>
+          <div id="result-more">
+            <ul id="result-news"></ul>
+            <p id="result-note"></p>
+          </div>
           <div class="row">
             <button id="to-diary" class="big second">📔 今天的日記</button>
             <button id="to-evening" class="big">打烊收店</button>

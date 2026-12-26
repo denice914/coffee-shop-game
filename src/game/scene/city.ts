@@ -1,7 +1,7 @@
 // 地點：城市街角。店外的馬路、商店、路樹和車子都在這裡；之後每個新地點各寫一個這樣的檔案。
 import * as THREE from 'three';
 import { dusky, lightTimes } from './dusk.ts';
-import type { Layout } from '../layout.ts';
+import { DOOR, type Layout } from '../layout.ts';
 import type { Place, Theme, Walks } from './place.ts';
 import { HAND, Shape, picture, type Draw, type Vec } from './shape.ts';
 import type { Stir } from './stirring.ts';
@@ -72,14 +72,20 @@ export function buildCity(layout: Layout): Place {
       last = time;
     },
     walks: walksOf(layout, buildings, traffic),
-    call: (vehicle, errand, { door = 0, away = false } = {}) => traffic.call(vehicle, errand === 'truck' ? 2.2 : errand === 'drop' ? 2.75 - door : errand === 'bike' ? 0.4 : 2.9, { slim: errand === 'bike', away }),
+    clear: () => traffic.isClear(-0.5, 6),
+    call: (vehicle, errand, { door = 0, away = false } = {}) => traffic.call(vehicle, errand === 'truck' ? 2.2 : errand === 'drop' ? 2.75 - door : errand === 'bike' ? 0.4 : curbOf(layout) - 1.25, { slim: errand === 'bike', away }),
   };
 }
 
 const bikeRacks = (outer: number) => [0.62, -0.14].map((z) => ({ x: outer + 0.72, z, turn: Math.PI - 0.22 }));
 
+/** 外送機車從哪裡騎上人行道：有露台的話要從樹和腳踏車架的前面繞過去 */
+const curbOf = ({ ship, terrace }: Layout): number => (terrace ? 1.95 : ship.y);
+
 /** 行人走的路。店的四周繞得到一圈：右邊、前面、左邊的人行道和後面的巷子 */
-function walksOf({ width, outer, depth }: Layout, buildings: Building[], traffic: Traffic): Walks {
+function walksOf(layout: Layout, buildings: Building[], traffic: Traffic): Walks {
+  const { width, outer, depth, terrace } = layout;
+  const curb = curbOf(layout);
   const [right, front, left, back] = [outer + 2.3, depth + 1.95, -2.25, -0.7];
   /** 對街的人行道 */
   const over = outer + 7.35;
@@ -89,7 +95,7 @@ function walksOf({ width, outer, depth }: Layout, buildings: Building[], traffic
   const toyShop = [{ x: left - 0.25, z: 8.3, cross: 'left' }, { x: -6.95, z: 8.3 }, { x: -6.95, z: 5.2 }, { x: -7.35, z: 5.2 }] as const;
   const overHere = [{ x: over, z: depth + 9 }, { x: over, z: back, cross: 'right' }, { x: outer + 2.45, z: back }, { x: right, z: back + 0.5 }] as const;
   const window = { x: outer + 0.55, z: 9.5, stop: 'window' } as const;
-  const toDoor = [{ x: right, z: front }, { x: 1.6, z: front }, { x: -1.3, z: front - 0.25 }, { x: -1.85, z: 10.7 }];
+  const toDoor = [{ x: right, z: front }, { x: 1.6, z: front }, { x: -1.3, z: front - 0.25 }, { x: -1.85, z: DOOR.y + 0.9 }];
   return {
     floor(x, z) {
       if (x > -0.3 && x < width + 0.25 && z > -0.2 && z < depth + 0.2) return 0.03;
@@ -103,26 +109,26 @@ function walksOf({ width, outer, depth }: Layout, buildings: Building[], traffic
     ],
     loop: [{ x: right, z: back + 0.1 }, { x: right, z: 5.35, stop: 'sniff' }, { x: right, z: front }, { x: left, z: front }, { x: left, z: 2.1, stop: 'sniff' }, { x: left, z: back }],
     out: [
-      [{ x: -1.45, z: 9.8 }, { x: left + 0.3, z: front }, { x: right, z: front }, { x: right, z: back + 0.5 }, { x: outer + 2.45, z: back, cross: 'right' }, { x: over, z: back }, { x: over, z: depth + 9 }],
+      [{ x: -1.45, z: DOOR.y }, { x: left + 0.3, z: front }, { x: right, z: front }, { x: right, z: back + 0.5 }, { x: outer + 2.45, z: back, cross: 'right' }, { x: over, z: back }, { x: over, z: depth + 9 }],
       [{ x: -1.6, z: 9.6 }, ...toyShop],
       [{ x: -1.5, z: 9.4 }, { x: left, z: 8 }, { x: left, z: back }, { x: 6, z: back }],
     ],
     into: [
-      [{ x: 1.6, z: front }, { x: -1.3, z: front - 0.2 }, { x: -1.4, z: 9.9 }, { x: -0.7, z: 9.8 }],
-      [{ x: left, z: 4 }, { x: left + 0.3, z: 9 }, { x: -1.3, z: 9.8 }, { x: -0.7, z: 9.8 }],
+      [{ x: 1.6, z: front }, { x: -1.3, z: front - 0.2 }, { x: -1.4, z: DOOR.y + 0.1 }, { x: -0.7, z: DOOR.y }],
+      [{ x: left, z: 4 }, { x: left + 0.3, z: DOOR.y - 0.8 }, { x: -1.3, z: DOOR.y }, { x: -0.7, z: DOOR.y }],
     ],
     mayCross: (where, seconds) => traffic.mayCross(where, seconds),
     play: [],
     perches: [
       ...[[0.9, 2.6], [1.3, 3.0], [0.6, 3.2], [1.1, 3.5], [1.5, 2.5]].map(([x, z]) => ({ kind: 'pigeon' as const, x: outer + x!, z: z!, h: GROUND + 0.02 })),
-      ...[[1.42, 3.9], [1.98, 3.9], [1.55, -1.2]].map(([x, z]) => ({ kind: 'sparrow' as const, x: outer + x!, z: z!, h: GROUND + 2.4 })),
+      ...[[1.62, 8.5], [2.18, 8.5], [1.55, -1.2]].map(([x, z]) => ({ kind: 'sparrow' as const, x: outer + x!, z: z!, h: GROUND + 2.4 })),
       ...[[4.1, 1.7], [8.3, 1.7], [12.1, 1.7]].map(([x, h]) => ({ kind: 'sparrow' as const, x: x!, z: -6.82, h: GROUND + h! })),
     ],
     delivery: {
-      curb: { x: outer + 2.35, z: 3.1 },
+      curb: { x: outer + 2.05, z: curb },
+      lane: { x: outer + 3.6, z: curb + 1.15, turn: -Math.PI / 2 },
       truck: { x: outer + 2.35, z: 1.05 },
-      to: () => [{ x: outer + 0.9, z: 3.1 }, { x: width + 0.32, z: 3.5 }],
-      boxes: { x: width + 0.62, z: 2.4 },
+      boxes: { x: width + 0.62, z: terrace ? 0.3 : 1.22 },
     },
     arrive: {
       cabs: ['taxi', 'bus'],
@@ -332,7 +338,7 @@ function street(s: Shape, lamps: Shape, dx: number, dz: number, terrace: boolean
   for (const x of [1.4, 5.6, 9.6, 13.4, 17.4]) if (x < 15 + dx) tree(x, -6.75, 0.8);
   tree(-1.8, 1.5, 0.95);
   tree(3.6, 9.0 + dz, 0.6);
-  for (const [x, z] of [[15.7 + dx, 3.9], [15.7 + dx, -1.2], [-1.9, 9.1 + dz], [3.5, -6.6], [7.6, -6.6], [11.5, -6.6]] as const) lamp(x, z);
+  for (const [x, z] of [[15.9 + dx, 8.5], [15.7 + dx, -1.2], [-1.9, 9.1 + dz], [3.5, -6.6], [7.6, -6.6], [11.5, -6.6]] as const) lamp(x, z);
 
   // 消防栓、垃圾桶、郵筒
   s.tube(0.13, 0.15, 0.5, '#ff3b4e', { at: [15.9 + dx, GROUND, 5.0] }, 12).ball(0.14, 0.1, 0.14, '#ff3b4e', { at: [15.9 + dx, GROUND + 0.52, 5.0] }, 10);
@@ -361,7 +367,7 @@ function street(s: Shape, lamps: Shape, dx: number, dz: number, terrace: boolean
   bike.box(0.6, 0.04, 0.04, '#ff5c74', { at: [0.02, 0.48, 0], rot: [0, 0, 0.1] }, 0.01).box(0.04, 0.42, 0.04, '#ff5c74', { at: [-0.16, 0.28, 0], rot: [0, 0, 0.2] }, 0.01);
   bike.box(0.04, 0.5, 0.04, '#ff5c74', { at: [0.42, 0.29, 0], rot: [0, 0, 0.2] }, 0.01).box(0.2, 0.06, 0.12, '#5b3322', { at: [-0.25, 0.7, 0] }, 0.02);
   bike.box(0.05, 0.04, 0.4, '#34405e', { at: [0.32, 0.78, 0] }, 0.01).box(0.24, 0.18, 0.28, '#e0984f', { at: [0.5, 0.58, 0] }, 0.02);
-  s.put(bike, { at: terrace ? [12.6 + dx, GROUND, 0.3] : [15.1 + dx, GROUND, 7.6], rot: [0, terrace ? 0.25 : 1.2, 0] });
+  s.put(bike, { at: terrace ? [13 + dx, GROUND, -0.62] : [15.1 + dx, GROUND, 7.6], rot: [0, terrace ? 0.25 : 1.2, 0] });
 }
 
 // ---------- 貼圖 ----------

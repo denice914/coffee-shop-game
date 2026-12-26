@@ -1,6 +1,6 @@
 // 裝潢：草莓甜點屋。餅乾牆、奶油霜屋頂、愛心窗、蛋糕吧台和薑餅屋烤爐。
 import { COUNTER_Y, COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
-import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, coin, counterBody, cups, shell, sideRuns, type Decor } from './decor.ts';
+import { DOOR_FROM, DOOR_TO, NOOK, FRONT, along, boardFrame, coin, counterBody, cups, shell, sideRuns, type Decor } from './decor.ts';
 import { WHITE, heart, ring } from './parts.ts';
 import { Shape, type Vec } from './shape.ts';
 
@@ -108,9 +108,9 @@ export const SWEETS_DECOR: Decor = {
     s.put(heart(0.42, 0.1, RED), { at: [0.12, 2.5, DOOR.y], rot: [0, Math.PI / 2, 0] });
     s.put(heart(1.15, 0.02, PINK), { at: [0.95, 0.02, DOOR.y + 0.05], rot: [-Math.PI / 2, 0, Math.PI / 2] }).put(heart(0.8, 0.02, '#ffd0dc'), { at: [0.86, 0.03, DOOR.y + 0.05], rot: [-Math.PI / 2, 0, Math.PI / 2] });
     // 左牆的棒棒糖架
-    s.box(0.2, 0.16, 1.3, CHOCO, { at: [0.2, 1.3, 3.55] }, 0.04);
+    s.box(0.2, 0.16, 1.3, CHOCO, { at: [0.2, 1.3, NOOK] }, 0.04);
     for (let i = 0; i < 4; i++) {
-      const [z, y] = [3.08 + i * 0.31, 1.95 + (i % 2) * 0.22];
+      const [z, y] = [NOOK - 0.47 + i * 0.31, 1.95 + (i % 2) * 0.22];
       s.tube(0.018, 0.018, y - 1.4, WHITE, { at: [0.2, 1.42, z] }, 6);
       for (const [k, c] of [[0.17, CANDY[i]!], [0.11, WHITE], [0.06, CANDY[i]!]] as const) s.tube(k, k, 0.06 + (0.17 - k) * 0.3, c, { at: [0.17, y, z], rot: [0, 0, -Math.PI / 2] }, 20);
     }

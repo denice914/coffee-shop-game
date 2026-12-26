@@ -64,8 +64,8 @@ export interface Walks {
   play: { id: 'ball' | 'paddle'; at: [number, number][] }[];
   /** 小鳥和螃蟹待的地方；h 是多高 */
   perches: { kind: 'pigeon' | 'sparrow' | 'gull' | 'crab'; x: number; z: number; h: number }[];
-  /** 外送機車停哪裡、走哪裡拿餐；送貨車的箱子放哪裡 */
-  delivery: { curb: Step; truck: Step; to(ship: { x: number; z: number }): Step[]; boxes: Step };
+  /** 外送機車離開時從 curb 騎下人行道，到 lane 上路；送貨車停 truck，箱子放 boxes */
+  delivery: { curb: Step; lane: Step & { turn: number }; truck: Step; boxes: Step };
   /** 搭車來的客人 */
   arrive: {
     cabs: readonly CabId[];
@@ -90,6 +90,8 @@ export interface Place {
   /** dark 是天有多黑：0 白天、1 全黑 */
   update(time: number, dark: number): void;
   walks: Walks;
+  /** 店旁邊的車道現在有沒有空，可以騎出去 */
+  clear(): boolean;
   /** 叫一台車過來，停在店旁邊 */
   call(vehicle: Vehicle, errand: Errand, how?: Call): Ride;
 }

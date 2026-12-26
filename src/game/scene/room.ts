@@ -1,7 +1,7 @@
 // 店面場景：把裝潢、吧台上的設備和家具組成一間店。店外的景色在各個地點的檔案（例如 city.ts），裝潢在 decor-*.ts。
 import * as THREE from 'three';
 import { dusky } from './dusk.ts';
-import { COUNTER_HEIGHT, COUNTER_Y, GRID, KITCHEN, type Item, type Layout, type Station } from '../layout.ts';
+import { CORNER, COUNTER_HEIGHT, COUNTER_Y, GRID, KITCHEN, type Item, type Layout, type Station } from '../layout.ts';
 import type { DecorId } from '../decors.ts';
 import { KINDS, isBase, type SaleKind } from '../furniture.ts';
 import { CITY_DECOR } from './decor-city.ts';
@@ -85,7 +85,7 @@ const WOOD = '#a65a2e';
 const WOOD_LIGHT = '#e0984f';
 const GOLD = '#ffc53d';
 
-const DECORS: Record<DecorId, Decor> = { city: CITY_DECOR, seaside: SEASIDE_DECOR, sweets: SWEETS_DECOR, stars: STARS_DECOR, forest: FOREST_DECOR, tea: TEA_DECOR, sky: SKY_DECOR , garden: GARDEN_DECOR , winter: WINTER_DECOR , magic: MAGIC_DECOR };
+export const DECORS: Record<DecorId, Decor> = { city: CITY_DECOR, seaside: SEASIDE_DECOR, sweets: SWEETS_DECOR, stars: STARS_DECOR, forest: FOREST_DECOR, tea: TEA_DECOR, sky: SKY_DECOR , garden: GARDEN_DECOR , winter: WINTER_DECOR , magic: MAGIC_DECOR };
 
 /** 飲料吧台排在最左邊時的左緣 */
 const BAR_LEFT = 2.4;
@@ -135,7 +135,10 @@ export function buildRoom(layout: Layout, decorId: DecorId, view: (night: boolea
   });
   drinkTools(fixed, drink);
   dessertTools(fixed, dessert);
-  decor.corner(fixed, bulbs, fire);
+  // 左後角的大擺設照原本的大小做好，再縮小放進去
+  const nook = [new Shape(), new Shape(), new Shape()] as const;
+  decor.corner(...nook);
+  [fixed, bulbs, fire].forEach((whole, i) => nook[i]!.empty || whole.put(nook[i]!, { scale: [CORNER, CORNER, CORNER] }));
   decor.extras(fixed, bulbs, layout);
   const [lamp, bulb] = [new Shape(), new Shape()];
   decor.lamp(lamp, bulb);
@@ -267,7 +270,7 @@ function floor(layout: Layout, decor: Decor, bars: { left: number; right: number
     shade(width / 2, 0, width, 0.25, 0.5);
     shade(0, depth / 2, 0.25, depth, 0.5);
     for (const { left, right } of Object.values(stations)) shade((left + right) / 2, COUNTER_Y, right - left, 0.9);
-    shade(0.82, 1, 1.5, 1.8);
+    shade(0.82 * CORNER, CORNER, 1.5 * CORNER, 1.8 * CORNER);
   });
   // 哪裡鋪了地毯、草皮：只要看得出輪廓，小小一張就夠
   const rugs = paint(Math.round(width * 32), Math.round(depth * 32), (ctx) => {

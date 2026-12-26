@@ -270,6 +270,8 @@ export class Traffic {
   private readonly spare = { car: new THREE.Matrix4(), one: new THREE.Vector3(1, 1, 1) };
   private phase: Phase = 'x';
   private left = LAST.x;
+  /** 正在過右邊那條馬路的人什麼時候走完 */
+  private walked = 0;
   /** 左邊的斑馬線有人要過，還是有人在上面；到什麼時候 */
   private claimed = 0;
   private time = 0;
@@ -328,9 +330,17 @@ export class Traffic {
       return clear;
     }
     const [now, then]: [Phase, Phase] = where === 'right' ? ['x', 'clearX'] : ['z', 'clearZ'];
-    if (this.phase === now && this.left + LAST[then] > seconds + 0.2) return true;
+    if (this.phase === now && this.left + LAST[then] > seconds + 0.2) {
+      if (now === 'x') this.walked = Math.max(this.walked, this.time + seconds);
+      return true;
+    }
     if (this.phase !== now && this.phase !== then) this.left = Math.min(this.left, HURRY);
     return false;
+  }
+
+  /** 店旁邊那條車道的這一段有沒有車正要過來 */
+  isClear(from: number, to: number): boolean {
+    return this.cars.every(({ lane, s, body }) => lane !== this.near || lane.from + s + body.half < from - 3 || lane.from + s - body.half > to);
   }
 
   /** 叫一台車沿著店旁邊的車道開過來，停在 goal；away 是從現在的位置直接離開 */
@@ -347,6 +357,8 @@ export class Traffic {
   update(dt: number, night: boolean): void {
     this.time += dt;
     this.left -= dt;
+    // 叫來的車還沒過路口：紅燈早一點換，但是先讓走到一半的人過完
+    if (this.phase === 'x' && this.cars.some(({ ride, lane, s }) => ride && !ride.leaving && lane.from + s < lane.stops[0]!.at)) this.left = Math.min(this.left, Math.max(0.3, this.walked - this.time - LAST.clearX));
     if (this.left <= 0) {
       this.phase = NEXT[this.phase];
       this.left = LAST[this.phase];

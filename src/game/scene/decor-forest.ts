@@ -1,6 +1,6 @@
 // 裝潢：森林樹屋。圓木牆、樹葉屋頂、拱窗、樹皮吧台和大樹洞。
 import { COUNTER_Y, COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
-import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, coin, counterBody, cups, dot, noise, shell, sideRuns, type Decor } from './decor.ts';
+import { DOOR_FROM, DOOR_TO, NOOK, FRONT, along, boardFrame, coin, counterBody, cups, dot, noise, shell, sideRuns, type Decor } from './decor.ts';
 import { WHITE, ring } from './parts.ts';
 import { Shape } from './shape.ts';
 import { woodGrain } from './ground.ts';
@@ -114,12 +114,12 @@ export const FOREST_DECOR: Decor = {
     // 門口踏石
     for (const [x, z, r] of [[0.4, -0.35, 0.26], [0.75, 0.1, 0.3], [0.35, 0.4, 0.22], [1.05, -0.4, 0.2]] as const) s.tube(r * 0.92, r, 0.04, '#c9c3b6', { at: [x, 0, DOOR.y + z] }, 9);
     // 左牆的鳥屋和松果架
-    s.box(0.34, 0.06, 1.3, BARK_DARK, { at: [0.26, 1.35, 3.55] }, 0.02);
-    for (const [z, c] of [[3.15, RED], [3.6, '#5cb8c9'], [4.02, '#ffb347']] as const) {
+    s.box(0.34, 0.06, 1.3, BARK_DARK, { at: [0.26, 1.35, NOOK] }, 0.02);
+    for (const [z, c] of [[NOOK - 0.4, RED], [NOOK + 0.05, '#5cb8c9'], [NOOK + 0.47, '#ffb347']] as const) {
       s.box(0.24, 0.26, 0.26, RING, { at: [0.26, 1.41, z] }, 0.02).tube(0.04, 0.24, 0.2, c, { at: [0.26, 1.66, z], rot: [0, Math.PI / 4, 0] }, 4);
       s.tube(0.055, 0.055, 0.01, '#4a2c1a', { at: [0.385, 1.57, z], rot: [0, 0, -Math.PI / 2] }, 12).tube(0.012, 0.012, 0.07, BARK, { at: [0.38, 1.49, z], rot: [0, 0, -Math.PI / 2] }, 6);
     }
-    glow.ball(0.03, 0.03, 0.03, WHITE, { at: [0.5, 2.2, 3.3] }, 8).ball(0.025, 0.025, 0.025, WHITE, { at: [0.6, 1.95, 3.9] }, 8).ball(0.03, 0.03, 0.03, WHITE, { at: [0.45, 2.4, 4.4] }, 8);
+    glow.ball(0.03, 0.03, 0.03, WHITE, { at: [0.5, 2.2, NOOK - 0.25] }, 8).ball(0.025, 0.025, 0.025, WHITE, { at: [0.6, 1.95, NOOK + 0.35] }, 8).ball(0.03, 0.03, 0.03, WHITE, { at: [0.45, 2.4, NOOK + 0.85] }, 8);
   },
 
   frame(s, _glow, x) {

@@ -1,6 +1,6 @@
 // 裝潢：魔法城堡。石板地和紅地毯、石磚牆、尖拱窗、掛旗、城垛、圓塔角落和飄浮的蠟燭。
 import { COUNTER_HEIGHT, DOOR, WALL } from '../layout.ts';
-import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, counterBody, cups, dot, noise, shell, sideRuns, type Decor } from './decor.ts';
+import { DOOR_FROM, DOOR_TO, NOOK, FRONT, along, boardFrame, counterBody, cups, dot, noise, shell, sideRuns, type Decor } from './decor.ts';
 import { GOLD, WHITE, crescent, ring, star } from './parts.ts';
 import { Shape } from './shape.ts';
 import { windowFrame } from './windows.ts';
@@ -77,7 +77,7 @@ export const MAGIC_DECOR: Decor = {
     s.ring(0.75, 0.1, STONE[3]!, { at: [0.05, 2.3, DOOR.y], rot: [0, Math.PI / 2, 0], scale: [1, 0.6, 1] }, Math.PI);
     s.ball(0.12, 0.14, 0.06, GOLD, { at: [0.12, 2.75, DOOR.y] }, 10);
     // 左牆的掛旗
-    banner(s, 0.08, 2.6, 3.3, 'moon', true);
+    banner(s, 0.08, 2.6, NOOK - 0.1, 'moon', true);
     if (DOOR_TO + 1.2 < depth) banner(s, 0.08, 2.6, DOOR_TO + 0.8, 'star', true);
   },
 

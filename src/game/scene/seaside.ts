@@ -1,7 +1,7 @@
 // 地點：海邊。店開在沙灘的木棧板上，後面是海。
 import * as THREE from 'three';
 import { dusky, ease } from './dusk.ts';
-import type { Layout } from '../layout.ts';
+import { DOOR, type Layout } from '../layout.ts';
 import type { Place, Ride, Theme, Walks } from './place.ts';
 import { Shape, solid, type Draw } from './shape.ts';
 import { moving } from './still.ts';
@@ -91,6 +91,7 @@ export function buildSeaside(layout: Layout): Place {
       }
     },
     walks: walksOf(layout),
+    clear: () => true,
     call(vehicle, errand, { away = false } = {}) {
       const ride = new Shuttle(vehicle, layout.outer + (errand === 'truck' ? 3.4 : errand === 'bike' ? 2.6 : 2.9), layout.outer + 26, away);
       root.add(vehicle.root);
@@ -123,6 +124,8 @@ class Shuttle implements Ride {
     this.gone = true;
   }
   update(dt: number): void {
+    // 停好以後交給別人開了，這裡就不再管它
+    if (this.gone) return;
     const { root, vehicle, goal } = this;
     let turn = 1;
     if (this.leaving) {
@@ -148,10 +151,15 @@ class Shuttle implements Ride {
 
 const bikeRacks = (outer: number) => [0.8, 0].map((z) => ({ x: outer + 0.74, z, turn: Math.PI - 0.2 }));
 
+/** 冰淇淋攤車離店多遠：沒有露台時外送機車停在店旁邊，攤車往外挪一點 */
+const cartAt = ({ outer, terrace }: Pick<Layout, 'outer' | 'terrace'>): number => outer + (terrace ? 2.6 : 3.55);
+const lampBy = (terrace: Layout['terrace']): number => (terrace ? 2.6 : 1.8);
+
 /** 散步的人走的路：海邊的浪花邊、木棧板和門前的沙灘 */
-function walksOf({ width, outer, depth }: Layout): Walks {
+function walksOf({ width, outer, depth, ship, terrace }: Layout): Walks {
   const front = depth + 2.25;
-  const toDoor = [{ x: outer + 2.3, z: 8.8 }, { x: outer + 2.2, z: front }, { x: 2, z: front }, { x: -1.5, z: front - 0.4 }, { x: -1.9, z: 10.7 }];
+  const cart = cartAt({ outer, terrace });
+  const toDoor = [{ x: outer + 2.3, z: 8.8 }, { x: outer + 2.2, z: front }, { x: 2, z: front }, { x: -1.5, z: front - 0.4 }, { x: -1.9, z: DOOR.y + 0.9 }];
   const hut = [{ x: -1.6, z: 9.2 }, { x: -2.6, z: 7.3 }, { x: -7.5, z: 7.4 }];
   return {
     floor(x, z) {
@@ -160,22 +168,22 @@ function walksOf({ width, outer, depth }: Layout): Walks {
       return z < -6.6 ? GROUND - 0.3 : GROUND - 0.045;
     },
     routes: [
-      [{ x: outer + 15, z: 1.7 }, { x: outer + 4.7, z: 1.9 }, { x: outer + 4.2, z: 4.4 }, { x: outer + 2.15, z: 4.25, stop: 'cart' }, { x: outer + 2.35, z: 6 }, { x: outer + 2.35, z: 8.8 }, { x: outer + 2.2, z: front }, { x: -2.4, z: front }, ...hut.slice(1)],
+      [{ x: outer + 15, z: 1.7 }, { x: cart + 2.1, z: 1.9 }, { x: cart + 1.6, z: 4.4 }, { x: cart - 0.45, z: 4.25, stop: 'cart' }, { x: outer + 2.35, z: 6 }, { x: outer + 2.35, z: 8.8 }, { x: outer + 2.2, z: front }, { x: -2.4, z: front }, ...hut.slice(1)],
       [{ x: -18, z: -5.7 }, { x: -3.4, z: -5.6, stop: 'rest' }, { x: outer + 4.4, z: -5.5, stop: 'rest' }, { x: outer + 20, z: -5.7 }],
-      [{ x: outer + 15, z: 1.7 }, { x: outer + 4.7, z: 1.9 }, { x: outer + 4.2, z: 4.9 }, { x: outer + 2.35, z: 6 }, { x: outer + 0.6, z: 9.5, stop: 'window' }, { x: outer + 2.3, z: 10.4 }, { x: outer + 2.2, z: front }, { x: -2.4, z: front }, ...hut.slice(1)],
+      [{ x: outer + 15, z: 1.7 }, { x: cart + 2.1, z: 1.9 }, { x: cart + 1.6, z: 4.9 }, { x: outer + 2.35, z: 6 }, { x: outer + 0.6, z: 9.5, stop: 'window' }, { x: outer + 2.3, z: 10.4 }, { x: outer + 2.2, z: front }, { x: -2.4, z: front }, ...hut.slice(1)],
     ],
     loop: [
       { x: outer + 2.2, z: -1.8 }, { x: outer + 1.2, z: 0.8 }, { x: outer + 1.2, z: 4.6 }, { x: outer + 2.35, z: 6.2, stop: 'sniff' }, { x: outer + 2.35, z: 9 },
       { x: outer + 2.2, z: front }, { x: -2.4, z: front }, { x: -2.7, z: 7.8, stop: 'sniff' }, { x: -2.6, z: 0 }, { x: -2.3, z: -2.3 }, { x: outer + 1, z: -2.3 },
     ],
     out: [
-      [{ x: -1.4, z: 9.8 }, { x: -1.9, z: front }, { x: outer + 2.2, z: front }, { x: outer + 2.35, z: 8.6 }, { x: outer + 2.35, z: 6 }, { x: outer + 4.4, z: 4.8 }, { x: outer + 4.8, z: 1.8 }, { x: outer + 15, z: 1.7 }],
+      [{ x: -1.4, z: DOOR.y }, { x: -1.9, z: front }, { x: outer + 2.2, z: front }, { x: outer + 2.35, z: 8.6 }, { x: outer + 2.35, z: 6 }, { x: outer + 4.4, z: 4.8 }, { x: outer + 4.8, z: 1.8 }, { x: outer + 15, z: 1.7 }],
       hut,
       [{ x: -1.5, z: 9.2 }, { x: -2.6, z: 6 }, { x: -2.6, z: -2 }, { x: 0, z: -5.6 }, { x: outer + 20, z: -5.6 }],
     ],
     into: [
-      [{ x: 2, z: front }, { x: -1.5, z: front - 0.4 }, { x: -1.4, z: 9.9 }, { x: -0.7, z: 9.8 }],
-      [{ x: -3, z: 5.4 }, { x: -1.7, z: 9.2 }, { x: -0.7, z: 9.8 }],
+      [{ x: 2, z: front }, { x: -1.5, z: front - 0.4 }, { x: -1.4, z: DOOR.y + 0.1 }, { x: -0.7, z: DOOR.y }],
+      [{ x: -3, z: 5.4 }, { x: -1.7, z: DOOR.y - 0.6 }, { x: -0.7, z: DOOR.y }],
     ],
     mayCross: () => true,
     play: [
@@ -183,15 +191,15 @@ function walksOf({ width, outer, depth }: Layout): Walks {
       { id: 'paddle', at: [[outer + 4.4, -7.1], [outer + 5.7, -7.5]] },
     ],
     perches: [
-      ...[[1.6, -1, 1.47], [1.6, 2.6, 1.47], [3.4, 1.0, -0.04], [2.7, 0.3, -0.04]].map(([x, z, h]) => ({ kind: 'gull' as const, x: outer + x!, z: z!, h: GROUND + h! })),
+      ...[[1.6, -1, 1.47], [1.6, lampBy(terrace), 1.47], [3.4, 1.0, -0.04], [2.7, 0.3, -0.04]].map(([x, z, h]) => ({ kind: 'gull' as const, x: outer + x!, z: z!, h: GROUND + h! })),
       ...[[2.5, 5.2], [3.3, 10.6], [2.3, 0.9]].map(([x, z]) => ({ kind: 'crab' as const, x: outer + x!, z: z!, h: GROUND - 0.05 })),
       { kind: 'crab', x: -2.9, z: 2, h: GROUND - 0.05 },
     ],
     delivery: {
-      curb: { x: outer + 2.2, z: 4.6 },
+      curb: { x: outer + 1.9, z: terrace ? 2.6 : ship.y + 0.65 },
+      lane: { x: outer + 3.6, z: 4.9, turn: 0 },
       truck: { x: outer + 2.3, z: 4.6 },
-      to: () => [{ x: outer + 1.1, z: 4.0 }, { x: width + 0.32, z: 3.5 }],
-      boxes: { x: width + 0.62, z: 2.4 },
+      boxes: { x: width + 0.62, z: terrace ? 0.3 : 1.22 },
     },
     arrive: {
       cabs: ['tuktuk'],
@@ -246,7 +254,8 @@ function foamLine(): Shape {
 
 // ---------- 沙灘上的東西 ----------
 
-function beach(s: Shape, lamps: Shape, { outer: width, depth }: Layout): void {
+function beach(s: Shape, lamps: Shape, { outer: width, depth, terrace }: Layout): void {
+  const cartX = cartAt({ outer: width, terrace });
   const palms = [
     [-3.4, 0.6, 1], [-4.6, 5.4, 0.9], [width + 3, 0.2, 1], [width + 5.1, 7.6, 0.95], [1.2, -3.6, 1],
     [12.6, -4, 1.05], [width + 7, -3, 1.1], [-8, -2.5, 1.1], [3.2, depth + 2.6, 0.5],
@@ -255,7 +264,7 @@ function beach(s: Shape, lamps: Shape, { outer: width, depth }: Layout): void {
   parasol(s, 4.4, -4, '#ff6b6b');
   parasol(s, 8.8, -4.3, '#2f9fd0');
   parasol(s, 16.2, -4.2, '#ffc23d');
-  parasol(s, width + 4.2, 3, '#ff8a6b');
+  parasol(s, cartX + (terrace ? 1.6 : 3.6), 3, '#ff8a6b');
   parasol(s, -6.6, 2.6, '#2dbfae');
   hut(s, -8.6, 7.4, '#ff8a6b', Math.PI / 2);
   hut(s, -8.8, 3.4, '#ffd23f', Math.PI / 2);
@@ -275,7 +284,7 @@ function beach(s: Shape, lamps: Shape, { outer: width, depth }: Layout): void {
   for (const [x, color] of [[-0.35, '#ffb8d0'], [0, '#fff3c9'], [0.35, '#a8ecd6']] as const) {
     cart.tube(0.1, 0.02, 0.24, '#e0984f', { at: [x, 1.12, 0.1] }, 10).ball(0.13, 0.13, 0.13, color, { at: [x, 1.42, 0.1] }, 10);
   }
-  s.put(cart, { at: [width + 2.6, GROUND, 3.2], rot: [0, -0.5, 0] });
+  s.put(cart, { at: [cartX, GROUND, 3.2], rot: [0, -0.5, 0] });
 
   // 漂流木做的腳踏車架，兩頭綁著繩子
   const rack = bikeRacks(width);
@@ -303,7 +312,7 @@ function beach(s: Shape, lamps: Shape, { outer: width, depth }: Layout): void {
 
   // 棧板邊的燈
   const right = width + 1.6;
-  const posts = [[-1.8, 2.4], [-1.8, depth + 1.8], [right, -1], [right, 2.6], [right, depth + 1.8], [8, depth + 1.8], [3.6, -1.6], [9.2, -1.6], [14.4, -1.6]] as const;
+  const posts = [[-1.8, 2.4], [-1.8, depth + 1.8], [right, -1], [right, lampBy(terrace)], [right, depth + 1.8], [8, depth + 1.8], [3.6, -1.6], [9.2, -1.6], [14.4, -1.6]] as const;
   for (const [x, z] of posts) {
     s.tube(0.07, 0.09, 1.15, '#8a5a3b', { at: [x, GROUND, z] }, 8).tube(0.1, 0.12, 0.08, '#2f6f9f', { at: [x, GROUND + 1.12, z] }, 8);
     lamps.ball(0.13, 0.15, 0.13, '#ffffff', { at: [x, GROUND + 1.32, z] }, 10);

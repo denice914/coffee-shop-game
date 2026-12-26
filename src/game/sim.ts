@@ -15,7 +15,7 @@ import { TERRACE_PATIENCE, TERRACE_TIP, TERRACE_WISH, niceOutside } from './terr
 import { ALONE_TWO_ITEMS, PAIR_CHANCE, PAIR_DAY, PAIR_IDS, PAIR_PATIENCE, type PairId } from './pairs.ts';
 import { LOCALS, LOCAL_CHANCE, LOCAL_DAY, LOCAL_GIFT, LOCAL_PATIENCE, LOCAL_TIP, localLike, localsOf, type LocalId } from './locals.ts';
 import { MOST_REGULARS, MOST_SPECIALS, REGULARS, REGULAR_CHANCE, REGULAR_PATIENCE, SPECIALS, SPECIAL_CHANCE, favouriteOf, regularsOn, specialsOn, type GuestId, type SpecialId } from './guests.ts';
-import { orderOf, type DeliveryOrder } from './orders.ts';
+import { ordersOf, type DeliveryOrder } from './orders.ts';
 import { GUEST_PET_CHANCE, VISITING_PET_IDS, PET_LURE, PET_PLAYDATE_PATIENCE, type GuestPetId } from './pets.ts';
 import { BEANS, BEAN_IDS, FAN_CHANCE, FAN_MISS_REVIEW, FAN_TIP, beanEffect, isCoffee, type BeanEffect, type BeanId } from './beans.ts';
 import { CHAPTERS, PARTNER_CHANCE, STORIES, partnerOf, type Finale, type StoryId } from './stories.ts';
@@ -81,7 +81,7 @@ export type Action =
   | { kind: 'start'; machine: MachineId; recipe: number }
   /** 把機器做好的東西收進庫存（焦掉的就丟掉） */
   | { kind: 'collect'; machine: MachineId }
-  /** 把手上外送單要的餐點放進外送箱 */
+  /** 把手上外送單要的餐點交給外送員，派對的放進箱子 */
   | { kind: 'ship' }
   /** 處理突發小事件：修電箱、擦地、摸野貓 */
   | { kind: 'fix' };
@@ -260,8 +260,10 @@ export interface GameState {
   /** 原料和備料 */
   pantry: Pantry;
   machines: Record<MachineId, Job | null>;
-  /** 今天的外送單，done 是已經放進外送箱幾份 */
-  order: (DeliveryOrder & { done: number }) | null;
+  /** 外送員正在等的那一張：done 是已經拿到幾份，eta 是還有幾秒騎到店外 */
+  order: (DeliveryOrder & { done: number; eta: number }) | null;
+  /** 今天還沒來的外送單 */
+  orders: DeliveryOrder[];
   /** 外場、咖啡師、甜點師的個性 */
   crew: Record<CrewRole, Traits>;
   /** 有幾隻開心的寵物在招客 */
@@ -384,6 +386,7 @@ export type GameEvent =
   | { kind: 'incident'; incident: IncidentId; text: string; phase: 'start' | 'fixed' | 'gone'; amount: number; x: number; y: number }
   /** 午餐、放學時段開始 */
   | { kind: 'rush'; text: string }
+  | { kind: 'courier'; text: string }
   /** 店員手滑要重做 */
   | { kind: 'oops'; x: number; y: number }
   | { kind: 'closed' };
@@ -405,7 +408,6 @@ function pickDish(state: GameState, choices: ItemId[]): ItemId {
 }
 
 export function createDay(day: number, seed: number, shop: Shop = newShop(), playerIds: string[] = ['solo'], goods: Stock[] = [], pantry: Pantry = {}, extras: DayExtras = {}): GameState {
-  const order = orderOf(day);
   const layout = layoutOf(shop);
   const { tables, stations } = layout;
   const staff = LEVELS[shop.level]!.helper.length > 0 ? [...playerIds, HELPER] : playerIds;
@@ -435,7 +437,8 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     menuDay: day,
     pantry: { ...pantry },
     machines: Object.fromEntries(MACHINE_IDS.map((id) => [id, null])) as Record<MachineId, Job | null>,
-    order: order && { ...order, done: 0 },
+    order: null,
+    orders: ordersOf(day),
     crew: Object.fromEntries(CREW_ROLES.map((role) => [role, { ...PLAIN, ...extras.crew?.[role] }])) as Record<CrewRole, Traits>,
     lure: extras.lure ?? 0,
     visited: [],
@@ -467,7 +470,7 @@ export function createDay(day: number, seed: number, shop: Shop = newShop(), pla
     rush: null,
     ...(extras.music && { music: extras.music, musicOn: true }),
   };
-  if (state.dream) Object.assign(state, { timeLeft: DREAM_SECONDS, order: null });
+  if (state.dream) Object.assign(state, { timeLeft: DREAM_SECONDS, orders: [] });
   else state.incident = planIncident(state);
   return state;
 }
@@ -558,7 +561,7 @@ function playSpot(item: Layout['items'][number]): Point {
 }
 
 function pathToTask(layout: Layout, from: Point, action: Action): Point[] {
-  const { tables, stations, trash, ship } = layout;
+  const { tables, stations, trash, hand } = layout;
   switch (action.kind) {
     case 'table':
       return pathToTable(layout, from, tables[action.seat]!);
@@ -569,7 +572,7 @@ function pathToTask(layout: Layout, from: Point, action: Action): Point[] {
     case 'trash':
       return pathTo(layout, from, atCounter(trash.x));
     case 'ship':
-      return pathTo(layout, from, atCounter(ship.x));
+      return pathTo(layout, from, hand);
     case 'walk':
       return pathToNear(layout, from, action);
     case 'play':
@@ -601,6 +604,7 @@ export function step(state: GameState, dt: number): GameEvent[] {
   state.cheer = Math.max(0, state.cheer - dt);
   state.timeLeft = Math.max(0, state.timeLeft - dt);
   stepRush(state, events);
+  stepOrders(state, dt, events);
   stepIncident(state, dt, events);
 
   // 停電時吧台和機器都停下來。
@@ -625,6 +629,25 @@ export function step(state: GameState, dt: number): GameEvent[] {
 
   if (state.timeLeft === 0) closeShop(state, events);
   return events;
+}
+
+/** 外送員從接單到騎到店外最多幾秒（畫面上停好就算到了，見 main.ts）；走了以後隔多久才有下一張；剩不到這麼多時間就不再接單 */
+const ORDER_ETA = 20;
+const ORDER_GAP = 16;
+const ORDER_LAST = 45;
+
+/** 外送單一張一張來。外送員在店外等，等多久都沒關係，沒做完也不扣錢 */
+function stepOrders(state: GameState, dt: number, events: GameEvent[]): void {
+  const { order } = state;
+  if (order) {
+    order.eta = Math.max(0, order.eta - dt);
+    return;
+  }
+  const [next] = state.orders;
+  if (!next || DAY_SECONDS - state.timeLeft < next.at || state.timeLeft < ORDER_LAST) return;
+  state.order = { ...next, done: 0, eta: ORDER_ETA };
+  state.orders = state.orders.slice(1);
+  events.push({ kind: 'courier', text: `🛵 ${next.from}叫了外送：${MENU[next.item].icon}${MENU[next.item].name}×${next.count}` });
 }
 
 /** 擴建後，咖啡師和甜點師會自己照訂單做，先做等最久的客人的。 */
@@ -752,9 +775,9 @@ function planServe(state: GameState, helper: Player): Action | null {
       if (slot >= 0) return { kind: 'pickup', station, slot };
     }
   }
-  // 客人走了、沒人要的那份：外送單要就放進箱子，拿滿了才丟掉
+  // 客人走了、沒人要的那份：外送單要就拿去給外送員，拿滿了才丟掉
   const { order } = state;
-  if (helper.hands.some((item) => (order && order.done < order.count && order.item === item) || partyNeeds(state.party).includes(item))) return { kind: 'ship' };
+  if (helper.hands.some((item) => (order && order.eta === 0 && order.item === item) || partyNeeds(state.party).includes(item))) return { kind: 'ship' };
   return room ? null : { kind: 'trash' };
 }
 
@@ -843,11 +866,12 @@ function checkTask(state: GameState, player: Player, task: Action): number | str
     case 'ship': {
       const { order } = state;
       const party = partyNeeds(state.party);
-      const shipping = order && order.done < order.count;
-      if (!shipping && party.length === 0) return order || state.party ? '外送和派對的餐點都齊了' : '今天沒有外送單';
-      if ((shipping && player.hands.includes(order.item)) || party.some((item) => player.hands.includes(item))) return 0.3;
-      const wanted = [...(shipping ? [order.item] : []), ...party].map((item) => MENU[item].name);
-      return `箱子要的是${[...new Set(wanted)].join('、')}`;
+      if (!order && party.length === 0) return state.party ? '派對的餐點都齊了' : '現在沒有外送單';
+      if (order && order.eta === 0 && player.hands.includes(order.item)) return 0.3;
+      if (party.some((item) => player.hands.includes(item))) return 0.3;
+      if (order && player.hands.includes(order.item)) return '外送員快到了，等一下';
+      const wanted = [...(order ? [order.item] : []), ...party].map((item) => MENU[item].name);
+      return `${order ? '外送' : '派對'}要的是${[...new Set(wanted)].join('、')}`;
     }
     case 'walk':
       return 0.05;
@@ -1030,7 +1054,7 @@ function finishTask(state: GameState, player: Player, task: Action, events: Game
       break;
     case 'ship': {
       const { order, party } = state;
-      if (order && order.done < order.count) {
+      if (order && order.eta === 0) {
         while (order.done < order.count && player.hands.includes(order.item)) {
           player.hands.splice(player.hands.indexOf(order.item), 1);
           order.done++;
@@ -1040,6 +1064,10 @@ function finishTask(state: GameState, player: Player, task: Action, events: Game
           state.stats.orders += order.reward;
           state.stats.shipped++;
           events.push({ kind: 'shipped', amount: order.reward, x: player.x, y: player.y });
+          // 拿齊就騎走，下一張等這位走遠了再來
+          state.order = null;
+          const [next] = state.orders;
+          if (next) next.at = Math.max(next.at, DAY_SECONDS - state.timeLeft + ORDER_GAP);
         }
       }
       if (!party || party.finished) break;

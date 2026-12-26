@@ -1,7 +1,7 @@
 // 裝潢：星空月夜。星星牆、雲朵牆腳、圓形舷窗、銀河吧台和觀星台。
 import * as THREE from 'three';
 import { COUNTER_HEIGHT, COUNTER_Y, DOOR, WALL } from '../layout.ts';
-import { DOOR_FROM, DOOR_TO, FRONT, along, boardFrame, coin, counterBody, cups, dot, hex, noise, shell, sideRuns, type Decor } from './decor.ts';
+import { DOOR_FROM, DOOR_TO, NOOK, FRONT, along, boardFrame, coin, counterBody, cups, dot, hex, noise, shell, sideRuns, type Decor } from './decor.ts';
 import { GOLD, WHITE, crescent, ring, star } from './parts.ts';
 import { Shape, type Vec } from './shape.ts';
 
@@ -88,9 +88,9 @@ export const STARS_DECOR: Decor = {
     glow.put(crescent(0.2, 0.08, WHITE), { at: [0.12, 2.5, DOOR.y], rot: [0, Math.PI / 2, 0.3] });
     s.put(star(0.62, 0.02, YELLOW, 0), { at: [0.62, 0.02, DOOR.y], rot: [-Math.PI / 2, 0, Math.PI / 2] }).put(star(0.48, 0.02, DEEP, 0), { at: [0.62, 0.03, DOOR.y], rot: [-Math.PI / 2, 0, Math.PI / 2] });
     // 左牆掛著一排行星
-    s.box(0.05, 0.05, 1.5, GOLD, { at: [0.22, 2.5, 3.55] }, 0.01);
-    for (const [z, y, r, c, l] of [[2.98, 1.9, 0.13, ROSE, YELLOW], [3.36, 1.5, 0.16, '#ffb45c', WHITE], [3.76, 2, 0.12, SKY, ROSE], [4.1, 1.62, 0.15, VIOLET, YELLOW]] as const) {
-      s.tube(0.006, 0.006, 2.5 - y, WHITE, { at: [0.24, y, z] }, 5).put(planet(r, c, l), { at: [0.26, y, z] });
+    s.box(0.05, 0.05, 1.4, GOLD, { at: [0.22, 2.5, NOOK] }, 0.01);
+    for (const [z, y, r, c, l] of [[-0.55, 1.9, 0.13, ROSE, YELLOW], [-0.18, 1.5, 0.16, '#ffb45c', WHITE], [0.2, 2, 0.12, SKY, ROSE], [0.53, 1.62, 0.15, VIOLET, YELLOW]] as const) {
+      s.tube(0.006, 0.006, 2.5 - y, WHITE, { at: [0.24, y, NOOK + z] }, 5).put(planet(r, c, l), { at: [0.26, y, NOOK + z] });
     }
   },
 

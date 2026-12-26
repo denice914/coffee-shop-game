@@ -11,7 +11,7 @@ export const TERRACES: Record<DecorId, TerraceLook> = { ...TERRACES_A, ...TERRAC
 /** 陽傘插在圍欄外面，才不會擋到客人；底下是比較低的人行道 */
 const OUTSIDE = 1;
 const PARASOL = 0.84;
-/** 後面的裝飾縮小、往右一點，不擋到外送箱 */
+/** 後面的裝飾縮小、往右一點，不擋到外送機車 */
 const GATE = 0.88;
 const GROUND = -0.36;
 
