@@ -52,6 +52,8 @@ interface Sprite {
 const FLOATER_SECONDS = 1.6;
 /** 飄字每秒往上多少公尺 */
 const RISE = 0.28;
+/** 人在畫面外這麼多像素以內，他的名牌和話還是整句留在畫面裡 */
+const EDGE = 40;
 /** 後面還有同一位要說的話時，前一句至少顯示多久 */
 const SHORT_SECONDS = 1.1;
 /** 等這麼久還沒位置就算了 */
@@ -59,7 +61,7 @@ const LONGEST_WAIT = 4;
 /** 站得比這個近，就當作是同一位在說話 */
 const SAME_SPEAKER = 0.7;
 /** 可以挪到哪些位置（螢幕像素）：越前面越靠近說話的人 */
-const LINE_SPOTS = [0, -22, -44, -66, -88, 22].flatMap((dy) => [0, -40, 40, -80, 80].map((dx) => [dx, dy] as const));
+const LINE_SPOTS = [0, -22, -44, -66, -88, 22, 44].flatMap((dy) => [0, -40, 40, -80, 80].map((dx) => [dx, dy] as const));
 const ICON_SPOTS = [[0, 0], [-24, 0], [24, 0], [0, -26], [-24, -26], [24, -26], [0, -60]] as const;
 /** 每挪開一個像素，相當於蓋到泡泡幾平方像素；字會離說話的人近一點 */
 const FAR_COST = 4;
@@ -76,6 +78,8 @@ export class Overlay {
   private time = 0;
   private width = 0;
   private height = 0;
+  /** 上面的操作欄多高 */
+  private top = 0;
   private readonly canvas: HTMLCanvasElement;
   private readonly project: Project;
   private ratio = 1;
@@ -99,6 +103,7 @@ export class Overlay {
     const ratio = finest();
     this.width = width;
     this.height = height;
+    this.top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar')) || 0;
     if (ratio !== this.ratio) this.sprites.clear();
     this.ratio = ratio;
     this.fresh = false;
@@ -200,6 +205,7 @@ export class Overlay {
     this.fresh = true;
     this.time += dt;
     this.marks = [];
+    let fixing: (() => void) | null = null;
     this.ctx.clearRect(0, 0, this.width, this.height);
     if (this.plot) {
       const { plot } = this;
@@ -227,18 +233,23 @@ export class Overlay {
       const { order, party } = state;
       // 標在店外的外送機車上面
       const at = this.project({ x: layout.ship.x - 0.25, y: layout.ship.y }, 1.55);
+      // 右後角的電箱要修的時候，標籤就在旁邊：外送單往下讓
+      const fix = needsFix(state) ? incidentPoint(this.project, state) : null;
+      const crowded = fix !== null && Math.abs(fix.x - at.x) < 90 && Math.abs(fix.y - at.y) < 27;
+      if (crowded) at.y = fix.y + 27;
       if (order) this.tag(`🛵${MENU[order.item].icon}${order.done}/${order.count}`, at, order.eta === 0 ? 'rgba(224, 98, 13, .95)' : 'rgba(120, 104, 128, .85)');
       if (party) {
         const text = party.finished ? '🎉 ✓' : `🎉${party.lines.map((l) => `${MENU[l.item].icon}${l.done}/${l.count}`).join(' ')}`;
         const box = this.project({ x: layout.width + PARTY_BOX.x, y: layout.ship.y + PARTY_BOX.y }, 0.75);
         // 兩張單子同時在：派對的往上排，不要疊在一起
-        if (order) box.y = Math.min(box.y, at.y - 21);
+        if (order) box.y = Math.min(box.y, (crowded ? fix.y - 9 : at.y) - 21);
         this.tag(text, box, party.finished ? 'rgba(29, 143, 90, .9)' : 'rgba(214, 51, 108, .9)');
       }
       if (needsFix(state)) {
         const p = incidentPoint(this.project, state);
         const y = p.y - Math.abs(Math.sin(this.time * 5)) * 6;
-        this.tag(INCIDENTS[state.incident!.id].marker, { x: p.x, y }, 'rgba(255, 120, 40, .95)', 13);
+        fixing = () => this.tag(INCIDENTS[state.incident!.id].marker, { x: p.x, y }, 'rgba(255, 120, 40, .95)', 13);
+        fixing();
       }
       for (const p of state.players) {
         // 店員的名牌貼在腳邊，才不會蓋到客人頭上的泡泡。
@@ -250,6 +261,8 @@ export class Overlay {
     const partner = this.partner && state.players.find((p) => p.id === this.partner!.id);
     if (partner) this.tag(this.partner!.name, this.project(partner, 1.98), 'rgba(232, 90, 140, .9)');
     this.drawFloaters(dt);
+    // 要去修的標籤要點得到，飄字再擠也不能蓋住它
+    if (fixing) fixing();
     if (state.phase === 'open') this.warn(state);
   }
 
@@ -586,14 +599,17 @@ export class Overlay {
   /** 飄字的中心在螢幕上的哪裡；人在畫面裡時，整句話也留在畫面裡 */
   private placeOf(f: Floater, age: number): Point {
     const { x, y } = this.baseOf(f, age);
-    return { x: x + f.dx, y: y + f.dy };
+    const half = this.floaterWidth(f) / 2 + 4;
+    const inside = x > -EDGE && x < this.width + EDGE && half * 2 < this.width;
+    // 上面的操作欄會蓋住，字最高只到操作欄下面
+    return { x: inside ? Math.max(half, Math.min(this.width - half, x + f.dx)) : x + f.dx, y: f.kind === 'line' && y > 0 ? Math.max(this.top + f.size * 0.62 + 4, y + f.dy) : y + f.dy };
   }
 
   /** 還沒挪開之前的位置 */
   private baseOf(f: Floater, age: number): Point {
     const p = this.project(f, f.height + age * RISE);
     const half = this.floaterWidth(f) / 2 + 4;
-    const inside = p.x > 0 && p.x < this.width && half * 2 < this.width;
+    const inside = p.x > -EDGE && p.x < this.width + EDGE && half * 2 < this.width;
     return { x: inside ? Math.max(half, Math.min(this.width - half, p.x)) : p.x, y: p.y };
   }
 
@@ -624,12 +640,11 @@ export class Overlay {
       drop(same);
     }
     const others = this.floaters.filter((o) => o !== f && o.age !== null).map((o) => ({ o, area: this.areaOf(o, o.age!) }));
-    // 每個位置都只差挪開多少，底下的位置算一次就好
-    Object.assign(f, { dx: 0, dy: 0 });
-    const [first, last] = [this.areaOf(f, 0), this.areaOf(f, f.life)];
     const spots = (f.kind === 'line' ? LINE_SPOTS : ICON_SPOTS).map(([dx, dy]) => {
-      const from: Area = [first[0] + dx, first[1] + dy, first[2] + dx, first[3] + dy];
-      const path: Area = [from[0], last[1] + dy, from[2], from[3]];
+      // 會被畫面邊緣和上面的操作欄擋回來，所以每個位置都照真的畫出來的地方算
+      Object.assign(f, { dx, dy });
+      const from = this.areaOf(f, 0);
+      const path: Area = [from[0], this.areaOf(f, f.life)[1], from[2], from[3]];
       const covered = this.marks.reduce((sum, m) => sum + shared(m, path), 0);
       return { dx, dy, covered, cost: covered + Math.hypot(dx, dy) * FAR_COST, clash: others.filter(({ area }) => overlaps(area, from)).map(({ o }) => o) };
     });
@@ -719,6 +734,8 @@ export class Overlay {
     const font = `bold ${size}px ${FONT}`;
     const w = Math.ceil(this.widthOf(text, font, size) + size + 4);
     const h = size + 8;
+    // 門口在畫面最左邊：剛進門的人，名牌整個留在畫面裡
+    if (x > -EDGE && x < this.width + EDGE) x = Math.max(w / 2 + 3, Math.min(this.width - w / 2 - 3, x));
     const s = this.sprite(`g|${size}|${fill}|${text}`, w, h, (ctx) => {
       ctx.fillStyle = fill;
       ctx.beginPath();

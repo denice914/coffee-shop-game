@@ -19,10 +19,10 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTML
   return element;
 };
 
-/** 那天的季節、天氣和節日 */
-export function dayText(day: number): string {
+/** 那天的季節、天氣和節日；標題已經寫了節日就不用再寫一次 */
+export function dayText(day: number, title = ''): string {
   const { season, weather, festival } = dayInfo(day);
-  return [`${SEASONS[season].icon} ${SEASONS[season].name}`, `${WEATHERS[weather].icon} ${WEATHERS[weather].name}`, ...(festival ? [`${FESTIVALS[festival].icon} ${FESTIVALS[festival].name}`] : [])].join('　');
+  return [`${SEASONS[season].icon} ${SEASONS[season].name}`, `${WEATHERS[weather].icon} ${WEATHERS[weather].name}`, ...(festival && !title.includes(FESTIVALS[festival].name) ? [`${FESTIVALS[festival].icon} ${FESTIVALS[festival].name}`] : [])].join('　');
 }
 
 export class DiaryBook {
@@ -85,10 +85,18 @@ export class DiaryBook {
     const [left, right] = this.at === null ? this.sides(pages) : this.page(pages[this.at]!);
     $('diary-left').replaceChildren(...left);
     $('diary-right').replaceChildren(...right);
+    this.fit();
     const book = $('diary-book');
     book.classList.remove('older', 'newer');
     void book.offsetWidth;
     if (turned) book.classList.add(turned > 0 ? 'older' : 'newer');
+  }
+
+  /** 字多的那天，行距和字縮小一點，整頁都看得到 */
+  private fit(): void {
+    const leaf = $('diary-right');
+    leaf.classList.remove('tight', 'tiny');
+    for (const size of ['tight', 'tiny']) if (leaf.scrollHeight > leaf.clientHeight) leaf.classList.add(size);
   }
 
   private photo(day: number): DiaryPhoto | undefined {
@@ -116,7 +124,7 @@ export class DiaryBook {
     return [
       photo ? [this.polaroid(photo, caption)] : [stamp, ...(note ? [make('small', { className: 'note', textContent: note })] : [])],
       [
-        make('header', {}, make('h2', { textContent: `第 ${page.day} 天` }), make('small', { textContent: dayText(page.day) })),
+        make('header', {}, make('h2', { textContent: `第 ${page.day} 天` }), make('small', { textContent: dayText(page.day, page.title) })),
         ...(page.title ? [make('h3', { textContent: `${page.icon} ${page.title}` })] : []),
         ...page.lines.map((line) => make('p', { textContent: line })),
       ],

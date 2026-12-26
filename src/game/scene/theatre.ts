@@ -73,7 +73,7 @@ export function blocks(item: Item, center: number): boolean {
   if (seat) return x1 > center - MIDDLE && x0 < center + MIDDLE && y1 < STAGE_Y + 4.5;
   if (x1 < center - STAGE_HALF || x0 > center + STAGE_HALF) return false;
   // 鏡頭從上往下看，離舞台越遠的家具可以越高
-  return lift + height > 0.3 + Math.max(0, y1 - STAGE_Y) * Math.tan(SCENE_PITCH);
+  return lift + height > 0.12 + Math.max(0, y1 - STAGE_Y) * Math.tan(SCENE_PITCH);
 }
 
 export class Theatre {

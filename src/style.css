@@ -244,7 +244,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #title .board small { display: block; font-size: 13px; letter-spacing: 3px; color: #ffdfa8; }
 #title .board h1 { margin: 0; font-size: clamp(27px, 9.4vh, 38px); line-height: 1.2; text-shadow: 0 3px 0 rgba(70, 28, 8, .55); overflow-wrap: anywhere; }
 @keyframes swing { 0%, 100% { transform: rotate(-1.1deg); } 50% { transform: rotate(1.1deg); } }
-#title-info { margin: 14px 0 9px; font-size: 14px; line-height: 1.35; }
+#title-info { text-wrap: balance; margin: 14px 0 9px; font-size: 14px; line-height: 1.35; }
 #title .row { display: flex; gap: 8px; justify-content: center; }
 #title .big { white-space: nowrap; }
 #title #play { font-size: 21px; padding: 9px 34px; }
@@ -325,29 +325,38 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #manage {
   position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom));
   background: rgba(255, 250, 243, .95); border-radius: 20px; padding: 8px 14px 12px; box-shadow: 0 4px 18px rgba(60, 30, 40, .4);
+  /* 卡片再高也不會把上面的「完成」推出畫面，太長的在卡片裡面捲 */
+  display: flex; flex-direction: column; max-height: calc(100% - 14px);
 }
-#manage header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+#manage header { flex: none; display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
 #manage-tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 #manage-tabs button { white-space: nowrap; font-size: 15px; font-weight: 700; -webkit-text-stroke: var(--bold); min-height: 36px; padding: 4px 13px; border-radius: 99px; }
 #manage-tabs button.on { background: #ffc2d3; color: #8c2346; }
 #manage header .big { margin-left: auto; white-space: nowrap; flex: none; font-size: 15px; padding: 6px 20px; }
-#manage-cards { display: flex; gap: 10px; overflow-x: auto; }
-#manage section { flex: 1 0 180px; display: flex; flex-direction: column; background: #fbe9d2; border-radius: 14px; padding: 8px 12px; }
-#manage section img { width: 100%; aspect-ratio: 2; object-fit: cover; border-radius: 10px; margin-bottom: 4px; background: #cfefff; }
+#manage-cards { display: flex; gap: 10px; min-height: 0; overflow-x: auto; }
+#manage section { overflow-y: auto; scrollbar-width: none; flex: 1 0 204px; display: flex; flex-direction: column; background: #fbe9d2; border-radius: 14px; padding: 8px 12px; }
+#manage section img { flex: none; width: 100%; aspect-ratio: 2; object-fit: cover; border-radius: 10px; margin-bottom: 4px; background: #cfefff; }
 #manage section.on { outline: 3px solid #ff8fb0; outline-offset: -3px; }
 #manage .buy { white-space: nowrap; }
 #manage h3 { margin: 0 0 2px; font-size: 15px; }
+/* 按鈕固定在卡片底下，底色和卡片一樣，捲過去的字才不會從旁邊露出來 */
+:is(#manage, #book, #store, #trader) section > :is(.foot, .pair, .row) { position: sticky; z-index: 1; bottom: -8px; margin-bottom: -8px; padding: 3px 0 8px; flex: none; background: inherit; }
+:is(#manage, #book, #store, #trader) section > :is(.foot, .pair, .row)::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 12px; background: inherit; -webkit-mask-image: linear-gradient(transparent, #000); mask-image: linear-gradient(transparent, #000); pointer-events: none; }
+:is(#store, #trader) section { overflow-y: auto; scrollbar-width: none; }
+.foot { display: flex; flex-direction: column; margin-top: auto; }
+.foot .buy { margin-top: 0; }
 #manage ul { margin: 0 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.4; }
 .buy { margin-top: auto; min-height: 38px; background: #e07a5f; color: #fff; font-weight: 700; -webkit-text-stroke: var(--bold); border-radius: 99px; padding: 4px 12px; }
 .buy:disabled { background: #cdb9a5; }
 
 /* 家具商店和貨架商品 */
-.market { position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); }
-.market .top { display: flex; align-items: center; gap: 10px; min-height: 34px; margin-bottom: 5px; }
+.market { position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; max-height: calc(100% - 10px); }
+/* 右上角留給金幣 */
+.market .top { flex: none; padding-right: 96px; display: flex; align-items: center; gap: 10px; min-height: 34px; margin-bottom: 5px; }
 .market .pill { font-size: 14px; }
 #store-style, #store-pet { font: inherit; font-size: 14px; font-weight: 700; -webkit-text-stroke: var(--bold); color: #8c2346; background: #fffaf3; border: 2px solid #ffc2d3; border-radius: 10px; min-height: 34px; padding: 2px 6px; }
-.market .panel { background: rgba(255, 250, 243, .96); border-radius: 20px; padding: 8px 12px 10px; box-shadow: 0 4px 18px rgba(60, 30, 40, .4); }
-.market header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.market .panel { min-height: 0; display: flex; flex-direction: column; background: rgba(255, 250, 243, .96); border-radius: 20px; padding: 8px 12px 10px; box-shadow: 0 4px 18px rgba(60, 30, 40, .4); }
+.market header { flex: none; display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 #store-tabs, #book-tabs, #garden-tabs { display: flex; gap: 4px; margin-right: auto; overflow-x: auto; }
 #store-tabs button, #book-tabs button, #garden-tabs button { white-space: nowrap; font-size: 14px; font-weight: 700; -webkit-text-stroke: var(--bold); min-height: 36px; padding: 4px 11px; border-radius: 99px; }
 #store-tabs button.on, #book-tabs button.on, #garden-tabs button.on { background: #ffc2d3; color: #8c2346; }
@@ -359,7 +368,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #book-pages button.on { background: #d6336c; color: #fff; }
 #book-info { font-size: 12.5px; line-height: 1.25; min-width: 0; }
 .market .big { font-size: 15px; padding: 6px 16px; white-space: nowrap; }
-.market .cards { display: flex; gap: 8px; overflow-x: auto; }
+.market .cards { display: flex; gap: 8px; min-height: 0; overflow-x: auto; }
 .market section { flex: 0 0 148px; display: flex; flex-direction: column; background: #ffeef2; border-radius: 14px; padding: 4px 8px 8px; text-align: center; }
 :is(#store, #trader) img { width: 88px; height: 88px; margin: 0 auto; display: block; }
 .market h3 { margin: 0; font-size: 15px; line-height: 1.3; }
@@ -375,8 +384,11 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #store-mixed { margin: 0 auto 0 0; font-size: 17px; }
 #store-style { max-width: 178px; flex: none; }
 #store-info { font-size: 12.5px; line-height: 1.25; min-width: 0; }
+#manage-coins { flex: none; white-space: nowrap; }
+@media (max-width: 620px) { .market .top { gap: 6px; padding-right: 88px; } #store #store-style { max-width: 118px; } .sieve { padding: 3px 8px; font-size: 12px; } #store-info { font-size: 10.5px; } }
 #store section { position: relative; }
 #store .heart { position: absolute; top: 2px; right: 2px; min-width: 40px; min-height: 36px; padding: 0; font-size: 19px; background: none; box-shadow: none; }
+:is(#manage, #book, #store, #trader) .buy.lacking { white-space: pre-line; font-size: 12.5px; line-height: 1.15; padding-top: 3px; padding-bottom: 3px; }
 #store section.set { flex-basis: 128px; background: #fff1c4; }
 #store .set .pics { display: grid; grid-template-columns: 1fr 1fr; width: 88px; height: 88px; margin: 0 auto; }
 #store .set .pics img { width: 44px; height: 44px; }
@@ -512,6 +524,13 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #book .pics { display: flex; justify-content: center; gap: 2px; }
 #book .pics img { width: 40px; height: 40px; }
 #book section { overflow-y: auto; scrollbar-width: none; }
+#book section.staff { flex-basis: 206px; }
+#book section.staff p:not(:first-of-type) { white-space: nowrap; }
+@media (max-height: 350px) {
+  #book section i { font-size: 22px; line-height: 1.1; }
+  #book section.staff { position: relative; }
+  #book section.staff > i { position: absolute; left: 10px; top: 5px; font-size: 16px; }
+}
 
 /* 拍照發文 */
 #photo .card { display: flex; gap: 14px; align-items: center; text-align: left; padding: 12px 16px; max-width: 94vw; }
@@ -651,16 +670,25 @@ body.guest :is(#photo-pill, #contest-pill, #pause) { display: none !important; }
 #diary { position: absolute; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px max(10px, env(safe-area-inset-right)) 10px max(10px, env(safe-area-inset-left)); background: rgba(60, 34, 24, .62); }
 #diary-book { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: min(720px, calc(100vw - 150px)); height: min(330px, calc(100% - 46px)); margin-bottom: 40px; border-radius: 10px 14px 14px 10px; background: #8a4f33; padding: 7px; box-shadow: 0 10px 26px rgba(30, 12, 6, .55); touch-action: none; }
 .leaf { position: relative; min-width: 0; padding: 16px 20px; background: #fffaf0; overflow: hidden; display: flex; flex-direction: column; }
+/* 日記打開時，後面的結算頁和手帳先收起來，字才不會從旁邊透出來 */
+:root:has(#diary:not([hidden])) :is(#result, #book) { visibility: hidden; }
+#diary-right { --line: 28px; }
+#diary-right.tight { --line: 23px; }
+#diary-right.tiny { --line: 19px; }
+#diary-right > * { flex: none; }
 #diary-left { align-items: center; justify-content: center; border-radius: 8px 0 0 8px; background: #fffaf0 radial-gradient(#ecdcc2 1px, transparent 1.4px) 0 0 / 15px 15px; }
-#diary-right { border-radius: 0 8px 8px 0; background: linear-gradient(transparent 27px, #ecd9bd 28px) 0 14px / 100% 28px, #fffaf0; }
+#diary-right { border-radius: 0 8px 8px 0; background: linear-gradient(transparent calc(var(--line) - 1px), #ecd9bd var(--line)) 0 14px / 100% var(--line), #fffaf0; }
 #diary-left::after, #diary-right::before { content: ''; position: absolute; top: 0; bottom: 0; width: 26px; pointer-events: none; }
 #diary-left::after { right: 0; background: linear-gradient(90deg, transparent, rgba(120, 72, 40, .22)); }
 #diary-right::before { left: 0; background: linear-gradient(270deg, transparent, rgba(120, 72, 40, .22)); }
-#diary-right header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-height: 28px; }
-#diary-right h2 { margin: 0; font-size: 20px; line-height: 28px; color: #8c4a2c; }
-#diary-right header small { font-size: 12px; color: #a07a5c; }
-.leaf h3 { margin: 0; font-size: 16px; line-height: 28px; color: #d1495b; }
-#diary-right p { margin: 0; font-size: 15px; line-height: 28px; color: #5b3a26; font-family: "Kaiti TC", BiauKai, DFKai-SB, "LXGW WenKai TC", system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif; letter-spacing: .4px; }
+#diary-right header { display: flex; align-items: baseline; gap: 0 10px; flex-wrap: wrap; }
+#diary-right h2 { margin: 0; font-size: 20px; line-height: var(--line); color: #8c4a2c; }
+#diary-right header small { font-size: 12px; line-height: var(--line); color: #a07a5c; }
+.leaf h3 { margin: 0; font-size: 16px; line-height: var(--line, 28px); color: #d1495b; }
+#diary-right p { margin: 0; font-size: 15px; line-height: var(--line); color: #5b3a26; font-family: "Kaiti TC", BiauKai, DFKai-SB, "LXGW WenKai TC", system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif; letter-spacing: .4px; }
+#diary-right.tight :is(p, h3) { font-size: 14px; }
+#diary-right.tiny :is(p, h3) { font-size: 12.5px; }
+#diary-right.tiny h2 { font-size: 16px; }
 #diary-right p::first-letter { padding-left: 2em; }
 #diary-prev, #diary-next { width: 44px; height: 64px; border-radius: 14px; background: rgba(255, 250, 240, .92); color: #8c4a2c; font-size: 20px; box-shadow: 0 3px 8px rgba(40, 16, 8, .35); }
 #diary-prev[hidden], #diary-next[hidden] { display: block !important; visibility: hidden; }
@@ -696,7 +724,6 @@ body.guest :is(#photo-pill, #contest-pill, #pause) { display: none !important; }
 #book section.page { flex-basis: 190px; background: #fff6e2; cursor: pointer; }
 #book section.page img.shot { aspect-ratio: 3 / 2; }
 #book section.page p { text-align: left; }
-#book-coins { white-space: nowrap; flex: none; }
 
 /* 圖鑑的餐點照片 */
 #book section img.dish { width: 92px; height: 78px; object-fit: cover; margin: -4px auto -2px; }

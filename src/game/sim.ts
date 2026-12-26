@@ -1697,6 +1697,12 @@ function arrivals(state: GameState, dt: number, events: GameEvent[]): void {
   });
 }
 
+/** 還有幾樣餐點做得出來；一樣都沒有的話，客人就不會上門 */
+export const dishesLeft = (state: GameState): number => {
+  const owed = owedItems(state);
+  return menuFor(state).filter((id) => canSupply(state.pantry, owed, id)).length;
+};
+
 /** 已經答應客人、但還沒做出來的餐點（做好放在檯面或拿在手上的不算，材料已經扣了） */
 function owedItems(state: GameState): ItemId[] {
   const done = [...Object.values(state.stations).flat().flatMap((slot) => (slot ? [slot.item] : [])), ...state.players.flatMap((p) => p.hands)];

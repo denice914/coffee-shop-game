@@ -60,6 +60,8 @@ export function rolling(total: number, dt: number): number {
 
 /** 錢包收起來了（回首頁、換一間店）：下次直接顯示那時候的金額 */
 export function emptyPurse(): void {
+  // 還在飛的金幣也收掉，不要留在別的畫面上
+  if (flying > 0) for (const coin of document.querySelectorAll('.coin')) for (const flight of coin.getAnimations()) flight.finish();
   shown = null;
   pending = 0;
 }

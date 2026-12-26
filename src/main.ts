@@ -23,6 +23,7 @@ import {
   PREP_IDS,
   RAW_IDS,
   RAWS,
+  STARTER,
   WANT,
   MOST_PANTRY,
   have,
@@ -32,6 +33,7 @@ import {
   rawsOn,
   recipeOf,
   recipesOn,
+  servingsLeft,
   stuffInfo,
   type MachineId,
   type Pantry,
@@ -94,6 +96,7 @@ import {
   LAST_ENTRY_SECONDS,
   act,
   createDay,
+  dishesLeft,
   flair,
   waveBack,
   isSmoking,
@@ -326,7 +329,7 @@ function go(next: Screen): void {
   $('sit-nap').hidden = COOP === 'guest' || !canDream(save.dream, save.day);
   $('to-diary').hidden = state.dream !== null;
   $('to-evening').textContent = state.dream ? '伸個懶腰' : '打烊收店';
-  $('hud').hidden = next === 'title' || next === 'sit' || next === 'scene' || next === 'result' || next === 'arrange' || next === 'wardrobe' || next === 'cake' || next === 'backup';
+  $('hud').hidden = next === 'title' || next === 'sit' || next === 'scene' || next === 'result' || next === 'arrange' || next === 'wardrobe' || next === 'manage' || next === 'cake' || next === 'backup';
   if (next !== 'cake') view.bake(null);
   if (next !== 'contest') contestArt.cancel();
   view.setAwards(shownAwards(save.awards).map((a) => a.place));
@@ -1156,7 +1159,7 @@ function diaryCards(): HTMLElement[] {
   }
   for (const page of save.diary.slice(0, 40)) {
     const photo = diaryPhotos.find((p) => p.day === page.day);
-    const card = bookCard(page.icon, `第 ${page.day} 天${page.title ? `・${page.title}` : ''}`, [dayText(page.day).replaceAll('　', ' '), page.lines[photo ? 0 : Math.min(1, page.lines.length - 1)]!], { className: 'page' });
+    const card = bookCard(page.icon, `第 ${page.day} 天${page.title ? `・${page.title}` : ''}`, [dayText(page.day, page.title).replaceAll('　', ' '), page.lines[photo ? 0 : Math.min(1, page.lines.length - 1)]!], { className: 'page' });
     if (photo) card.querySelector('i')!.replaceWith(Object.assign(document.createElement('img'), { src: photo.src, alt: '', className: 'shot' }));
     card.addEventListener('click', () => diaryBook.open(page.day));
     cards.push(card);
@@ -1204,13 +1207,47 @@ async function doRoutine(): Promise<void> {
   const now = routinePlan();
   if (!now) return showEvening();
   if (JSON.stringify([save.garden, save.goods]) !== before || now.cost > plan.cost) return doRoutine();
-  const goods = { ...save.goods };
-  for (const [id, count] of Object.entries(now.goods) as [GoodsId, number][]) goods[id] = { ...ownedGoods(id), count };
-  if (!pay(now.cost, { garden: now.garden, pantry: now.pantry, goods })) return;
-  state.pantry = { ...now.pantry };
+  if (!applyRoutine(now)) return;
   playEffect('sparkle');
   showEvening();
   tell('🧹 都打理好了，明天可以安心開店！');
+}
+
+function applyRoutine(now: Routine): boolean {
+  const goods = { ...save.goods };
+  for (const [id, count] of Object.entries(now.goods) as [GoodsId, number][]) goods[id] = { ...ownedGoods(id), count };
+  if (!pay(now.cost, { garden: now.garden, pantry: now.pantry, goods })) return false;
+  state.pantry = { ...now.pantry };
+  return true;
+}
+
+/** 食材夠做這麼多份才撐得過大半天：少於 ENOUGH 打烊後提醒，少於 LOW 開店前問，補了還不到 LEAST 就送一籃 */
+const ENOUGH = 35;
+const LOW = 20;
+const LEAST = 8;
+const servings = (pantry: Pantry): number => servingsLeft(pantry, menuOf(save.day, save.learned), ENOUGH);
+
+/** 食材快沒了就先問要不要補；連錢都不夠的時候，隔壁店家先借一籃，不會卡住 */
+async function checkStock(): Promise<void> {
+  keepPantry();
+  const left = servings(save.pantry);
+  if (left >= LOW) return;
+  const plan = routinePlan();
+  const after = plan ? servings(plan.pantry) : left;
+  if (after >= LEAST) {
+    if (!plan || after <= left) return;
+    const text = left === 0 ? '食材用完了，沒有餐點可以賣，就不會有客人上門' : `食材只夠做 ${left} 份餐點，賣完就不會再有客人`;
+    if (!(await ask(text, { icon: '🧺', yes: plan.cost > 0 ? `🪙 ${plan.cost} 補好再開店` : '補好再開店', no: '直接開店', note: plan.lines.join('\n') }))) return;
+    const now = routinePlan();
+    if (now && applyRoutine(now)) playEffect('sparkle');
+  } else {
+    const pantry = { ...save.pantry };
+    for (const [id, count] of Object.entries(STARTER) as [StuffId, number][]) pantry[id] = Math.max(have(pantry, id), count);
+    save = { ...save, pantry };
+    state.pantry = { ...pantry };
+    writeSave(save);
+    await notice('食材快用完了，金幣也不夠進貨。隔壁店家先送來一籃食材，今天可以照常開店！', '🧺');
+  }
 }
 
 /** 看明天有沒有人想包場；同一天只問一次 */
@@ -1581,6 +1618,13 @@ function decorCard(id: DecorId): HTMLElement {
   return box;
 }
 
+/** 卡片最下面固定不動的一塊 */
+function footed(...items: HTMLElement[]): HTMLElement {
+  const foot = Object.assign(document.createElement('div'), { className: 'foot' });
+  foot.append(...items);
+  return foot;
+}
+
 function card(title: string, lines: string[], action?: { label: string; price: number; blocked?: boolean; run: () => void }, trying?: { label: string; run: () => void }): HTMLElement {
   const box = document.createElement('section');
   const list = document.createElement('ul');
@@ -1591,10 +1635,12 @@ function card(title: string, lines: string[], action?: { label: string; price: n
   if (action) {
     const { label, price, blocked = false, run } = action;
     const short = price - save.coins;
+    // 錢不夠：價錢和還差多少分兩行寫
+    const lacking = short > 0 && !trying;
     const button = Object.assign(document.createElement('button'), {
-      className: 'buy',
+      className: lacking ? 'buy lacking' : 'buy',
       disabled: blocked || short > 0,
-      textContent: short > 0 && !trying ? `🪙 ${price}（還差 ${short}）` : price > 0 ? `${label} 🪙 ${price}` : label,
+      textContent: lacking ? `🪙 ${price}\n還差 ${short}` : price > 0 ? `${label} 🪙 ${price}` : label,
     });
     button.addEventListener('click', run);
     if (trying) {
@@ -1603,7 +1649,7 @@ function card(title: string, lines: string[], action?: { label: string; price: n
       const row = Object.assign(document.createElement('div'), { className: 'pair' });
       row.append(look, button);
       box.append(row);
-    } else box.append(button);
+    } else box.append(footed(button));
   }
   return box;
 }
@@ -1785,7 +1831,7 @@ function setCard(id: StyleId): HTMLElement | null {
     showStore(`「${name}」${missing.length} 件都放進倉庫了；去擺放時，按「自動擺」會幫你找位置`);
     $('store-cards').scrollLeft = scrollLeft;
   };
-  const box = card('整套一起買', [`還沒有的 ${missing.length} 件`, '每種一件，打 95 折', ...(price > save.coins ? [`還差 🪙 ${price - save.coins}`] : [])], { label: '買', price, blocked: price > save.coins, run });
+  const box = card('整套一起買', [`還沒有的 ${missing.length} 件`, '每種一件，打 95 折'], { label: '買', price, blocked: price > save.coins, run });
   box.classList.add('set');
   const pics = Object.assign(document.createElement('div'), { className: 'pics' });
   pics.append(...missing.slice(0, 4).map((kind) => Object.assign(document.createElement('img'), { src: view.photo(kind), alt: '' })));
@@ -1897,7 +1943,7 @@ function furnitureCard(kind: SaleKind): HTMLElement {
     box = card(name, [...notes, GOAL_TEXT.trader(1)], { label: '🐫 等商人來', price: 0, blocked: true, run: () => {} });
   } else if (goal) {
     notes.push(`${GOAL_TEXT[goal.kind](goal.count, goal.story, goal.dream)}（${Math.min(progressOf(goal), goal.count)}/${goal.count}）`);
-    box = card(name, notes, { label: canClaim(kind) ? '🎁 免費領取' : '🔒 還沒達成', price: 0, blocked: !canClaim(kind), run: () => takeHome(kind, 0) }, canClaim(kind) ? { label: '試擺', run: () => tryItemOut(kind, 0, showStore) } : undefined);
+    box = card(name, notes, { label: canClaim(kind) ? '🎁 領取' : '🔒 還沒達成', price: 0, blocked: !canClaim(kind), run: () => takeHome(kind, 0) }, canClaim(kind) ? { label: '試擺', run: () => tryItemOut(kind, 0, showStore) } : undefined);
   } else {
     if (owned >= COMFORT_REPEAT) notes.push('再買不會加更多舒適度');
     const run = async () => {
@@ -2105,7 +2151,6 @@ function refillCounts(): Partial<Record<RawId, number>> {
 function showPantry(): void {
   const raws = rawsOn(save.day);
   const prepped = PREP_IDS.filter((id) => have(save.pantry, id) > 0).map((id) => `${stuffInfo(id).icon}${stuffInfo(id).name} ${have(save.pantry, id)}`);
-  setText('pantry-coins', `🪙 ${save.coins}`);
   $('pantry-info').textContent = `備好的料：${prepped.length > 0 ? prepped.join('、') : '還沒有'}｜原料用完就做不出那道餐點`;
   const refill = refillCounts();
   const cost = (Object.entries(refill) as [RawId, number][]).reduce((sum, [id, n]) => sum + rawCost(id, n), 0);
@@ -2251,7 +2296,6 @@ function setShowcase(index: number, id: ItemId | null): void {
 }
 
 function showGarden(): void {
-  setText('garden-coins', `🪙 ${save.coins}`);
   $('garden-info').textContent = gardening === 'garden' ? '晚上種下、澆水，每營業一天長大一天；澆過水收成更多' : `擺出 ${SHOWCASE_SLOTS} 樣甜點，路過的人會被吸引進來`;
   $('garden-tabs').replaceChildren(
     ...(Object.keys(GARDEN_TABS) as GardenTab[]).map((tab) => {
@@ -2300,7 +2344,6 @@ function takeTrophies(ids: TrophyId[]): void {
 
 function showTrophies(): void {
   const ready = TROPHY_IDS.filter(canTake);
-  setText('trophies-coins', `🪙 ${save.coins}`);
   $('trophies-info').textContent = `已完成 ${save.trophies.length} / ${TROPHY_IDS.length}｜達成目標就能領金幣`;
   const all = $<HTMLButtonElement>('trophies-all');
   all.hidden = ready.length < 2;
@@ -2694,8 +2737,8 @@ function staffCards(): HTMLElement[] {
           return button;
         })
       : [bookButton(`雇用 🪙${price}`, () => hire(id), save.coins < price)];
-    const card = bookCard(role ? '🧑‍🍳' : hired ? '☕' : '📄', name, [about, ...stars, ...(hired ? [growth] : []), now], { className: role ? 'got' : '', buttons, ...(hired && { meter: next === undefined ? 1 : (xp - STAFF_XP[lv - 1]!) / (next - STAFF_XP[lv - 1]!) }) });
-    if (hired) card.append(lesson);
+    const card = bookCard(role ? '🧑‍🍳' : hired ? '☕' : '📄', name, [about, ...stars, ...(hired ? [growth] : []), now], { className: role ? 'staff got' : 'staff', buttons, ...(hired && { meter: next === undefined ? 1 : (xp - STAFF_XP[lv - 1]!) / (next - STAFF_XP[lv - 1]!) }) });
+    if (hired) card.append(footed(card.querySelector<HTMLElement>('.row')!, lesson));
     return card;
   })];
 }
@@ -3043,7 +3086,6 @@ function petCards(): HTMLElement[] {
 }
 
 function showBook(): void {
-  setText('book-coins', `🪙 ${save.coins}`);
   const ready = bookReady();
   const info = {
     tonight: '今晚可以做的事都在這裡，黃色的先做，藍色的有空再做',
@@ -3997,8 +4039,14 @@ $('store-place').addEventListener('click', placeBought);
 $('close-manage').addEventListener('click', showEvening);
 $('next-day').addEventListener('click', () => {
   if (COOP === 'guest') return toggleReady();
-  if (COOP === 'host' && coop?.connected && !friendReady) return tell('等朋友按「準備好了」');
-  startDay();
+  const waiting = () => COOP === 'host' && coop?.connected && !friendReady;
+  if (waiting()) return tell('等朋友按「準備好了」');
+  void checkStock().then(() => {
+    if (screen !== 'evening') return;
+    // 店長還在看要不要補貨的時候，朋友可能又想再等一下
+    if (waiting()) return tell('等朋友按「準備好了」');
+    startDay();
+  });
 });
 $('to-evening').addEventListener('click', () => (COOP === 'guest' ? guestEvening() : showEvening()));
 $('to-diary').addEventListener('click', () => diaryBook.open(state.day));
@@ -4228,14 +4276,17 @@ function updateHud(dt: number): void {
   if (performance.now() > notesAt && !$('hud').hidden && looking()) {
     notesAt = performance.now() + 500;
     showNotes(screen === 'evening' ? eveningNotes() : dayNotes());
+    soldOut = screen === 'evening' ? servings(state.pantry) < ENOUGH : open && !last && !state.dream && dishesLeft(state) === 0;
   }
   const alerting = open && screen === 'playing' && performance.now() < alertUntil;
   const fixing = open && needsFix(state) ? `${INCIDENTS[state.incident!.id].icon} 點「${INCIDENTS[state.incident!.id].marker}」去處理` : '';
-  const hint = screen === 'evening' ? eveningText() : screen !== 'playing' ? '' : alerting ? alertText : fixing || (state.dream ? dreamText() : state.day === 1 ? hintText() : state.day <= SHIP_LESSONS ? shipText() : '');
+  const hint = screen === 'evening' ? eveningText() : screen !== 'playing' ? '' : alerting && !soldOut ? alertText : fixing || (soldOut ? '食材用完了，今天不會再有客人上門' : '') || (state.dream ? dreamText() : state.day === 1 ? hintText() : state.day <= SHIP_LESSONS ? shipText() : '');
   $('hint').hidden = !hint;
   setText('hint', hint);
 }
 
+/** 食材用完了（打烊後是快用完了）；半秒看一次 */
+let soldOut = false;
 /** 午餐、放學、突發事件開始時，上面的提示先顯示幾秒 */
 let alertText = '';
 let alertUntil = 0;
@@ -4247,7 +4298,8 @@ function alertFor(text: string): void {
 
 /** 第一天打烊後的提示：教怎麼備料。其他的事都收在左上角的鈴鐺裡 */
 function eveningText(): string {
-  if (me().tasks.length > 0 || save.day > 2) return '';
+  if (me().tasks.length > 0) return '';
+  if (save.day > 2) return soldOut ? '食材快用完了，點左上角 🔔 的「打理」就能補貨' : '';
   if (rawsOn(save.day).some((id) => have(state.pantry, id) === 0)) return '有原料用完了，到「食材進貨」補貨';
   return '打烊後可以點後面廚房的機器慢慢備料，明天就不用急';
 }

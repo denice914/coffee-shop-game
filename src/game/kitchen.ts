@@ -242,6 +242,17 @@ function supply(pantry: Pantry, needs: Amounts, depth: number): boolean {
   return true;
 }
 
+/** 照現在的庫存，輪流做菜單上的餐點，大概還做得出幾份；數到 most 就不再數 */
+export function servingsLeft(pantry: Pantry, menu: ItemId[], most: number): number {
+  const trial = { ...pantry };
+  let count = 0;
+  for (let before = -1; count > before && count < most; ) {
+    before = count;
+    for (const id of menu) if (count < most && makeWhole(trial, NEEDS[id])) count++;
+  }
+  return count;
+}
+
 /** 照現在的庫存，扣掉已經答應客人的份量後，還做不做得出這道（可以從原料做起） */
 export function canSupply(pantry: Pantry, owed: ItemId[], item: ItemId): boolean {
   const trial = { ...pantry };
